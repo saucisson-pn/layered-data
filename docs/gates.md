@@ -80,3 +80,9 @@ This catalog lists, verbatim from `gates.yaml`: every disabled gate
 with its reason, and every enabled gate that did not run (with
 why). This is a documentation obligation on the catalog, not a new
 gate and not a report driver.
+
+Instance state (ADR-0100): `n2-license-node` is enabled and binds to
+`package-lock.json`, which the npm scaffold of issue 02 introduces;
+until that lockfile exists the gate runs as its CI syntax check only,
+and that is the whole reason it has not run yet. `platform-pin-verify`
+stays disabled per ADR-0010.

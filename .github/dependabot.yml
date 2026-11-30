@@ -4,8 +4,25 @@
 version: 2
 
 updates:
-  # The Python graph: uv.lock is the committed source of truth
-  # (ADR-0001). Version updates target daily (ADR-0005).
+  # The TypeScript graph of this instance: package-lock.json is the
+  # committed source of truth for the npm scaffold (ADR-0100, issue
+  # 02). Version updates target daily (ADR-0005).
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "daily"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps): "
+    groups:
+      non-major:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # The Python graph: uv.lock is the committed source of truth for the
+  # gabarit agent tooling (ADR-0001, ADR-0100). Updates target daily
+  # (ADR-0005).
   - package-ecosystem: "uv"
     directory: "/"
     target-branch: "daily"

@@ -21,3 +21,12 @@ pyproject.toml
 scripts
 tools
 uv.lock
+# TypeScript instance layout (ADR-0100): the npm/Vite scaffold of
+# issue 02 introduces these at the root. Listed from that issue's
+# contract so the root-inventory gate stays green on its first commit.
+eslint.config.js
+package-lock.json
+package.json
+tsconfig.json
+tsconfig.node.json
+vite.config.ts

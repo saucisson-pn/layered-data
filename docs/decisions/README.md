@@ -58,3 +58,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0011](adr-0011-adr-admission-and-draft-week.md) | ADR admission test and the seven-day draft window with reviewer usage verdict |
 | [0012](adr-0012-gates-manifest.md) | Gate activation manifest (gates.yaml), gate catalog, shared data formats, per-environment flavors |
 | [0013](adr-0013-dependabot.md) | Dependabot owns dependency maintenance: native, config in-seed, no org grant |
+| [0100](adr-0100-instance-adaptation.md) | Instance adaptation (draft): TypeScript product over the Python gabarit tooling |
