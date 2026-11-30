@@ -35,7 +35,10 @@ function readJson(path) {
   }
 }
 
-// Normalize a license expression to a bare SPDX identifier set.
+// Normalize a license expression to a bare SPDX identifier set,
+// casefolded like the python flavor (scripts/license_gate.py): the
+// shared allowlist (docs/gates.md) stores bare lowercase identifiers
+// while npm writes canonical SPDX casing ("MIT", "Apache-2.0").
 // package-lock entries store a SPDX expression (often with
 // parentheses, e.g. "(MIT OR Apache-2.0)"), sometimes an SPDX-ID
 // string, sometimes a legacy `licenses` array of {type} objects.
@@ -49,7 +52,10 @@ function normLicense(entry) {
   if (text === "" || text === "UNLICENSED") return "UNLICENSED";
   // Split on OR at the top level (AND would mean all must hold; the
   // gate fails it as not-a-single-allowlisted-id, which is honest).
-  return text.replace(/[()]/g, " ").split(/\s+OR\s+/i).map((id) => id.trim());
+  return text
+    .replace(/[()]/g, " ")
+    .split(/\s+OR\s+/i)
+    .map((id) => id.trim().toLowerCase());
 }
 
 try {
@@ -66,7 +72,7 @@ try {
 
   const allowed = readFileSync(ALLOW, "utf8")
     .split("\n")
-    .map((line) => line.replace(/#.*$/, "").trim())
+    .map((line) => line.replace(/#.*$/, "").trim().toLowerCase())
     .filter((line) => line !== "");
   const allowedSet = new Set(allowed);
 
