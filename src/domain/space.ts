@@ -58,6 +58,9 @@ export const EMPTY_JOURNAL: MemoJournal = { entries: new Map() };
 
 const ADDRESS_SEPARATOR = ".";
 
+/** The index of the own layer in the stack: the first layer wins reads. */
+const OWN_LAYER_INDEX = 0;
+
 /** Type guard: a node is a subtree when it is a plain, non-array object. */
 export function isSubtree(value: unknown): value is { [key: string]: LayerNode } {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -125,7 +128,7 @@ export function readSpace(args: { space: Space; address: Address }): SpaceRead {
   for (const [index, layer] of args.space.layers.entries()) {
     const value = readLayer({ layer, address: args.address });
     if (value !== undefined) {
-      return { status: index === 0 ? "own" : "inherited", value };
+      return { status: index === OWN_LAYER_INDEX ? "own" : "inherited", value };
     }
   }
   return { status: "absent" };

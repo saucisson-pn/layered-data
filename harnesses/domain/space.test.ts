@@ -20,7 +20,7 @@ import {
 } from "../../src/domain/space.ts";
 
 /** Parse an address through the kernel boundary; test fixtures never mint a raw Address. */
-function addr(value: string): Address {
+function mustParseAddress(value: string): Address {
   const parsed = parseAddress(value);
   assert.ok(parsed.ok, `test fixture must parse ${JSON.stringify(value)}`);
   return parsed.value;
@@ -59,10 +59,10 @@ void test("a space needs at least one layer", () => {
 
 void test("readLayer walks a value tree and reports misses", () => {
   const layer: Layer = { a: { b: { c: 42 } }, leaf: "x" };
-  assert.equal(readLayer({ layer, address: addr("a.b.c") }), 42);
-  assert.deepEqual(readLayer({ layer, address: addr("a.b") }), { c: 42 });
-  assert.equal(readLayer({ layer, address: addr("a.nope") }), undefined);
-  assert.equal(readLayer({ layer, address: addr("leaf.deeper") }), undefined);
+  assert.equal(readLayer({ layer, address: mustParseAddress("a.b.c") }), 42);
+  assert.deepEqual(readLayer({ layer, address: mustParseAddress("a.b") }), { c: 42 });
+  assert.equal(readLayer({ layer, address: mustParseAddress("a.nope") }), undefined);
+  assert.equal(readLayer({ layer, address: mustParseAddress("leaf.deeper") }), undefined);
 });
 
 void test("readSpace is first-wins: own layer beats deeper layers, with statuses", () => {
@@ -73,13 +73,13 @@ void test("readSpace is first-wins: own layer beats deeper layers, with statuses
       { shared: "deepest", deepestOnly: 3 },
     ],
   });
-  const shared = readSpace({ space, address: addr("shared") });
+  const shared = readSpace({ space, address: mustParseAddress("shared") });
   assert.deepEqual(shared, { status: "own", value: "own" });
-  const deepOnly = readSpace({ space, address: addr("deepOnly") });
+  const deepOnly = readSpace({ space, address: mustParseAddress("deepOnly") });
   assert.deepEqual(deepOnly, { status: "inherited", value: 2 });
-  const deepestOnly = readSpace({ space, address: addr("deepestOnly") });
+  const deepestOnly = readSpace({ space, address: mustParseAddress("deepestOnly") });
   assert.deepEqual(deepestOnly, { status: "inherited", value: 3 });
-  assert.deepEqual(readSpace({ space, address: addr("missing") }), { status: "absent" });
+  assert.deepEqual(readSpace({ space, address: mustParseAddress("missing") }), { status: "absent" });
 });
 
 void test("closure merges layers first-wins, own node first, deduplicated", () => {
@@ -107,7 +107,7 @@ void test("re-rooting makes the subtree at the address the new root closure", ()
       { a: { z: 3 } },
     ],
   });
-  const reRooted = reRoot({ space, address: addr("a") });
+  const reRooted = reRoot({ space, address: mustParseAddress("a") });
   assert.ok(reRooted.ok);
   assert.deepEqual(closure({ space: reRooted.value }), { x: 1, y: 2, z: 3 });
   assert.deepEqual(closure({ space }), { a: { x: 1, y: 2, z: 3 }, other: true });
@@ -115,17 +115,17 @@ void test("re-rooting makes the subtree at the address the new root closure", ()
 
 void test("re-rooting at a leaf or absent address is a typed error", () => {
   const space = mustSpace({ layers: [{ a: "leaf", b: { c: 1 } }] });
-  const atLeaf = reRoot({ space, address: addr("a") });
+  const atLeaf = reRoot({ space, address: mustParseAddress("a") });
   assert.equal(atLeaf.ok, false);
   if (!atLeaf.ok) assert.equal(atLeaf.error.kind, "not-a-subtree");
-  const atAbsent = reRoot({ space, address: addr("nope") });
+  const atAbsent = reRoot({ space, address: mustParseAddress("nope") });
   assert.equal(atAbsent.ok, false);
   if (!atAbsent.ok) assert.equal(atAbsent.error.kind, "not-a-subtree");
 });
 
 void test("anchors resolve a pinned name to its address and read", () => {
   const space = mustSpace({ layers: [{ config: { port: 8080 } }] });
-  const anchors = { server: addr("config.port") };
+  const anchors = { server: mustParseAddress("config.port") };
   const resolved = resolveAnchor({ space, anchors, name: "server" });
   assert.ok(resolved.ok);
   assert.deepEqual(resolved.value.address, ["config", "port"]);
@@ -183,21 +183,21 @@ void test("observed results are deeply frozen: closure, nested nodes, and space 
   assert.throws(() => {
     (layer as { a: unknown }).a = "mutated";
   }, TypeError);
-  assert.deepEqual(readSpace({ space, address: addr("a") }), { status: "own", value: { b: [1, { c: 2 }] } });
+  assert.deepEqual(readSpace({ space, address: mustParseAddress("a") }), { status: "own", value: { b: [1, { c: 2 }] } });
 });
 
 void test("reads are call-order independent", () => {
   const space = mustSpace({ layers: [{ a: 1, b: 2 }, { b: 20, c: 30 }] });
   const forward = [
-    readSpace({ space, address: addr("a") }),
-    readSpace({ space, address: addr("b") }),
-    readSpace({ space, address: addr("c") }),
+    readSpace({ space, address: mustParseAddress("a") }),
+    readSpace({ space, address: mustParseAddress("b") }),
+    readSpace({ space, address: mustParseAddress("c") }),
   ];
   const backward = [
-    readSpace({ space, address: addr("c") }),
-    readSpace({ space, address: addr("b") }),
-    readSpace({ space, address: addr("a") }),
+    readSpace({ space, address: mustParseAddress("c") }),
+    readSpace({ space, address: mustParseAddress("b") }),
+    readSpace({ space, address: mustParseAddress("a") }),
   ].reverse();
   assert.deepEqual(forward, backward);
-  assert.deepEqual(readSpace({ space, address: addr("b") }), { status: "own", value: 2 });
+  assert.deepEqual(readSpace({ space, address: mustParseAddress("b") }), { status: "own", value: 2 });
 });
