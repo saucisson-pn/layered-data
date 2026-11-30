@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isJsonValue } from "../../src/domain/json.ts";
 
-test("accepts every JSON shape", () => {
+void test("accepts every JSON shape", () => {
   const values: unknown[] = [
     null,
     true,
@@ -16,7 +16,7 @@ test("accepts every JSON shape", () => {
   }
 });
 
-test("rejects non-JSON values", () => {
+void test("rejects non-JSON values", () => {
   const values: unknown[] = [
     undefined,
     NaN,

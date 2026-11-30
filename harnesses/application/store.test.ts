@@ -6,7 +6,7 @@ import {
   parseStoreNamespace,
 } from "../../src/application/store.ts";
 
-test("parseStoreNamespace accepts kebab-case names and rejects the rest", () => {
+void test("parseStoreNamespace accepts kebab-case names and rejects the rest", () => {
   const accepted = parseStoreNamespace("review-verdicts");
   assert.equal(isOk(accepted), true);
   if (isOk(accepted)) {
@@ -21,7 +21,7 @@ test("parseStoreNamespace accepts kebab-case names and rejects the rest", () => 
   }
 });
 
-test("parseStoreKey accepts non-empty bounded keys and rejects the rest", () => {
+void test("parseStoreKey accepts non-empty bounded keys and rejects the rest", () => {
   const accepted = parseStoreKey("verdict:pr-42");
   assert.equal(isOk(accepted), true);
   for (const rejected of ["", "k".repeat(257)]) {
