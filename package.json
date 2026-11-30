@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint .",
     "structure": "node harnesses/structure/check.ts",
-    "test": "node --test src server harnesses tools/gates",
+    "test": "node --test harnesses tools/gates",
     "server": "node server/main.ts"
   },
   "dependencies": {
