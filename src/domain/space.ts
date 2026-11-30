@@ -17,8 +17,14 @@ export type LayerNode =
 /** A layer: a value tree with string keys. Arrays are leaf values, not subtrees. */
 export type Layer = Readonly<{ [key: string]: LayerNode }>;
 
-/** An address: a path of string keys from the space root. The empty address is the root. */
-export type Address = readonly string[];
+declare const ADDRESS_BRAND: unique symbol;
+
+/**
+ * An address: a path of string keys from the space root. The empty address
+ * is the root. Branded: only parseAddress mints one, so an invalid segment
+ * cannot enter the kernel without passing the parse boundary.
+ */
+export type Address = readonly string[] & { readonly [ADDRESS_BRAND]: "Address" };
 
 /** A space: layers ordered by priority, the own (root) layer first. */
 export type Space = Readonly<{ layers: readonly Layer[] }>;
@@ -59,12 +65,12 @@ export function isSubtree(value: unknown): value is { [key: string]: LayerNode }
 
 /** Parse a dot-separated address string; the empty string is the root address. */
 export function parseAddress(value: string): SpaceResult<Address> {
-  if (value === "") return { ok: true, value: [] };
-  const segments = value.split(ADDRESS_SEPARATOR);
+  const segments: readonly string[] = value === "" ? [] : value.split(ADDRESS_SEPARATOR);
   if (segments.some((segment) => segment === "")) {
     return { ok: false, error: { kind: "invalid-address", value } };
   }
-  return { ok: true, value: segments };
+  // The single place the Address brand is minted: validation ran just above.
+  return { ok: true, value: segments as Address };
 }
 
 /** Format an address as a dot-separated string; the root address formats as "". */
@@ -73,13 +79,15 @@ export function formatAddress(address: Address): string {
 }
 
 /** Recursively freeze an object graph so observed results are immutable. */
-function deepFreeze<T extends object>(node: T, seen: Set<object>): T {
+function deepFreeze<T extends object>(args: { node: T; seen: Set<object> }): T {
+  const node = args.node;
+  const seen = args.seen;
   if (seen.has(node)) return node;
   seen.add(node);
   if (Array.isArray(node)) {
-    for (const element of node) deepFreeze(element, seen);
+    for (const element of node) deepFreeze({ node: element, seen });
   } else {
-    for (const value of Object.values(node)) deepFreeze(value, seen);
+    for (const value of Object.values(node)) deepFreeze({ node: value, seen });
   }
   return Object.freeze(node);
 }
@@ -91,7 +99,7 @@ function deepFreeze<T extends object>(node: T, seen: Set<object>): T {
 export function makeSpace(args: { layers: readonly Layer[] }): SpaceResult<Space> {
   if (args.layers.length === 0) return { ok: false, error: { kind: "empty-space" } };
   const seen = new Set<object>();
-  const layers = args.layers.map((layer) => deepFreeze(layer, seen));
+  const layers = args.layers.map((layer) => deepFreeze({ node: layer, seen }));
   return { ok: true, value: { layers: Object.freeze(layers) } };
 }
 
@@ -148,7 +156,7 @@ export function closure(args: { space: Space }): Layer {
     const next = mergeNodes({ high: layer, low: merged });
     merged = isSubtree(next) ? next : merged;
   }
-  return deepFreeze(merged, new Set());
+  return deepFreeze({ node: merged, seen: new Set() });
 }
 
 /**
