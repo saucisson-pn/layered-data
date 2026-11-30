@@ -30,3 +30,8 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# Product directories of the issue 02 scaffold: the workshop under
+# src/, the zero-dependency Node server, and the product harnesses.
+harnesses
+server
+src

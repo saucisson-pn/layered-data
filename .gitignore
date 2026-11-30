@@ -28,6 +28,11 @@ htmlcov/
 
 # uv lock is COMMITTED (ADR-0001) - never ignore it.
 
+# Node (issue 02 scaffold): dependencies and build output are
+# regenerable, the lockfile is COMMITTED.
+node_modules/
+dist/
+
 # Editors and OS
 .idea/
 .vscode/
