@@ -32,6 +32,9 @@ jobs:
       - name: Node gate flavor syntax check (ADR-0012)
         run: node --check tools/gates/react/n2_license.mjs
 
+      - name: Product harness suite (ADR-0100 layout)
+        run: node --test harnesses/
+
       - name: Install uv and pin Python 3.15
         uses: astral-sh/setup-uv@v7
         with:
