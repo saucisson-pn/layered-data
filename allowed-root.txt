@@ -30,3 +30,7 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# Product directories first tracked by issue 15 (ADR-0100 layout):
+# the domain kernel under src/ and its harnesses.
+harnesses
+src
