@@ -6,7 +6,6 @@
 // exported function of every src/domain/** module is timed with the
 // first probe argument list that does not throw. Zero dependency.
 // Exit 0 = ran, 1 = refused (no --expose-gc) or a module failed to load.
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { discoverFiles, readGate, REPOSITORY_ROOT } from "./gates_manifest.mjs";
@@ -24,6 +23,9 @@ const PROBE_ARGUMENTS = [
   [],
 ];
 
+/** Warmup rounds before each measurement: call counts, small then larger. */
+const WARMUP_ROUNDS = [1000, 10000];
+
 function parseArguments(argv) {
   let root = REPOSITORY_ROOT;
   for (let index = 0; index < argv.length; index += 1) {
@@ -37,20 +39,20 @@ function parseArguments(argv) {
   return { root };
 }
 
-function timeFunction({ fn, args, measureMs }) {
-  for (const candidate of [1000, 10000]) {
-    for (let iteration = 0; iteration < candidate; iteration += 1) fn(...args);
+function timeFunction({ targetFunction, args, measureMilliseconds }) {
+  for (const candidate of WARMUP_ROUNDS) {
+    for (let iteration = 0; iteration < candidate; iteration += 1) targetFunction(...args);
   }
   globalThis.gc();
   let iterations = 0;
   const start = performance.now();
-  while (performance.now() - start < measureMs) {
-    fn(...args);
+  while (performance.now() - start < measureMilliseconds) {
+    targetFunction(...args);
     iterations += 1;
   }
-  const elapsedMs = performance.now() - start;
+  const elapsedMilliseconds = performance.now() - start;
   globalThis.gc();
-  return iterations / (elapsedMs / 1000);
+  return iterations / (elapsedMilliseconds / 1000);
 }
 
 async function main() {
@@ -65,7 +67,7 @@ async function main() {
     return 0;
   }
   const sourceGlob = String(gate.parameters.source_glob);
-  const measureMs = Number(gate.parameters.measure_ms);
+  const measureMilliseconds = Number(gate.parameters.measure_ms);
   const sourceFiles = discoverFiles({ root, glob: sourceGlob });
   if (sourceFiles.length === 0) {
     console.log(`${GATE_ID}: 0 files matched ${sourceGlob} (kernel not landed yet) - no benchmarks registered`);
@@ -87,7 +89,7 @@ async function main() {
         console.log(`BENCH ${file} ${name} skipped (no probe arguments callable)`);
         continue;
       }
-      const opsPerSecond = timeFunction({ fn: exported, args, measureMs });
+      const opsPerSecond = timeFunction({ targetFunction: exported, args, measureMilliseconds });
       console.log(`BENCH ${file} ${name} ${opsPerSecond.toFixed(0)} ops/sec`);
     }
   }

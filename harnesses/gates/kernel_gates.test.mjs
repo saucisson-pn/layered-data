@@ -8,12 +8,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { parseManifest, readGate, REPOSITORY_ROOT } from "../../tools/gates/react/gates_manifest.mjs";
+import {
+  MAX_OUTPUT_BUFFER_BYTES,
+  parseManifest,
+  readGate,
+  REPOSITORY_ROOT,
+} from "../../tools/gates/react/gates_manifest.mjs";
 import { lineStats, mergeLineStats } from "../../tools/gates/react/kernel_coverage.mjs";
 import { findMutableOperators } from "../../tools/gates/react/kernel_mutate.mjs";
 
 const GATES_DIRECTORY = path.join(REPOSITORY_ROOT, "tools", "gates", "react");
+
+/** Temp-directory prefix identifying the gate fixture roots. */
+const FIXTURE_DIRECTORY_PREFIX = "kernel-gates-fixture-";
 
 const FIXTURE_MANIFEST = `environments:
   - react
@@ -47,7 +54,7 @@ gates:
 
 /** Build a fixture repository root in a temp directory. */
 function makeFixture(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "kernel-gates-fixture-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), FIXTURE_DIRECTORY_PREFIX));
   fs.writeFileSync(path.join(root, "gates.yaml"), FIXTURE_MANIFEST);
   for (const [relative, content] of Object.entries(files)) {
     const absolute = path.join(root, relative);
@@ -62,7 +69,7 @@ function runGate({ script, root, nodeArguments = [], scriptArguments = [] }) {
   const run = spawnSync(
     process.execPath,
     [...nodeArguments, path.join(GATES_DIRECTORY, script), ...scriptArguments, "--root", root],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    { encoding: "utf8", maxBuffer: MAX_OUTPUT_BUFFER_BYTES },
   );
   return { status: run.status, output: `${run.stdout}${run.stderr}` };
 }
