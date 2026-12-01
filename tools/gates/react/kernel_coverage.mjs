@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   discoverFiles,
+  MAX_OUTPUT_BUFFER_BYTES,
   readGate,
   REPOSITORY_ROOT,
 } from "./gates_manifest.mjs";
@@ -33,8 +34,8 @@ function parseArguments(argv) {
   return { root };
 }
 
-/** Covered/coverable line counts of one source file from V8 ranges. */
-export function lineStats({ source, ranges }) {
+/** Line start offsets of a source text. */
+function lineStarts(source) {
   const lines = source.split("\n");
   const starts = [];
   let offset = 0;
@@ -42,25 +43,76 @@ export function lineStats({ source, ranges }) {
     starts.push(offset);
     offset += line.length + 1;
   }
+  return { lines, starts };
+}
+
+/**
+ * The innermost range intersecting [lineStart, lineEnd), or null.
+ * On a size tie the highest count wins, so the result never depends
+ * on range order.
+ */
+function innermostRange({ ranges, lineStart, lineEnd }) {
+  let innermost = null;
+  for (const range of ranges) {
+    if (range.startOffset < lineEnd && range.endOffset > lineStart) {
+      const size = range.endOffset - range.startOffset;
+      if (
+        innermost === null ||
+        size < innermost.size ||
+        (size === innermost.size && range.count > innermost.count)
+      ) {
+        innermost = { size, count: range.count };
+      }
+    }
+  }
+  return innermost;
+}
+
+/** Covered/coverable line counts of one source file from one V8 range set. */
+export function lineStats({ source, ranges }) {
+  const { lines, starts } = lineStarts(source);
+  let covered = 0;
+  let coverable = 0;
+  for (let index = 0; index < lines.length; index += 1) {
+    const innermost = innermostRange({
+      ranges,
+      lineStart: starts[index],
+      lineEnd: starts[index] + lines[index].length,
+    });
+    if (innermost !== null) {
+      coverable += 1;
+      if (innermost.count > 0) covered += 1;
+    }
+  }
+  return { covered, coverable };
+}
+
+/**
+ * Covered/coverable line counts of one source file across every child
+ * process's V8 range set: a line is coverable when any child's ranges
+ * intersect it, and covered when any child's innermost range has a
+ * nonzero count. Summing counts across children would misreport a
+ * block one child executed and another reported as a zero-count range.
+ */
+export function mergeLineStats({ source, rangeSets }) {
+  const { lines, starts } = lineStarts(source);
   let covered = 0;
   let coverable = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const lineStart = starts[index];
     const lineEnd = lineStart + lines[index].length;
-    let innermost = null;
     let intersects = false;
-    for (const range of ranges) {
-      if (range.startOffset < lineEnd && range.endOffset > lineStart) {
+    let isCovered = false;
+    for (const ranges of rangeSets) {
+      const innermost = innermostRange({ ranges, lineStart, lineEnd });
+      if (innermost !== null) {
         intersects = true;
-        const size = range.endOffset - range.startOffset;
-        if (innermost === null || size < innermost.size) {
-          innermost = { size, count: range.count };
-        }
+        if (innermost.count > 0) isCovered = true;
       }
     }
     if (intersects) {
       coverable += 1;
-      if (innermost.count > 0) covered += 1;
+      if (isCovered) covered += 1;
     }
   }
   return { covered, coverable };
@@ -72,8 +124,16 @@ function unloadedLineStats(source) {
   return { covered: 0, coverable };
 }
 
+/**
+ * Collect V8 block-coverage ranges per file, as one range set per
+ * child process report. `node --test` spawns one child per harness
+ * file, each writing its own coverage JSON for the same sources; the
+ * per-child sets are merged by mergeLineStats, never by summing
+ * counts (a zero-count range from one child does not cancel another
+ * child's execution of the same block).
+ */
 function collectRanges({ coverageDirectory }) {
-  const rangesByPath = new Map();
+  const rangeSetsByPath = new Map();
   for (const name of fs.readdirSync(coverageDirectory)) {
     if (!name.endsWith(".json")) continue;
     const report = JSON.parse(
@@ -82,14 +142,16 @@ function collectRanges({ coverageDirectory }) {
     for (const script of report.result) {
       if (!script.url.startsWith("file://")) continue;
       const filePath = fileURLToPath(script.url);
-      const ranges = rangesByPath.get(filePath) ?? [];
+      const rangeSets = rangeSetsByPath.get(filePath) ?? [];
+      const ranges = [];
       for (const fn of script.functions) {
         for (const range of fn.ranges) ranges.push(range);
       }
-      rangesByPath.set(filePath, ranges);
+      rangeSets.push(ranges);
+      rangeSetsByPath.set(filePath, rangeSets);
     }
   }
-  return rangesByPath;
+  return rangeSetsByPath;
 }
 
 function main() {
@@ -118,7 +180,7 @@ function main() {
     {
       cwd: root,
       encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_OUTPUT_BUFFER_BYTES,
       env: childEnvironment,
     },
   );
@@ -143,7 +205,7 @@ function main() {
       const absolute = path.join(root, file);
       const source = fs.readFileSync(absolute, "utf8");
       const stats = rangesByPath.has(absolute)
-        ? lineStats({ source, ranges: rangesByPath.get(absolute) })
+        ? mergeLineStats({ source, rangeSets: rangesByPath.get(absolute) })
         : unloadedLineStats(source);
       covered += stats.covered;
       coverable += stats.coverable;
@@ -160,7 +222,7 @@ function main() {
   return failed ? 1 : 0;
 }
 
-// Run only as an entry point, never on import (the harness imports lineStats).
+// Run only as an entry point, never on import (the harness imports its stats helpers).
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(main());
 }

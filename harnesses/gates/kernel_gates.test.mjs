@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseManifest, readGate, REPOSITORY_ROOT } from "../../tools/gates/react/gates_manifest.mjs";
+import { lineStats, mergeLineStats } from "../../tools/gates/react/kernel_coverage.mjs";
 import { findMutableOperators } from "../../tools/gates/react/kernel_mutate.mjs";
 
 const GATES_DIRECTORY = path.join(REPOSITORY_ROOT, "tools", "gates", "react");
@@ -247,4 +248,62 @@ test("the manifest reader fails closed on malformed flow lists", () => {
   assert.throws(() => parseManifest('gates: ["a,b"]\n'), /unterminated quoted flow-list item/);
   assert.throws(() => parseManifest("gates: [[a]]\n"), /nested flow lists/);
   assert.deepEqual(parseManifest("gates: [a, \"b\"]\n"), { gates: ["a", "b"] });
+});
+
+test("lineStats is deterministic under duplicate and reordered ranges", () => {
+  const source = "a\nb\nc\n";
+  const ranges = [
+    { startOffset: 0, endOffset: 3, count: 0 },
+    { startOffset: 0, endOffset: 3, count: 2 },
+  ];
+  const forward = lineStats({ source, ranges });
+  const reversed = lineStats({ source, ranges: [...ranges].reverse() });
+  assert.deepEqual(forward, reversed);
+  // On a size tie the highest count wins: both intersecting lines are covered.
+  assert.deepEqual(forward, { covered: 2, coverable: 2 });
+});
+
+test("mergeLineStats unions coverage across child processes instead of summing counts", () => {
+  // One line of code. Child A executed it (parent range count 1, no
+  // zero-count sub-range); child B did not (it reports a zero-count
+  // sub-range). Summing counts would leave the sub-range at 0 and
+  // misreport the line as uncovered; the union reports it covered.
+  const source = "x\n";
+  const childA = [{ startOffset: 0, endOffset: 2, count: 1 }];
+  const childB = [
+    { startOffset: 0, endOffset: 2, count: 0 },
+    { startOffset: 0, endOffset: 1, count: 0 },
+  ];
+  assert.deepEqual(mergeLineStats({ source, rangeSets: [childA, childB] }), {
+    covered: 1,
+    coverable: 1,
+  });
+  assert.deepEqual(mergeLineStats({ source, rangeSets: [childB] }), {
+    covered: 0,
+    coverable: 1,
+  });
+});
+
+test("coverage gate aggregates V8 ranges across harness child processes", () => {
+  const root = makeFixture({
+    "src/domain/sign.ts": SIGN_DOMAIN,
+    "harnesses/domain/sign-positive.test.ts": `import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sign } from "../../src/domain/sign.ts";
+test("sign positive", () => {
+  assert.equal(sign(1), 1);
+});
+`,
+    "harnesses/domain/sign-rest.test.ts": `import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sign } from "../../src/domain/sign.ts";
+test("sign negative and zero", () => {
+  assert.equal(sign(-1), -1);
+  assert.equal(sign(0), 0);
+});
+`,
+  });
+  const result = runGate({ script: "kernel_coverage.mjs", root });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /area "domain" coverage 100\.0% - floor 85% - PASS/);
 });
