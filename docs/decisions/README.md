@@ -59,3 +59,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0012](adr-0012-gates-manifest.md) | Gate activation manifest (gates.yaml), gate catalog, shared data formats, per-environment flavors |
 | [0013](adr-0013-dependabot.md) | Dependabot owns dependency maintenance: native, config in-seed, no org grant |
 | [0100](adr-0100-instance-adaptation.md) | Instance adaptation (draft): TypeScript product over the Python gabarit tooling |
+| [0101](adr-0101-authentication-oidc-and-credentials.md) | Authentication (draft): OIDC sign-in with local RS256/JWKS validation and the three-credential API model |
