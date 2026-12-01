@@ -30,3 +30,8 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# TypeScript product layout (ADR-0100): test harnesses under
+# harnesses/, product sources under src/ (the dependency-free Node
+# server of issue 18 lands under src/server/).
+harnesses
+src
