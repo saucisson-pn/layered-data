@@ -60,7 +60,9 @@ parameters from `gates.yaml`:
 - `node-kernel-mutation-threshold` -
   `node tools/gates/react/kernel_mutate.mjs` applies single operator
   mutations (`===`, `!==`, `>=`, `<=`, `>`, `<`, `&&`, `||`) outside
-  strings and comments, re-runs the harness suite per mutant, and
+  strings, comments and arrow functions (`=>` is never mutated - a
+  syntax error must not count as a kill), re-runs the harness suite
+  per mutant, and
   enforces the threshold 0.8 on killed/total. Periodic audit per
   ADR-0008 E6, run by `.github/workflows/kernel-mutation.yml`
   (weekly + manual), never per commit. Measured 2026-12-01 with the

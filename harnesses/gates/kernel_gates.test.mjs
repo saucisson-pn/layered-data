@@ -307,3 +307,11 @@ test("sign negative and zero", () => {
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /area "domain" coverage 100\.0% - floor 85% - PASS/);
 });
+
+test("the mutation scanner never mutates the arrow of an arrow function", () => {
+  const occurrences = findMutableOperators("const positive = (x: number) => x > 0;\n");
+  assert.deepEqual(
+    occurrences.map((occurrence) => occurrence.from),
+    [">"],
+  );
+});

@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   discoverFiles,
+  MAX_OUTPUT_BUFFER_BYTES,
   readGate,
   REPOSITORY_ROOT,
 } from "./gates_manifest.mjs";
@@ -49,70 +50,81 @@ function parseArguments(argv) {
   return { root, reportPath };
 }
 
+/** Quote characters that open a string/template literal. */
+const STRING_QUOTES = new Set(["'", '"', "`"]);
+
+/** Return the index just past the line comment starting at index. */
+function skipLineComment({ source, index }) {
+  const newline = source.indexOf("\n", index);
+  return newline === -1 ? source.length : newline + 1;
+}
+
+/** Return the index just past the block comment starting at index. */
+function skipBlockComment({ source, index }) {
+  const end = source.indexOf("*/", index);
+  return end === -1 ? source.length : end + 2;
+}
+
+/** Return the index just past the quoted literal opening at index. */
+function skipQuoted({ source, index, quote }) {
+  let cursor = index + 1;
+  while (cursor < source.length) {
+    if (source[cursor] === "\\") {
+      cursor += 2;
+      continue;
+    }
+    if (source[cursor] === quote) return cursor + 1;
+    cursor += 1;
+  }
+  return cursor;
+}
+
+/**
+ * Match one mutable operator at index, longest first. The ">" of an
+ * arrow function "=>" is never mutable: rewriting it is a syntax error,
+ * and a syntax error must not count as a killed mutant.
+ */
+function matchOperator({ source, index }) {
+  for (const [from] of MUTATIONS) {
+    if (!source.startsWith(from, index)) continue;
+    if ((from === ">" || from === ">=") && source[index - 1] === "=") continue;
+    return { from, length: from.length };
+  }
+  return null;
+}
+
 /**
  * Find every mutable operator occurrence in code, skipping line
  * comments, block comments and string/template literals (template
  * interpolations are treated as string - a documented blind spot that
- * only ever removes mutants, never fabricates kills).
+ * only ever removes mutants, never fabricates kills). The ">" of an
+ * arrow function "=>" is never mutable either: rewriting it is a
+ * syntax error, and a syntax error must not count as a killed mutant.
  */
 export function findMutableOperators(source) {
   const occurrences = [];
-  let state = "code";
   let index = 0;
   while (index < source.length) {
     const char = source[index];
     const next = source[index + 1];
-    if (state === "code") {
-      if (char === "/" && next === "/") {
-        state = "line-comment";
-        index += 2;
-        continue;
-      }
-      if (char === "/" && next === "*") {
-        state = "block-comment";
-        index += 2;
-        continue;
-      }
-      if (char === "'" || char === '"' || char === "`") {
-        state = char;
-        index += 1;
-        continue;
-      }
-      let matched = null;
-      for (const [from] of MUTATIONS) {
-        if (source.startsWith(from, index)) {
-          matched = from;
-          break;
-        }
-      }
-      if (matched !== null) {
-        occurrences.push({ index, length: matched.length, from: matched });
-        index += matched.length;
-        continue;
-      }
-      index += 1;
+    if (char === "/" && next === "/") {
+      index = skipLineComment({ source, index: index + 2 });
       continue;
     }
-    if (state === "line-comment") {
-      if (char === "\n") state = "code";
-      index += 1;
+    if (char === "/" && next === "*") {
+      index = skipBlockComment({ source, index: index + 2 });
       continue;
     }
-    if (state === "block-comment") {
-      if (char === "*" && next === "/") {
-        state = "code";
-        index += 2;
-      } else {
-        index += 1;
-      }
+    if (STRING_QUOTES.has(char)) {
+      index = skipQuoted({ source, index, quote: char });
       continue;
     }
-    // String states: ' " `
-    if (char === "\\") {
-      index += 2;
+    const matched = matchOperator({ source, index });
+    if (matched !== null) {
+      occurrences.push({ index, length: matched.length, from: matched.from });
+      index += matched.length;
       continue;
     }
-    if (char === state) state = "code";
     index += 1;
   }
   return occurrences;
@@ -133,8 +145,12 @@ function copyTree({ sourceDirectory, targetDirectory }) {
   }
 }
 
-/** Run the harness suite against a mutated tree; killed = nonzero exit or timeout. */
-function mutantKilled({ root, mutant, harnessGlob, timeoutMs }) {
+/**
+ * Run the harness suite against a mutated tree; killed = nonzero exit
+ * or timeout. A runner that fails to spawn throws - a spawn error must
+ * fail the gate closed, never count as a kill.
+ */
+function mutantKilled({ root, mutant, harnessGlob, timeoutMilliseconds }) {
   const workDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "kernel-mutant-"));
   try {
     copyTree({ sourceDirectory: path.join(root, "src"), targetDirectory: path.join(workDirectory, "src") });
@@ -154,8 +170,17 @@ function mutantKilled({ root, mutant, harnessGlob, timeoutMs }) {
     const run = spawnSync(
       process.execPath,
       ["--test", ...harnessFiles.map((file) => path.join(workDirectory, file))],
-      { cwd: workDirectory, encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env: childEnvironment },
+      {
+        cwd: workDirectory,
+        encoding: "utf8",
+        timeout: timeoutMilliseconds,
+        maxBuffer: MAX_OUTPUT_BUFFER_BYTES,
+        env: childEnvironment,
+      },
     );
+    if (run.error !== undefined) {
+      throw new Error("kernel_mutate: harness runner failed to spawn", { cause: run.error });
+    }
     return run.status !== 0 || run.signal !== null;
   } finally {
     fs.rmSync(workDirectory, { recursive: true, force: true });
@@ -172,7 +197,7 @@ function main() {
   const threshold = Number(gate.parameters.threshold);
   const sourceGlob = String(gate.parameters.source_glob);
   const harnessGlob = String(gate.parameters.harness_glob);
-  const timeoutMs = Number(gate.parameters.timeout_ms);
+  const timeoutMilliseconds = Number(gate.parameters.timeout_ms);
   const sourceFiles = discoverFiles({ root, glob: sourceGlob });
   if (sourceFiles.length === 0) {
     console.log(`${GATE_ID}: 0 files matched ${sourceGlob} (kernel not landed yet) - nothing to mutate`);
@@ -192,7 +217,7 @@ function main() {
   const survivors = [];
   let killed = 0;
   for (const mutant of mutants) {
-    if (mutantKilled({ root, mutant, harnessGlob, timeoutMs })) {
+    if (mutantKilled({ root, mutant, harnessGlob, timeoutMilliseconds })) {
       killed += 1;
     } else {
       survivors.push({ file: mutant.file, from: mutant.from, to: replacementFor(mutant.from) });
