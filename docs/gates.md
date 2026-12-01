@@ -31,6 +31,9 @@ reason exists to split them.
 | n2-license-node | react | Same, from `package-lock.json` |
 | platform-pin-verify | python | ADR-0010: blobs byte-match the registry pin |
 | root-inventory | agnostic | ADR-0012: root equals `allowed-root.txt` |
+| node-kernel-coverage-floor | react | Issue 21: per-area line-coverage floor over `src/domain/**` and `src/application/**` |
+| node-kernel-mutation-threshold | react | Issue 21: kernel mutation score meets the documented threshold (periodic, ADR-0008 E6) |
+| node-kernel-benchmarks | react | Issue 21: kernel micro-benchmarks run under `node --expose-gc` |
 
 `n2-license-node` is the reference implementation of a non-python
 flavor: zero dependency (`node tools/gates/react/n2_license.mjs`),
@@ -39,6 +42,38 @@ license expressions the way the registry does, compares against
 `license-allowlist.txt`, and exits 1 naming the offenders.
 `rust` flavors (cargo-audit, cargo-deny style) land with the first
 rust instance, which owns their ADR (>= 0100).
+
+## Kernel gates (issue 21)
+
+Three react-flavor gates, all zero dependency, all reading their
+parameters from `gates.yaml`:
+
+- `node-kernel-coverage-floor` -
+  `node tools/gates/react/kernel_coverage.mjs` runs the harness suite
+  under `NODE_V8_COVERAGE` and computes per-line coverage from V8
+  block coverage (a line is covered when the innermost range
+  intersecting it has a nonzero count). The floor is 0.85 per area
+  (`domain`, `application`). An area matching zero files reports
+  `0 files matched` and passes - the floor binds from the first
+  matched file, and the threshold is never weakened to pass. Wired
+  into CI per pull request.
+- `node-kernel-mutation-threshold` -
+  `node tools/gates/react/kernel_mutate.mjs` applies single operator
+  mutations (`===`, `!==`, `>=`, `<=`, `>`, `<`, `&&`, `||`) outside
+  strings and comments, re-runs the harness suite per mutant, and
+  enforces the threshold 0.8 on killed/total. Periodic audit per
+  ADR-0008 E6, run by `.github/workflows/kernel-mutation.yml`
+  (weekly + manual), never per commit. Measured 2026-12-01 with the
+  gate harness (`harnesses/gates/kernel_gates.test.mjs`): a fully
+  pinned fixture kernel scores 100% (4/4 mutants killed), a
+  happy-path-only fixture scores 50% (2/4) and fails the gate -
+  the measurement that set the 0.8 threshold. The kernel itself is
+  not on `daily` yet (issues 13-16 land it); the audit reports
+  `0 files matched` until then and binds from the first kernel file.
+- `node-kernel-benchmarks` -
+  `node --expose-gc tools/gates/react/kernel_bench.mjs` times every
+  exported function of every `src/domain/**/*.ts` module (gc before
+  each measurement) and refuses to run without `--expose-gc`.
 
 ## Shared data formats
 

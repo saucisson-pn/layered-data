@@ -57,3 +57,38 @@ gates:
   - id: root-inventory
     flavor: agnostic
     enabled: true
+  - id: node-kernel-coverage-floor
+    flavor: react
+    enabled: true
+    # Issue 21 (17 - Kernel gates): per-area line-coverage floor over the
+    # kernel, measured by tools/gates/react/kernel_coverage.mjs from V8
+    # block coverage of the harness suite. An area with no files yet (the
+    # kernel modules land with issues 13-16) reports 0 files and passes;
+    # the floor binds from the first matched file. Never weakened.
+    parameters:
+      floor: 0.85
+      harness_glob: "harnesses/**/*.test.*"
+      areas:
+        - name: domain
+          glob: "src/domain/**/*.ts"
+        - name: application
+          glob: "src/application/**/*.ts"
+  - id: node-kernel-mutation-threshold
+    flavor: react
+    enabled: true
+    # Issue 21: periodic mutation audit of the kernel (ADR-0008 E6), run
+    # by .github/workflows/kernel-mutation.yml, not per commit. The 0.80
+    # threshold is measured and documented in docs/gates.md.
+    parameters:
+      threshold: 0.8
+      source_glob: "src/domain/**/*.ts"
+      harness_glob: "harnesses/**/*.test.*"
+      timeout_ms: 10000
+  - id: node-kernel-benchmarks
+    flavor: react
+    enabled: true
+    # Issue 21: kernel micro-benchmarks, always run under node --expose-gc
+    # by tools/gates/react/kernel_bench.mjs.
+    parameters:
+      source_glob: "src/domain/**/*.ts"
+      measure_ms: 200
