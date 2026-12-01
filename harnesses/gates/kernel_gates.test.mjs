@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readGate, REPOSITORY_ROOT } from "../../tools/gates/react/gates_manifest.mjs";
+import { parseManifest, readGate, REPOSITORY_ROOT } from "../../tools/gates/react/gates_manifest.mjs";
 import { findMutableOperators } from "../../tools/gates/react/kernel_mutate.mjs";
 
 const GATES_DIRECTORY = path.join(REPOSITORY_ROOT, "tools", "gates", "react");
@@ -240,4 +240,11 @@ test("benchmark gate runs under node --expose-gc and refuses without it", () => 
   const withoutGc = runGate({ script: "kernel_bench.mjs", root });
   assert.equal(withoutGc.status, 1, withoutGc.output);
   assert.match(withoutGc.output, /--expose-gc/);
+});
+
+test("the manifest reader fails closed on malformed flow lists", () => {
+  assert.throws(() => parseManifest("gates:\n  - id: [a, b\n"), /unbalanced flow list/);
+  assert.throws(() => parseManifest('gates: ["a,b"]\n'), /unterminated quoted flow-list item/);
+  assert.throws(() => parseManifest("gates: [[a]]\n"), /nested flow lists/);
+  assert.deepEqual(parseManifest("gates: [a, \"b\"]\n"), { gates: ["a", "b"] });
 });

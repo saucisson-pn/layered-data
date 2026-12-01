@@ -18,13 +18,34 @@ export const REPOSITORY_ROOT = path.resolve(
 /** Directories never entered during file discovery. */
 const SKIPPED_DIRECTORIES = new Set([".git", ".venv", "node_modules"]);
 
+/** Cap on a spawned child's captured output (64 MiB) - the fail-closed buffer policy. */
+export const MAX_OUTPUT_BUFFER_BYTES = 64 * 1024 * 1024;
+
+/** Parse one flow-list item: a quoted scalar, a keyword, a number, or a plain scalar. */
+function parseFlowItem(item) {
+  const trimmed = item.trim();
+  if (trimmed === "") throw new Error("gates_manifest: empty flow-list item");
+  if (trimmed.includes("[") || trimmed.includes("]")) {
+    throw new Error(`gates_manifest: nested flow lists are outside the subset: ${trimmed}`);
+  }
+  const first = trimmed[0];
+  if (first === '"' || first === "'") {
+    if (trimmed.length < 2 || trimmed[trimmed.length - 1] !== first) {
+      throw new Error(`gates_manifest: unterminated quoted flow-list item: ${trimmed}`);
+    }
+    return trimmed.slice(1, -1);
+  }
+  return parseScalar(trimmed);
+}
+
 /** Parse one scalar: quoted string, number, boolean, flow list, or plain string. */
 function parseScalar(raw) {
   const value = raw.trim();
-  if (value.startsWith("[") && value.endsWith("]")) {
+  if (value.startsWith("[")) {
+    if (!value.endsWith("]")) throw new Error(`gates_manifest: unbalanced flow list: ${value}`);
     const inner = value.slice(1, -1).trim();
     if (inner === "") return [];
-    return inner.split(",").map((item) => parseScalar(item));
+    return inner.split(",").map((item) => parseFlowItem(item));
   }
   if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
     return value.slice(1, -1);
@@ -56,15 +77,19 @@ export function parseManifest(text) {
       lines.push({ indent, kind: "pair", content: withoutComment.trimStart() });
     }
   }
-  const [value, next] = parseBlock(lines, 0, lines.length > 0 ? lines[0].indent : 0);
+  const [value, next] = parseBlock({
+    lines,
+    index: 0,
+    indent: lines.length > 0 ? lines[0].indent : 0,
+  });
   if (next !== lines.length) throw new Error("gates_manifest: trailing unparsed lines");
   return value;
 }
 
-function parseBlock(lines, index, indent) {
+function parseBlock({ lines, index, indent }) {
   if (index >= lines.length) return [{}, index];
-  if (lines[index].kind === "item") return parseList(lines, index, indent);
-  return parseMap(lines, index, indent);
+  if (lines[index].kind === "item") return parseList({ lines, index, indent });
+  return parseMap({ lines, index, indent });
 }
 
 /** Does this line look like a "key:" or "key: value" pair (vs folded prose)? */
@@ -79,7 +104,23 @@ function isPlainScalar(raw) {
   return !["true", "false", "null", "~"].includes(value) && !/^-?\d+(\.\d+)?$/.test(value);
 }
 
-function parseMap(lines, index, indent) {
+/** Fold a multi-line plain scalar: deeper-indented non-pair lines continue the value. */
+function foldPlainScalar({ lines, cursor, indent, value }) {
+  let folded = value;
+  let position = cursor;
+  while (
+    position < lines.length &&
+    lines[position].indent > indent &&
+    lines[position].kind === "pair" &&
+    !looksLikePair(lines[position].content)
+  ) {
+    folded = `${folded} ${lines[position].content.trim()}`;
+    position += 1;
+  }
+  return [folded, position];
+}
+
+function parseMap({ lines, index, indent }) {
   const result = {};
   let cursor = index;
   while (cursor < lines.length && lines[cursor].indent === indent && lines[cursor].kind === "pair") {
@@ -91,21 +132,13 @@ function parseMap(lines, index, indent) {
     if (rest !== "") {
       result[key] = parseScalar(rest);
       cursor += 1;
-      // Folded plain scalar: deeper-indented lines that are not pairs
-      // continue the scalar (YAML multi-line plain scalar).
       if (isPlainScalar(rest)) {
-        while (
-          cursor < lines.length &&
-          lines[cursor].indent > indent &&
-          lines[cursor].kind === "pair" &&
-          !looksLikePair(lines[cursor].content)
-        ) {
-          result[key] = `${result[key]} ${lines[cursor].content.trim()}`;
-          cursor += 1;
-        }
+        const [folded, next] = foldPlainScalar({ lines, cursor, indent, value: result[key] });
+        result[key] = folded;
+        cursor = next;
       }
     } else if (cursor + 1 < lines.length && lines[cursor + 1].indent > indent) {
-      const [child, next] = parseBlock(lines, cursor + 1, lines[cursor + 1].indent);
+      const [child, next] = parseBlock({ lines, index: cursor + 1, indent: lines[cursor + 1].indent });
       result[key] = child;
       cursor = next;
     } else {
@@ -116,7 +149,7 @@ function parseMap(lines, index, indent) {
   return [result, cursor];
 }
 
-function parseList(lines, index, indent) {
+function parseList({ lines, index, indent }) {
   const result = [];
   let cursor = index;
   while (cursor < lines.length && lines[cursor].indent === indent && lines[cursor].kind === "item") {
@@ -130,7 +163,7 @@ function parseList(lines, index, indent) {
         virtual.push(lines[next]);
         next += 1;
       }
-      const [map, consumed] = parseMap(virtual, 0, indent + 2);
+      const [map, consumed] = parseMap({ lines: virtual, index: 0, indent: indent + 2 });
       if (consumed !== virtual.length) {
         throw new Error("gates_manifest: unsupported nested construct in list item");
       }
