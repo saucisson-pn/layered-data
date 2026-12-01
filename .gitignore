@@ -19,6 +19,7 @@ wheels/
 coverage.xml
 htmlcov/
 .mutmut-cache/
+.kernel-mutation/
 
 # Reviewer working directory (ADR-0006) - bundles, diffs, reports, context.
 .review/

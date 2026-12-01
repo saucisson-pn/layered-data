@@ -1,0 +1,57 @@
+name: kernel-mutation
+
+# Issue 21 (17 - Kernel gates): periodic mutation audit of the TypeScript
+# kernel (src/domain/**), per ADR-0008 E6 - a periodic audit of the suite,
+# not a per-commit gate. Enforces the threshold declared in gates.yaml
+# (node-kernel-mutation-threshold, measured and documented in
+# docs/gates.md). The Python mutmut workflow (mutation.yml) keeps covering
+# the gabarit tooling; this one covers the product kernel.
+
+on:
+  schedule:
+    - cron: "0 18 * * 5"  # weekly, Friday EOD, working weeks
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: gate - daily must exist
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - name: Check that the daily branch exists
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if gh api "repos/$REPOSITORY/branches/daily" >/dev/null 2>&1; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No daily branch yet - skipping this run."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  mutate:
+    name: kernel mutation audit on daily
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: daily
+
+      - name: Run the kernel mutation gate
+        run: node tools/gates/react/kernel_mutate.mjs --report .kernel-mutation/report.json
+
+      - name: Archive the mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-mutation-report
+          path: .kernel-mutation/report.json
+          if-no-files-found: ignore

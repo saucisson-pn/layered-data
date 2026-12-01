@@ -30,7 +30,18 @@ jobs:
           fi
 
       - name: Node gate flavor syntax check (ADR-0012)
-        run: node --check tools/gates/react/n2_license.mjs
+        run: |
+          node --check tools/gates/react/n2_license.mjs
+          node --check tools/gates/react/gates_manifest.mjs
+          node --check tools/gates/react/kernel_coverage.mjs
+          node --check tools/gates/react/kernel_mutate.mjs
+          node --check tools/gates/react/kernel_bench.mjs
+
+      - name: Kernel harness suite with coverage floor (issue 21)
+        run: node tools/gates/react/kernel_coverage.mjs
+
+      - name: Kernel benchmarks smoke run (issue 21, node --expose-gc)
+        run: node --expose-gc tools/gates/react/kernel_bench.mjs
 
       - name: Install uv and pin Python 3.15
         uses: astral-sh/setup-uv@v7
