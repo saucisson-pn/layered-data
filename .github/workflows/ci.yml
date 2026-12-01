@@ -33,7 +33,7 @@ jobs:
         run: node --check tools/gates/react/n2_license.mjs
 
       - name: Product harness suite (ADR-0100 layout)
-        run: node --test harnesses/
+        run: node --test "harnesses/**/*.test.mjs"
 
       - name: Install uv and pin Python 3.15
         uses: astral-sh/setup-uv@v7
