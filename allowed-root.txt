@@ -30,3 +30,6 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# Test harnesses of the TypeScript product (ADR-0100 layout), first
+# tracked by the kernel-gate harnesses of issue 21.
+harnesses
