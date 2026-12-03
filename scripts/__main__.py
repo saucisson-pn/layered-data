@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from scripts import (
     adr_sequence,
     english,
+    labels,
     license_gate,
     merge,
     night,
@@ -40,6 +41,7 @@ COMMAND_MODULES = (
     night,
     english,
     license_gate,
+    labels,
 )
 
 
