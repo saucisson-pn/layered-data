@@ -20,6 +20,7 @@ reason exists to split them.
 | Gate id | Flavor(s) | What it enforces |
 | ------- | --------- | ---------------- |
 | english-only | agnostic | G4: repository artifacts are English |
+| adr-sequence | agnostic | Decision series unique and gap-free (docs/rules.md) |
 | ruff-lint | agnostic | Lint (python ecosystem, CI step) |
 | ruff-format | agnostic | Format check (python ecosystem) |
 | mypy-strict | python | Strict static typing of the package and tools |
@@ -81,7 +82,7 @@ with its reason, and every enabled gate that did not run (with
 why). This is a documentation obligation on the catalog, not a new
 gate and not a report driver.
 
-Instance state (ADR-0100): `n2-license-node` is enabled and binds to
+Instance state (ADR-0101): `n2-license-node` is enabled and binds to
 `package-lock.json`, which the npm scaffold of issue 02 introduces;
 until that lockfile exists the gate runs as its CI syntax check only,
 and that is the whole reason it has not run yet. `platform-pin-verify`

@@ -3,7 +3,7 @@
 # Environments of this repository. An instance declares any subset.
 # This TypeScript instance runs the react flavors for its product code
 # and keeps the python flavors for the gabarit agent tooling (scripts/,
-# tools/notify), which stays Python (ADR-0100).
+# tools/notify), which stays Python (ADR-0101).
 platform:
   repository: saucisson/platform
   # Registry commit this repository consumes. `pending` until the
@@ -15,6 +15,9 @@ environments: [python, react]
 
 gates:
   - id: english-only
+    flavor: agnostic
+    enabled: true
+  - id: adr-sequence
     flavor: agnostic
     enabled: true
   - id: ruff-lint
@@ -44,7 +47,7 @@ gates:
   - id: n2-license-node
     flavor: react
     enabled: true
-    # Activated for this TypeScript instance (ADR-0100). It binds to
+    # Activated for this TypeScript instance (ADR-0101). It binds to
     # package-lock.json, which the npm scaffold of issue 02 introduces;
     # until then it is declared here and exercised by its syntax check
     # in ci.yml, not silently absent.
