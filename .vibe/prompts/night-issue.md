@@ -22,9 +22,13 @@ contract exactly:
 3. Every commit green (`make probe-merge` passes), full `make check`
    green on the final state.
 4. Open the pull request via
-   `gh pr create --base daily --title "..." --body-file ...`, the
-   worklog card from the template committed on the branch first
-   (`worklog: PR #N`).
+   `gh pr create --base daily --title "..." --body-file ...` FIRST -
+   the card needs its number: the pull request number does not exist
+   before the pull request does. Then write the worklog card from the
+   template with the REAL pull request number
+   (`docs/worklog/<date>-pr-<N>.md`) and commit it on the branch as
+   its own commit (`worklog: PR #N`), before any review: never
+   pre-number a card, never edit it after the review starts (N6).
 5. Push, then block on `gh pr checks <N> --watch --fail-fast` -
    the active CI wait (ADR-0006). NEVER end the session "waiting for
    CI": nobody will resume you. Exit 0, then `make review PR=N`; a
@@ -44,5 +48,10 @@ If anything blocks you - the triage gate, a denied call, a third
 failed attempt, an escalation-list file - label the issue (`blocked`,
 `needs-human`), write the structured comment on it, and STOP. A
 stalled issue is the honest state; a bypassed gate is not.
+Choose the label honestly: `blocked` is any state another item or
+another merge resolves by itself - an unmet dependency, a missing
+scaffold on `daily`, a red base - and the comment names the blocker;
+`needs-human` is a decision only a human can make, and nothing else
+ever goes on that queue.
 
 {{issue}}
