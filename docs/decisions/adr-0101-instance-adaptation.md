@@ -1,4 +1,4 @@
-# ADR-0100: Instance adaptation — TypeScript product over the Python gabarit tooling
+# ADR-0101: Instance adaptation — TypeScript product over the Python gabarit tooling
 
 - Status: draft (date-opened: 2026-11-30; acceptance per ADR-0011)
 - Date: 2026-11-30
@@ -72,5 +72,5 @@ once instead of being rediscovered per issue.
   Python — a deliberate cost, the price of keeping the shared drivers
   under the same gates as in the template.
 - Accepted ADRs of the template are frozen here; this ADR is the
-  instance's first project ADR (0100) and flips to accepted only
+  instance's first project ADR (0101, renumbered from 0100 on the gabarit sync) and flips to accepted only
   through ADR-0011.

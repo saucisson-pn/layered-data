@@ -1,24 +1,31 @@
-"""Merge driver: merge one reviewed pull request into daily (ADR-0005).
+"""Merge driver: merge one reviewed pull request into daily (ADR-0005, ADR-0016).
 
 The developer agent merges each completed pull request into ``daily``
 - through this driver and nothing else. The driver IS the codified
 merge criteria: it refuses to merge unless the pull request targets
 `daily` only (an agent never merges `main`; A1), the review report
-exists, was written for THIS pull request and its CURRENT head (review
-context), contains zero BLOCKING findings, the pull request is open
-and mergeable, and every check run on its head has concluded
-"success". Then it merges through the ``gh`` CLI with the linear
-method the repository allows - rebase preferred - the
-branch's own one-idea commits land intact (I3; squash happens in
-the branch, never at merge time) - squash only when rebase is
-disabled; a merge commit is never issued
-(linear history on ``daily``, ADR-0005) - and deletes the branch.
+exists, carries its own binding to THIS pull request and its CURRENT
+head - a binding written with the counts, at aggregation time
+(issue #41) - is POSTED on the pull request and covers the current
+head (a merge on local files alone is never an option), contains
+zero BLOCKING findings, the pull request is open and mergeable, and
+every check run on its head has concluded "success". Then it lands
+the branch by ONE fast-forward push of the reviewed head onto
+``daily`` (ADR-0016): the branch's own one-idea commits land with
+their exact reviewed SHAs - nothing is rewritten, nothing is
+squashed, no merge commit is issued - and a head that is not a
+fast-forward of ``daily`` is refused, never rebased here. GitHub
+closes the pull request when its commits land; the driver deletes
+the branch.
 
 The reviewer session never merges: it writes the report; this driver
-reads it. ``main`` is never merged here - that stays a human action.
+reads it. ``main`` is never merged here - that stays a human action
+(ADR-0016: the coverage-proven sync runs in ``scripts/sync_main.py``,
+and only on an explicit human order).
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -34,6 +41,7 @@ from scripts._shared import (
     resolve_repository_slug,
     run_gh_json,
     try_gh,
+    try_git,
 )
 
 if TYPE_CHECKING:
@@ -43,7 +51,11 @@ if TYPE_CHECKING:
 DEFAULT_REPORT_FILE_NAME = ".review/review-report.json"
 DEFAULT_CONTEXT_FILE_NAME = ".review/review-context.json"
 BASE_BRANCH_NAME = "daily"  # ADR-0005: agent merges land on daily, never main
-MERGE_METHOD_PREFERENCE = ("rebase", "squash")
+REPORT_HEADER_MARK = "## Reviewer agent report"
+REVIEWED_HEAD_RE = re.compile(r"reviewed head: `([0-9a-f]+)`", re.IGNORECASE)
+REVIEWED_WALK_RE = re.compile(r"reviewed walk: `([0-9a-f]+)\.\.\.([0-9a-f]+)`", re.IGNORECASE)
+COMMENT_PAGE_SIZE = 100
+SHORT_SHA_LENGTH = 12
 EXIT_CODE_MERGED = EXIT_CODE_SUCCESS  # a subcommand-local alias, same protocol code
 
 
@@ -132,36 +144,182 @@ def check_review_context(
         raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
 
 
-def resolve_merge_method(
+def check_report_binding(
+    *,
+    report: dict[str, object],
+    pull_request_number: int,
+    head_sha: str,
+) -> None:
+    """Verify the binding the report carries inside itself (issue #41).
+
+    The binding lives in ``review-report.json``, written in the same
+    payload as the blocking counts, at aggregation time: it exists
+    exactly when the verdict does, and a review run that dies
+    mid-loop can never leave a fresh binding beside a stale report.
+    A report without a binding predates this fix; a report with
+    another binding was written for another state. Both are stale,
+    neither is a merge ticket.
+    """
+    report_pr_number = report.get("pr_number")
+    report_head_sha = report.get("head_sha")
+    if report_pr_number is None or not isinstance(report_head_sha, str) or not report_head_sha:
+        print(
+            "Merge refused: the review report carries no pull request or"
+            " head binding - it is stale (issue #41); rerun `make review`.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+    if report_pr_number != pull_request_number:
+        print(
+            f"Merge refused: the review report was written for PR"
+            f" {report_pr_number}, not PR {pull_request_number} - rerun"
+            " `make review` on this pull request.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+    if report_head_sha != head_sha:
+        print(
+            "Merge refused: the review report was written for another"
+            " head - the branch moved or was rebased after the review;"
+            " rerun `make review` on the current head.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+
+
+def extract_reviewed_head_sha(*, comment_body: str) -> str | None:
+    """Return the head the posted report declares; None when it does not.
+
+    The posted reviewer report names the exact head it covers
+    (``reviewed head: `<sha>```); the merge driver reads that line, so
+    the record it audits and the head it merges are one and the same.
+    """
+    match = REVIEWED_HEAD_RE.search(comment_body)
+    return match.group(1) if match else None
+
+
+def latest_review_report_comment(
+    *,
+    comments: Sequence[dict[str, object]],
+) -> dict[str, object] | None:
+    """Return the newest posted reviewer report; None when none exists."""
+    for comment in reversed(list(comments)):
+        body = comment.get("body")
+        if isinstance(body, str) and body.startswith(REPORT_HEADER_MARK):
+            return comment
+    return None
+
+
+def check_posted_report(
+    *,
+    comments: Sequence[dict[str, object]],
+    head_sha: str,
+) -> None:
+    """Verify the review is on the record; local files alone never merge.
+
+    The report the merge gates on must be posted on the pull request
+    and declare the current head (issue #41): on 2026-12-01 six pull
+    requests merged with no reviewer report on the record at all -
+    the audit trail the human reads is the pull request, not the
+    local ``.review/`` directory.
+    """
+    comment = latest_review_report_comment(comments=comments)
+    if comment is None:
+        print(
+            "Merge refused: no reviewer report is posted on the pull"
+            " request - the record, not the local directory, is the"
+            " audit trail; rerun `make review` (issue #41).",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+    body = comment.get("body")
+    body_text = body if isinstance(body, str) else ""
+    reviewed_head_sha = extract_reviewed_head_sha(comment_body=body_text)
+    if reviewed_head_sha is None:
+        print(
+            "Merge refused: the posted reviewer report declares no"
+            " reviewed head - it predates the binding (issue #41);"
+            " rerun `make review`.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+    if reviewed_head_sha != head_sha:
+        print(
+            f"Merge refused: the posted reviewer report covers head"
+            f" {reviewed_head_sha[:SHORT_SHA_LENGTH]}, not the current"
+            f" head {head_sha[:SHORT_SHA_LENGTH]} - rerun `make review`"
+            " on the current head.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+
+
+def fetch_pull_request_comments(
     *,
     repository_slug: str,
-) -> str:
-    """Return the linear merge method the repository allows (ADR-0005).
-
-    Rebase is preferred: the branch's own one-idea commits land intact
-    (I3 - squash happens in the branch, never at merge time); a squash
-    merge is the accepted fallback when the repository forbids rebase -
-    both keep the history of ``daily`` linear, so no merge commit is
-    ever issued. A repository allowing neither is a human decision
-    away, not an agent one.
-    """
-    repository = run_gh_json(arguments=["api", f"repos/{repository_slug}"])
-    if not isinstance(repository, dict):
-        raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
-    allowed_methods = {
-        "squash": repository.get("allow_squash_merge"),
-        "rebase": repository.get("allow_rebase_merge"),
-    }
-    for method in MERGE_METHOD_PREFERENCE:
-        if allowed_methods.get(method) is True:
-            return method
-    print(
-        "Merge refused: the repository allows neither squash nor rebase"
-        " merges - enabling one of the two is a human decision"
-        " (repository settings), not an agent one.",
-        file=sys.stderr,
+    pull_request_number: int,
+) -> list[dict[str, object]]:
+    """Fetch the pull request's comments through gh; fail closed."""
+    payload = run_gh_json(
+        arguments=[
+            "api",
+            f"repos/{repository_slug}/issues/{pull_request_number}/comments"
+            f"?per_page={COMMENT_PAGE_SIZE}",
+        ]
     )
-    raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
+    if not isinstance(payload, list):
+        raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
+    return [entry for entry in payload if isinstance(entry, dict)]
+
+
+def check_fast_forward(
+    *,
+    head_sha: str,
+) -> None:
+    """Refuse unless the head fast-forwards ``origin/daily``; never rebase here.
+
+    ``daily`` only ever moves forward (ADR-0005), so a branch that is
+    not ahead of it is stale: the honest state is a refusal telling
+    the caller to rebase, re-push, and rerun the review on the new
+    head - a driver-side rebase would land commits no report covers.
+    """
+    fetch_result = try_git(arguments=["fetch", "origin", BASE_BRANCH_NAME])
+    if fetch_result.returncode != EXIT_CODE_SUCCESS:
+        print(
+            f"Error: fetching origin/{BASE_BRANCH_NAME} failed: {fetch_result.stderr.strip()}",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
+    ancestry_result = try_git(
+        arguments=["merge-base", "--is-ancestor", f"origin/{BASE_BRANCH_NAME}", head_sha]
+    )
+    if ancestry_result.returncode != EXIT_CODE_SUCCESS:
+        print(
+            "Merge refused: the head is not a fast-forward of `daily` -"
+            " rebase the branch on daily, push, wait for CI, and rerun"
+            " `make review` on the new head; this driver never rebases.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
+
+
+def push_head_onto_daily(
+    *,
+    head_sha: str,
+) -> None:
+    """Land the reviewed head on daily by one fast-forward push; fail closed.
+
+    The push carries the exact reviewed SHA - the commits that land
+    are the commits the report names, nothing else. GitHub closes
+    the pull request when its commits reach the base branch. A push
+    the server refuses is a protocol failure: the ancestry was checked
+    just above, so a rejection means a race or a protection the
+    driver does not model - never a silent pass.
+    """
+    push_result = try_git(arguments=["push", "origin", f"{head_sha}:refs/heads/{BASE_BRANCH_NAME}"])
+    if push_result.returncode != EXIT_CODE_SUCCESS:
+        print(f"Error: the fast-forward push failed: {push_result.stderr.strip()}", file=sys.stderr)
+        raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
 
 
 def extract_base_ref(*, pull_request: dict[str, object]) -> str:
@@ -217,42 +375,6 @@ def evaluate_merge_criteria(  # noqa: PLR0911 - one return per codified criterio
     if refusal_reason is not None:
         return False, refusal_reason
     return True, "criteria satisfied: review clean, CI green, PR mergeable"
-
-
-def merge_pull_request(
-    *,
-    repository_slug: str,
-    pull_request_number: int,
-    head_sha: str,
-    merge_method: str,
-) -> None:
-    """Merge the pull request with the given linear method; fail closed.
-
-    A refusal GitHub reports as HTTP 405 (head moved on, not
-    mergeable anymore) is criteria unmet, not a protocol failure.
-    The status code is parsed from the ``gh`` stderr - the only
-    channel the CLI gives; see the bootstrap worklog card.
-    """
-    completed_process = try_gh(
-        arguments=[
-            "api",
-            "-X",
-            "PUT",
-            f"repos/{repository_slug}/pulls/{pull_request_number}/merge",
-            "-f",
-            f"sha={head_sha}",
-            "-f",
-            f"merge_method={merge_method}",
-        ]
-    )
-    if completed_process.returncode == EXIT_CODE_SUCCESS:
-        return
-    standard_error = completed_process.stderr.strip()
-    if "405" in standard_error:
-        print(f"Merge refused by GitHub: {standard_error}", file=sys.stderr)
-        raise SystemExit(EXIT_CODE_CRITERIA_UNMET)
-    print(f"Error: the merge call failed: {standard_error}", file=sys.stderr)
-    raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
 
 
 def delete_branch(
@@ -317,6 +439,19 @@ def run(*, arguments: argparse.Namespace) -> int:
         pull_request_number=arguments.pr_number,
         head_sha=head_sha,
     )
+    check_report_binding(
+        report=report,
+        pull_request_number=arguments.pr_number,
+        head_sha=head_sha,
+    )
+    posted_comments = fetch_pull_request_comments(
+        repository_slug=repository_slug,
+        pull_request_number=arguments.pr_number,
+    )
+    check_posted_report(
+        comments=posted_comments,
+        head_sha=head_sha,
+    )
     check_runs = fetch_check_runs(
         repository_slug=repository_slug,
         head_sha=head_sha,
@@ -329,17 +464,15 @@ def run(*, arguments: argparse.Namespace) -> int:
     if not criteria_met:
         print(f"Merge refused: {reason}.")
         return EXIT_CODE_CRITERIA_UNMET
-    merge_method = resolve_merge_method(repository_slug=repository_slug)
-    print(f"Criteria met ({reason}); merging PR #{arguments.pr_number}.")
-    merge_pull_request(
-        repository_slug=repository_slug,
-        pull_request_number=arguments.pr_number,
-        head_sha=head_sha,
-        merge_method=merge_method,
-    )
+    check_fast_forward(head_sha=head_sha)
+    print(f"Criteria met ({reason}); landing PR #{arguments.pr_number} on daily.")
+    push_head_onto_daily(head_sha=head_sha)
     delete_branch(
         repository_slug=repository_slug,
         head_ref=head_ref,
     )
-    print(f"PR #{arguments.pr_number} merged into daily ({merge_method} merge); branch deleted.")
+    print(
+        f"PR #{arguments.pr_number} landed on daily by fast-forward push of"
+        f" {head_sha[:SHORT_SHA_LENGTH]}; branch deleted."
+    )
     return EXIT_CODE_MERGED

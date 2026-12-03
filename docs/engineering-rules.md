@@ -185,6 +185,22 @@ ports-and-adapters ceremony.
   reproducible and ephemeral; failure reports (exceptions, logs)
   carry the structured context the agent needs to act. Debuggability
   of the failure channel is part of the protocol.
+- **D5.** One shell command per invocation: never chain steps whose
+  failure the chain would mask. `a && b`, `a; b` and `a || b`
+  collapse several detection points into one exit code - the agent
+  can no longer see which step failed, `a; b` reports only b's
+  failure, `a || b` calls b a success, and `cd X && cmd` proceeds as
+  if the directory existed. Run one step, read its output and its
+  exit code, then decide the next step. The working directory is set
+  through the invocation's own mechanism, never through a chained
+  `cd`. A compound is admissible only where every step keeps its own
+  detection point: a committed script with `set -euo pipefail` and
+  explicit per-step exit checks, or a pipe whose early-exit codes the
+  composition deliberately handles. Collapsing exit codes is
+  adjusting the oracle (P6), not saving a round trip: chains read as
+  one blob, hide the failing step, and ship its residue downstream -
+  a failed `git push` followed by a `gh pr create` on the unpushed
+  head is the canonical accident.
 
 ### E. Tests
 
@@ -366,10 +382,17 @@ ports-and-adapters ceremony.
   nothing is squashed or rewritten at merge time, so squash happens
   in the branch before the PR is merged; one-idea units arrive
   intact on `main`, and review follows the same grain (H5).
-- **R8.** PR size budget: ~500 changed lines for all repos. If a
-  change genuinely cannot split, the split proposal in the PR body is
-  the escape valve, and the reviewer flags the exception. Review
-  locality is the one constraint the whole chain depends on (H3).
+- **R8.** Size budgets: ~500 changed lines for all repos, at both
+  grains. The PR budget keeps the whole review tractable; a change
+  that genuinely cannot split into several PRs escapes through the
+  split proposal in the PR body, and the reviewer flags the exception.
+  The per-commit budget keeps ONE reviewer session tractable (H5: the
+  commit is the review grain): `make probe-merge` refuses a commit
+  over it BEFORE any review - re-splitting the history after a review
+  invalidates the reviewed head (issue #41) - and a commit that
+  genuinely cannot split declares a `Size-Exception: <reason>` trailer
+  in its message, which the reviewer judges like any other claim.
+  Review locality is the one constraint the whole chain depends on (H3).
 
 ---
 
@@ -496,6 +519,10 @@ Every item binary, `file:line` evidence on every no:
       commit; no commit depends on a later one to be green (H5, I3).
 - [ ] No `any` escape, cast corridor, or ignored diagnostic without
       an inline justification (C1, C4).
+- [ ] No shell chain in the diff masks a failure: every step's exit
+      stays observable - no `;` sequences, no `||` fallbacks that
+      swallow the left side, no pipes without `pipefail` where an
+      early exit must be detected (D5).
 
 ---
 

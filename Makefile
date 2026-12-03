@@ -9,8 +9,8 @@ DAY_TAG := daily-$(shell date +%F)
 
 .DEFAULT_GOAL := help
 .PHONY: help install lint format typecheck imports test check security build \
-        english-only day-start smoke-test mutate notify review merge-pr \
-        probe-merge night clean
+        english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review merge-pr \
+        sync-main verify-protection probe-merge night day clean
 
 help: ## List available targets with their description.
 	@grep --extended-regexp '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -18,7 +18,8 @@ help: ## List available targets with their description.
 
 install: ## Install the environment and the pre-commit hooks.
 	$(UV) sync --locked
-	$(UV) run pre-commit install --hook-type pre-commit --hook-type commit-msg
+	$(UV) run pre-commit install --hook-type pre-commit --hook-type commit-msg \
+		--hook-type pre-push
 
 lint: ## Lint every file (Ruff, ADR-0002/0004).
 	$(UV) run ruff check .
@@ -29,6 +30,14 @@ format: ## Format every file in place (Ruff).
 english-only: ## Fail on French artifacts over the repository (ADR-0008 G4/N4).
 	$(PYTHON) -m scripts english-only
 
+adr-sequence: ## Fail on a broken ADR series: duplicates, gaps, misnamed files (issue #21).
+	$(PYTHON) -m scripts adr-sequence
+
+audit-cards: ## List the card-less changes on daily since the morning restore point (issue #22).
+	$(PYTHON) -m scripts audit-cards
+
+labels: ## Create the protocol labels on GitHub when missing (gh).
+	$(PYTHON) -m scripts labels
 typecheck: ## Run the reference type checker (mypy strict, ADR-0003).
 	$(UV) run mypy tools/notify/src tools/notify/tests scripts
 
@@ -38,14 +47,13 @@ imports: ## Verify the onion layer contract (import-linter, ADR-0002).
 test: ## Run the full test suite with the coverage floor (ADR-0004).
 	$(UV) run pytest
 
-check: english-only lint typecheck imports test ## Full quality gate: run before reporting work.
+check: english-only adr-sequence lint typecheck imports test ## Full quality gate: run before reporting work.
 
 security: ## Secret scan of the whole history (gitleaks, ADR-0004).
 	gitleaks git --no-banner --redact .
 
 build: ## Build the wheel and the sdist (ADR-0001).
 	$(UV) build
-
 day-start: ## Tag the morning restore point on `daily` (docs/protocol.md).
 	git tag "$(DAY_TAG)"
 
@@ -67,12 +75,18 @@ review: ## Run the per-commit review of pull request PR=N (ADR-0006).
 merge-pr: ## Merge pull request PR=N into daily after review and CI (ADR-0005).
 	$(PYTHON) -m scripts merge-pr --pr-number $(PR)
 
+sync-main: ## Prove the daily-to-main range, post the record; MERGE=1 only on human order (ADR-0016).
+	$(PYTHON) -m scripts sync-main --pr-number $(PR) $(if $(MERGE),--merge)
+
+verify-protection: ## Verify the GitHub merge settings and branch protections (ADR-0016).
+	$(PYTHON) -m scripts protection
+
 probe-merge: ## Replay this branch onto BASE=origin/daily, probe each commit (ADR-0008 N5/H5).
 	$(PYTHON) -m scripts probe-merge --base-ref "$(BASE)"
-
 night: ## Run the unattended loop: ISSUES="12,13,14", MILESTONES="3,4", or auto-discovery when empty (ADR-0007).
 	$(PYTHON) -m scripts night --issues "$(ISSUES)" --milestones "$(MILESTONES)"
-
+day: ## Run the attended day loop: poll the day-control issue, one session per reference (ADR-0015).
+	$(PYTHON) -m scripts day
 clean: ## Remove caches, build outputs and mutation cache.
 	rm -rf .pytest_cache .mypy_cache .ruff_cache .mutmut-cache htmlcov \
 		build dist .coverage coverage.xml .review

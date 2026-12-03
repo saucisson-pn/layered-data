@@ -1,5 +1,5 @@
 # CODEOWNERS - the human owner guards the constitutional files (ADR-0010).
-# The human owner of this instance is @saucisson (ADR-0100).
+# The human owner of this instance is @saucisson (ADR-0101).
 
 # By default, the human owner reviews everything.
 * @saucisson

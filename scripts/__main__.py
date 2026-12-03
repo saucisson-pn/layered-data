@@ -10,12 +10,18 @@ import sys
 from typing import TYPE_CHECKING
 
 from scripts import (
+    adr_sequence,
+    audit_cards,
+    day,
     english,
+    labels,
     license_gate,
     merge,
     night,
     probe,
+    protection,
     review,
+    sync_main,
 )
 from scripts._shared import load_environment_file
 
@@ -32,12 +38,18 @@ if TYPE_CHECKING:
 
 
 COMMAND_MODULES = (
+    adr_sequence,
+    audit_cards,
     merge,
     probe,
+    protection,
     review,
+    sync_main,
     night,
+    day,
     english,
     license_gate,
+    labels,
 )
 
 

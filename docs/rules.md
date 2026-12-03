@@ -248,15 +248,19 @@ binary**: yes or no, with `file:line` evidence for every "no".
       versioned allowlist of `docs/engineering-rules.md` (N2) counts
       as approval; until the allowlist file exists, everything
       escalates.
-- [ ] The worklog entry (`docs/worklog/<date>-pr-<N>.md`) is present in
-      the diff and its title is coherent with the change; for a direct
-      commit on `daily`, the entry follows `docs/worklog/_template.md`.
+- [ ] The worklog entry (`docs/worklog/<date>-pr-<N>.md`) is present
+      in the pull request's file list - any commit on the branch
+      carries it - and its title is coherent with the change; for a
+      direct commit on `daily`, the entry follows
+      `docs/worklog/_template.md`.
 - [ ] No constitutional file touched: `AGENTS.md`, `docs/protocol.md`,
       `docs/rules.md`, `docs/decisions/`, lint/type/coverage
       configuration.
 - [ ] Pull request under ~500 changed lines, or split proposed in the
       pull request body via `gh pr edit <N> --body-file ...` (the
       only body-update path).
+- [ ] Every commit under ~500 changed lines, or its message declares
+      a `Size-Exception: <reason>` trailer the evidence supports.
 - [ ] Errors: typed domain errors, causes preserved, nothing swallowed.
 - [ ] Conventional Commit message matching the actual change.
 
@@ -285,6 +289,17 @@ chat, no "what the author meant". Judging the diff against the rules -
 not the author's intent against their own hopes - is what makes the
 review independent. For consequential changes, the reviewer should be a
 **different model family** than the developer.
+
+One exception closes the walk (engineering rule H5): after every
+per-commit session, one **composition-pass session** sees the whole
+sequence - the commit walk, the per-commit findings, and the whole
+base-to-head diff. It may supersede a per-commit finding the head
+dissolves, citing the head evidence that dissolves it; a superseded
+finding stays listed, on the record, and stops counting toward the
+merge gate. A supersession the walk cannot resolve is a warning under
+which the finding stands - fail closed, never a silent pass. The
+composition session consumes the developer's reasoning as little as
+any other: everything it sees comes from the repository.
 
 ### Method: seek counterexamples
 
@@ -347,6 +362,19 @@ protocol failure. Exit codes drive the merge:
 - `3` - preconditions unmet: the review never started (the head was
   not pushed, or CI had not concluded on it); not a verdict, not an
   attempt.
+
+The walk closes with the **composition pass**: after the last
+per-commit session, the driver builds one more bundle - the same
+corpus, the pull request goal, the commit walk with every per-commit
+finding, and the whole base-to-head diff - and runs one final
+isolated session over it. That session judges what one-commit
+isolation cannot: the goal at the head state, one commit undoing
+another, the pull-request-level checklist items, and which
+per-commit findings the head dissolves. The driver resolves every
+supersession fail-closed (an unresolvable reference is a warning; the
+finding stands), recomputes the standing counts locally, and gates on
+them; the posted comment carries one block per commit plus the
+composition pass.
 
 The reviewer re-reviews after fixes on the same budget terms: the
 issue's 3-attempt budget applies across the whole cycle, not per review
