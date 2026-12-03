@@ -20,6 +20,7 @@ from scripts import (
     probe,
     protection,
     review,
+    sync_main,
 )
 from scripts._shared import load_environment_file
 
@@ -42,6 +43,7 @@ COMMAND_MODULES = (
     probe,
     protection,
     review,
+    sync_main,
     night,
     english,
     license_gate,
