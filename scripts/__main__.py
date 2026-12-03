@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from scripts import (
     adr_sequence,
     audit_cards,
+    day,
     english,
     labels,
     license_gate,
@@ -45,6 +46,7 @@ COMMAND_MODULES = (
     review,
     sync_main,
     night,
+    day,
     english,
     license_gate,
     labels,
