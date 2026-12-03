@@ -17,6 +17,7 @@ from scripts import (
     merge,
     night,
     probe,
+    protection,
     review,
 )
 from scripts._shared import load_environment_file
@@ -37,6 +38,7 @@ COMMAND_MODULES = (
     adr_sequence,
     merge,
     probe,
+    protection,
     review,
     night,
     english,
