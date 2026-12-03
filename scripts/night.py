@@ -27,6 +27,13 @@ runtime profile (``.vibe/``, ADR-0006), allowlisted commands run, and
 a denied call is a stop signal the session escalates honestly - never
 an obstacle to route around.
 
+Model routing (ADR-0014) is data in ``.vibe/routing.toml``: hard
+labels force the core profile, mechanical labels select the cheap
+profile, everything else routes balanced; ``NIGHT_MODEL`` keeps the
+last word on the model. A missing or unreadable table warns once and
+disables routing for the run - fail-open on an optimization, never on
+the protocol.
+
 The loop itself is honest glue: it fetches the issues and the
 recoverable pull requests, applies the triage gate, renders the
 versioned prompt, runs the session, records the exit code, and moves
@@ -41,8 +48,13 @@ session) lands in ``.night/night-loop.log`` (override it with
 ``NIGHT_LOG_FILE``). Every session prompt is kept under
 ``.night/sessions/<run>/`` for the morning audit, and a running
 session logs a heartbeat every ``NIGHT_HEARTBEAT_SECONDS`` (default
-60, 0 disables it). The morning audit reads the terminal; the
-post-mortem reads the log.
+60, 0 disables it). Each session also exports its cost
+(``--output-dir``: token usage, indicative cost, stop reason, the
+per-subagent breakdown) beside its prompt; the summary lands in both
+output channels and in a comment on the worked item - warn-and-
+continue: a missing export or a failed posting never masks the
+verdict. The morning audit reads the terminal; the post-mortem reads
+the log.
 """
 
 import dataclasses
@@ -53,6 +65,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -61,7 +74,12 @@ from scripts._shared import (
     EXIT_CODE_PROTOCOL_FAILURE,
     EXIT_CODE_SUCCESS,
     REPOSITORY_ROOT,
+    ModelProfile,
+    item_label_names,
+    load_routing_table,
+    parse_model_profiles,
     resolve_repository_slug,
+    section_string_list,
     try_gh,
 )
 
@@ -71,7 +89,23 @@ if TYPE_CHECKING:
 
 EXIT_CODE_ALL_ISSUES_PROCESSED = EXIT_CODE_SUCCESS  # a subcommand-local alias, same protocol code
 DEVELOPER_CLI_COMMAND = "vibe"
+SESSION_TRUST_FLAG = "--trust"
 SESSION_OUTPUT_FORMAT = "text"
+SESSION_EXPORT_FILE_NAME = "export.json"
+# The export's fields are not documented in this repository: the
+# extractor lists every field it knows, and the first real run
+# confirms the schema (the raw keys land in the trace either way).
+COST_EXPORT_KEYS = (
+    "cost",
+    "model",
+    "outcome",
+    "price",
+    "stop",
+    "stop_reason",
+    "token_usage",
+    "tokens",
+    "usage",
+)
 PROMPT_TEMPLATE_PATH = ".vibe/prompts/night-issue.md"
 AUTO_PROMPT_TEMPLATE_PATH = ".vibe/prompts/night-auto.md"
 ISSUE_PLACEHOLDER = "{{issue}}"
@@ -92,11 +126,18 @@ DEFAULT_MAXIMUM_SESSIONS = 10
 DEFAULT_CANDIDATE_COUNT = 10
 OPEN_ISSUES_PAGE_SIZE = 100
 OPEN_PULL_REQUESTS_PAGE_SIZE = 100
+BRANCHES_PAGE_SIZE = 100
 DAILY_BRANCH_NAME = "daily"
 PROMPTS_DIRECTORY_NAME = ".night/sessions"
 RUN_DIRECTORY_FORMAT = "%Y%m%d-%H%M%S"
 NIGHT_HEAD_BRANCH_PATTERN = re.compile(r"^(?:feat|fix)/(\d+)(?:-.*)?$")
 TRIAGE_SKIP_LABELS = ("blocked", "needs-human", CLAIM_LABEL_NAME)
+DEPENDENCY_LINE_PATTERN = re.compile(r"^\s*depends on:\s*#(\d+)\s*$", re.IGNORECASE)
+ESCALATION_LABEL_NAMES = ("blocked", "needs-human")
+# The auto-discovery strength order, weakest first: a worklist routes at
+# the strongest profile its items resolve to, so a session that ends up
+# on a mechanical item pays the stronger model - never the reverse.
+PROFILE_STRENGTH_ORDER = ("mechanical", "balanced", "core")
 
 
 def parse_issue_list(*, raw_issue_list: str) -> list[int]:
@@ -205,6 +246,46 @@ def triage_issue(*, issue: dict[str, object]) -> str | None:
     return None
 
 
+def extract_dependency_numbers(*, body: object) -> list[int]:
+    """Extract the machine-readable dependency lines of an issue body.
+
+    A dependency is a body line of the exact shape ``Depends on: #12``
+    (case-insensitive). The night loop reads these lines and skips an
+    issue whose dependency is still open, instead of letting a session
+    discover the dead end at 3 a.m. Prose mentions do not match: only
+    a line that is nothing but the declaration counts.
+    """
+    if not isinstance(body, str):
+        return []
+    dependency_numbers: list[int] = []
+    for line in body.splitlines():
+        match = DEPENDENCY_LINE_PATTERN.match(line)
+        if match is not None:
+            dependency_numbers.append(int(match.group(1)))
+    return dependency_numbers
+
+
+def dependency_skip_reason(*, repository_slug: str, issue: dict[str, object]) -> str | None:
+    """Tell whether an issue waits on an open dependency; a reason means: skip.
+
+    Every dependency declared in the body must be a closed item on the
+    record; an open one parks the issue, and an unfetchable one fails
+    closed - a dependency nobody can check is not a satisfied
+    dependency.
+    """
+    body = issue.get("body")
+    for dependency_number in extract_dependency_numbers(body=body):
+        dependency = fetch_issue(
+            repository_slug=repository_slug,
+            issue_number=dependency_number,
+        )
+        if dependency is None:
+            return f"its dependency #{dependency_number} could not be checked"
+        if dependency.get("state") != "closed":
+            return f"it depends on open item #{dependency_number}"
+    return None
+
+
 def render_issue_section(*, issue: dict[str, object], issue_number: int) -> str:
     """Render the issue (title and body) as the prompt's issue section."""
     title = issue.get("title", "")
@@ -240,10 +321,17 @@ def fetch_candidate_issues(
             continue
         if triage_issue(issue=issue) is not None:
             continue
-        if not milestone_matches(item=issue, milestone_numbers=milestone_numbers):
-            continue
         issue_number = issue.get("number")
         if not isinstance(issue_number, int):
+            continue
+        dependency_reason = dependency_skip_reason(
+            repository_slug=repository_slug,
+            issue=issue,
+        )
+        if dependency_reason is not None:
+            print(f"Warning: skipping issue #{issue_number}: {dependency_reason}.")
+            continue
+        if not milestone_matches(item=issue, milestone_numbers=milestone_numbers):
             continue
         candidates.append((issue_number, issue))
     candidates.sort(key=lambda candidate: candidate[0])
@@ -425,6 +513,309 @@ def describe_claimed_items(
     return claimed
 
 
+def fetch_item_comments(
+    *,
+    repository_slug: str,
+    item_number: int,
+) -> list[dict[str, object]] | None:
+    """Fetch the comments of an issue or pull request; None means: unknown.
+
+    The issues API serves a pull request as an issue, so one endpoint
+    covers both kinds of worklist item. A refused call is not "no
+    comments": it returns None so the caller reports an unverified
+    escalation instead of a false all-clear.
+    """
+    completed_process = try_gh(
+        arguments=["api", f"repos/{repository_slug}/issues/{item_number}/comments"],
+    )
+    if completed_process.returncode != EXIT_CODE_SUCCESS:
+        print(
+            f"Warning: could not fetch the comments of #{item_number}:"
+            f" {completed_process.stderr.strip()}"
+        )
+        return None
+    try:
+        payload: object = json.loads(completed_process.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, list):
+        return None
+    return [entry for entry in payload if isinstance(entry, dict)]
+
+
+def escalation_label(*, item: dict[str, object]) -> str | None:
+    """Return the escalation label an item carries, if any.
+
+    ``needs-human`` and ``blocked`` both demand a structured comment
+    on the record (the developer contract); the label without the
+    comment is an escalation nobody can read.
+    """
+    labels = item.get("labels", [])
+    if not isinstance(labels, list):
+        return None
+    label_names = {entry.get("name", "") for entry in labels if isinstance(entry, dict)}
+    for escalation in ESCALATION_LABEL_NAMES:
+        if escalation in label_names:
+            return escalation
+    return None
+
+
+def has_comment_since(*, comments: Sequence[dict[str, object]], started_at: str) -> bool:
+    """Tell whether any comment was created after the session started.
+
+    Unparseable or missing timestamps never count as evidence: the
+    check fails closed - an unverifiable comment is not a structured
+    comment on the record.
+    """
+    try:
+        started_timestamp = datetime.fromisoformat(started_at)
+    except ValueError:
+        return False
+    for comment in comments:
+        created_at = comment.get("created_at")
+        if not isinstance(created_at, str):
+            continue
+        try:
+            created_timestamp = datetime.fromisoformat(created_at)
+        except ValueError:
+            continue
+        if created_timestamp > started_timestamp:
+            return True
+    return False
+
+
+def verify_escalation_evidence(
+    *,
+    repository_slug: str,
+    item_number: int,
+    session_started_at: str,
+    session_label: str,
+    journal: NightJournal,
+) -> None:
+    """Check a session's escalation left the required evidence behind.
+
+    An item the session labeled ``needs-human`` or ``blocked`` must
+    also carry a comment posted by that session: the label alone is a
+    question or a blocker nobody can read. The check runs after the
+    session - it never interferes with it, it only names the
+    violation for the morning audit.
+    """
+    item = fetch_issue(
+        repository_slug=repository_slug,
+        issue_number=item_number,
+    )
+    if item is None:
+        journal.log(
+            text=(
+                f"{session_label}: could not verify item #{item_number}"
+                " - the item could not be fetched"
+            ),
+        )
+        return
+    label = escalation_label(item=item)
+    if label is None:
+        return
+    comments = fetch_item_comments(
+        repository_slug=repository_slug,
+        item_number=item_number,
+    )
+    if comments is None:
+        journal.record(
+            line=(f"#{item_number}: labeled {label} - the comment check failed, verify it by hand"),
+            text=(
+                f"{session_label}: item #{item_number} carries {label};"
+                " its comments could not be fetched"
+            ),
+        )
+        return
+    if has_comment_since(comments=comments, started_at=session_started_at):
+        journal.log(
+            text=(
+                f"{session_label}: item #{item_number} carries {label}"
+                " with a new structured comment"
+            ),
+        )
+        return
+    journal.record(
+        line=(
+            f"#{item_number}: protocol violation - labeled {label} without the structured comment"
+        ),
+        text=(
+            f"{session_label}: item #{item_number} carries {label} but"
+            " no comment was posted since the session started - the"
+            " label alone is not an escalation"
+        ),
+    )
+
+
+def verify_claimed_escalations(
+    *,
+    repository_slug: str,
+    claimed_keys: set[tuple[str, int]],
+    session_started_at: str,
+    session_label: str,
+    journal: NightJournal,
+) -> None:
+    """Run the escalation-evidence check on every item a session claimed."""
+    for _kind, claimed_number in sorted(claimed_keys):
+        verify_escalation_evidence(
+            repository_slug=repository_slug,
+            item_number=claimed_number,
+            session_started_at=session_started_at,
+            session_label=session_label,
+            journal=journal,
+        )
+
+
+def fetch_branch_names(*, repository_slug: str) -> list[str] | None:
+    """List the remote branch names; None means the fetch refused."""
+    completed_process = try_gh(
+        arguments=["api", f"repos/{repository_slug}/branches?per_page={BRANCHES_PAGE_SIZE}"]
+    )
+    if completed_process.returncode != EXIT_CODE_SUCCESS:
+        print(f"Warning: could not list branches: {completed_process.stderr.strip()}")
+        return None
+    payload = json.loads(completed_process.stdout)
+    if not isinstance(payload, list):
+        print("Warning: the branches payload is unexpected.")
+        return None
+    raw_names: list[object] = [entry.get("name") for entry in payload if isinstance(entry, dict)]
+    return [name for name in raw_names if isinstance(name, str)]
+
+
+def fetch_open_pull_request_head_refs(*, repository_slug: str) -> list[str] | None:
+    """List the head branch of every open pull request; None means refused.
+
+    Every open pull request counts, whatever its base branch: what
+    matters is that SOME pull request already carries the branch, so
+    the recovery contract can see it.
+    """
+    completed_process = try_gh(
+        arguments=[
+            "api",
+            (f"repos/{repository_slug}/pulls?state=open&per_page={OPEN_PULL_REQUESTS_PAGE_SIZE}"),
+        ]
+    )
+    if completed_process.returncode != EXIT_CODE_SUCCESS:
+        print(f"Warning: could not list open pull requests: {completed_process.stderr.strip()}")
+        return None
+    payload = json.loads(completed_process.stdout)
+    if not isinstance(payload, list):
+        print("Warning: the open-pull-requests payload is unexpected.")
+        return None
+    raw_head_refs: list[object] = []
+    for pull_request in payload:
+        if not isinstance(pull_request, dict):
+            continue
+        head = pull_request.get("head")
+        head_ref = head.get("ref") if isinstance(head, dict) else None
+        raw_head_refs.append(head_ref)
+    return [head_ref for head_ref in raw_head_refs if isinstance(head_ref, str)]
+
+
+def fetch_claimed_open_issue_numbers(*, repository_slug: str) -> set[int] | None:
+    """Numbers of the open issues carrying the claim; None means refused.
+
+    The triage gate filters claimed issues out of the worklist, so the
+    orphan report lists them itself: an open issue with the claim and
+    a branch but no pull request is work a dead session left behind.
+    """
+    completed_process = try_gh(
+        arguments=[
+            "api",
+            f"repos/{repository_slug}/issues?state=open&per_page={OPEN_ISSUES_PAGE_SIZE}",
+        ]
+    )
+    if completed_process.returncode != EXIT_CODE_SUCCESS:
+        print(f"Warning: could not list open issues: {completed_process.stderr.strip()}")
+        return None
+    payload = json.loads(completed_process.stdout)
+    if not isinstance(payload, list):
+        print("Warning: the open-issues payload is unexpected.")
+        return None
+    claimed_numbers: set[int] = set()
+    for issue in payload:
+        if not isinstance(issue, dict) or "pull_request" in issue:
+            continue
+        if not item_has_claim_label(item=issue):
+            continue
+        issue_number = issue.get("number")
+        if isinstance(issue_number, int):
+            claimed_numbers.add(issue_number)
+    return claimed_numbers
+
+
+def classify_orphan_branches(
+    *,
+    branch_names: Sequence[str],
+    open_pull_request_head_refs: Sequence[str],
+    claimed_issue_numbers: set[int],
+) -> list[tuple[str, int]]:
+    """Pick the claimed-issue branches no open pull request carries.
+
+    An orphan branch is remote work whose session died before opening
+    the pull request: the claim froze its issue out of the worklist,
+    the recovery contract sees only open pull requests, and nothing
+    else names the branch. The report is the whole change: the loop
+    never touches an orphan, the morning audit decides the retry.
+    """
+    busy_head_refs = set(open_pull_request_head_refs)
+    orphans: list[tuple[str, int]] = []
+    for branch_name in branch_names:
+        if branch_name in busy_head_refs:
+            continue
+        backing_issue_number = parse_backing_issue_number(head_ref=branch_name)
+        if backing_issue_number is None:
+            continue
+        if backing_issue_number not in claimed_issue_numbers:
+            continue
+        orphans.append((branch_name, backing_issue_number))
+    return sorted(orphans)
+
+
+def render_orphan_branch_line(*, branch_name: str, backing_issue_number: int) -> str:
+    """Render one orphan branch for stdout and the trace, identically."""
+    return (
+        f"Orphan branch {branch_name}: backing issue #{backing_issue_number}"
+        " is claimed, no open pull request carries it - unfinished work"
+        " for the morning audit"
+    )
+
+
+def report_orphan_branches(*, repository_slug: str, journal: NightJournal) -> None:
+    """Name the abandoned branches once per run; report, never touch.
+
+    One refused fetch skips the report honestly - a missing list is
+    not an empty one, and a misreport would send the morning audit
+    after work that stands.
+    """
+    branch_names = fetch_branch_names(repository_slug=repository_slug)
+    open_head_refs = fetch_open_pull_request_head_refs(repository_slug=repository_slug)
+    claimed_issue_numbers = fetch_claimed_open_issue_numbers(repository_slug=repository_slug)
+    if branch_names is None or open_head_refs is None or claimed_issue_numbers is None:
+        journal.record(
+            line="Orphan-branch report skipped - a fetch refused; the trace names it.",
+            text="orphan-branch report skipped: a fetch refused",
+        )
+        return
+    orphans = classify_orphan_branches(
+        branch_names=branch_names,
+        open_pull_request_head_refs=open_head_refs,
+        claimed_issue_numbers=claimed_issue_numbers,
+    )
+    journal.log(
+        text=(
+            f"orphan-branch report: {len(orphans)} orphan(s) over {len(branch_names)} branch(es)"
+        ),
+    )
+    for branch_name, backing_issue_number in orphans:
+        line = render_orphan_branch_line(
+            branch_name=branch_name,
+            backing_issue_number=backing_issue_number,
+        )
+        journal.record(line=line, text=line)
+
+
 def load_prompt_template(*, template_path: str) -> str:
     """Load a versioned night-session prompt (ADR-0007); missing fails closed."""
     resolved_path = REPOSITORY_ROOT / template_path
@@ -444,24 +835,290 @@ def build_prompt(*, template: str, placeholder: str, replacement: str) -> str:
     return f"{template}\n\n{replacement}\n"
 
 
+def resolve_export_directory(*, prompt_path: Path) -> Path:
+    """The per-session export directory, beside the session's prompt file."""
+    return prompt_path.parent / f"{prompt_path.stem}-export"
+
+
+def profile_strength(*, profile_name: str) -> int:
+    """The strength of a profile name; an unknown name sits at the top (conservative)."""
+    if profile_name in PROFILE_STRENGTH_ORDER:
+        return PROFILE_STRENGTH_ORDER.index(profile_name)
+    return len(PROFILE_STRENGTH_ORDER) - 1
+
+
+def resolve_profile_for_labels(
+    *,
+    label_names: set[str],
+    routing_table: dict[str, object] | None,
+) -> ModelProfile | None:
+    """Resolve one item's profile from its labels; None means: unrouted.
+
+    The label floor is one-way: a hard label forces the hard profile, a
+    mechanical label (with no hard label present) selects the mechanical
+    profile, everything else routes at the default - a session can be
+    upgraded by its item's labels, a hard item is never downgraded.
+    """
+    if routing_table is None:
+        return None
+    night_section: object = routing_table.get("night")
+    if not isinstance(night_section, dict):
+        print("Warning: the routing table has no [night] section - sessions run unrouted.")
+        return None
+    hard_profile_name = night_section.get("hard_profile")
+    mechanical_profile_name = night_section.get("mechanical_profile")
+    default_profile_name = night_section.get("default_profile")
+    if (
+        not isinstance(hard_profile_name, str)
+        or not isinstance(mechanical_profile_name, str)
+        or not isinstance(default_profile_name, str)
+    ):
+        print("Warning: the [night] section is incomplete - sessions run unrouted.")
+        return None
+    hard_labels = set(section_string_list(section=night_section, key="hard_labels"))
+    mechanical_labels = set(section_string_list(section=night_section, key="mechanical_labels"))
+    profile_name = default_profile_name
+    if hard_labels & label_names:
+        profile_name = hard_profile_name
+    elif mechanical_labels & label_names:
+        profile_name = mechanical_profile_name
+    profile = parse_model_profiles(routing_table=routing_table).get(profile_name)
+    if profile is None:
+        print(f"Warning: the routing table has no profile {profile_name} - sessions run unrouted.")
+        return None
+    return profile
+
+
+def strongest_profile(
+    *,
+    items: Sequence[tuple[int, dict[str, object]]],
+    routing_table: dict[str, object] | None,
+) -> ModelProfile | None:
+    """The strongest profile across the worklist's items; None means: unrouted.
+
+    Auto-discovery cannot know which item the session will pick, so the
+    whole worklist routes at the strongest profile present; one
+    unroutable item disables routing for that session (the configured
+    default model is the conservative fallback).
+    """
+    if routing_table is None:
+        return None
+    resolved_profiles: list[ModelProfile] = []
+    for _, item in items:
+        item_profile = resolve_profile_for_labels(
+            label_names=item_label_names(item=item),
+            routing_table=routing_table,
+        )
+        if item_profile is None:
+            return None
+        resolved_profiles.append(item_profile)
+    if not resolved_profiles:
+        return None
+    return max(
+        resolved_profiles,
+        key=lambda resolved: profile_strength(profile_name=resolved.name),
+    )
+
+
+def extend_command_with_route(
+    *,
+    command: Sequence[str],
+    route: ModelProfile | None,
+    developer_model: str,
+) -> list[str]:
+    """Apply the route to the session command; the human's NIGHT_MODEL wins."""
+    extended_command = list(command)
+    if developer_model:
+        extended_command.extend(["--model", developer_model])
+    elif route is not None:
+        extended_command.extend(["--model", route.model])
+    if route is not None and route.thinking:
+        extended_command.extend(["--thinking", route.thinking])
+    return extended_command
+
+
 def build_session_command(
     *,
     prompt_path: Path,
+    export_directory: Path,
     maximum_session_turns: int,
     session_time_limit_seconds: int,
 ) -> list[str]:
-    """Build the headless session command: text output, bounded budget."""
+    """Build the headless session command: trusted, text output, bounded.
+
+    ``--trust`` is the documented scripting pattern: programmatic mode
+    never prompts for trust, so without the flag a fresh clone would
+    run every session with the project's ``.vibe/`` profile silently
+    ignored. The trust is temporary - this invocation only - which is
+    exactly the blast radius an unattended session should have.
+    """
+    """Build the headless session command: text output, bounded budget, cost export."""
     return [
         DEVELOPER_CLI_COMMAND,
+        SESSION_TRUST_FLAG,
         "--prompt-file",
         str(prompt_path),
         "--output",
         SESSION_OUTPUT_FORMAT,
+        "--output-dir",
+        str(export_directory),
         "--max-turns",
         str(maximum_session_turns),
         "--time-limit",
         str(session_time_limit_seconds),
     ]
+
+
+def read_session_export(*, export_directory: Path) -> dict[str, object] | None:
+    """Read the session's export; None means: warn only, never a verdict change."""
+    export_path = export_directory / SESSION_EXPORT_FILE_NAME
+    if not export_path.is_file():
+        print(f"Warning: the session wrote no {SESSION_EXPORT_FILE_NAME} in {export_directory}.")
+        return None
+    try:
+        export_payload: object = json.loads(export_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as export_error:
+        print(f"Warning: the session export is unreadable: {export_error}")
+        return None
+    if not isinstance(export_payload, dict):
+        print("Warning: the session export is not an object.")
+        return None
+    return export_payload
+
+
+TOKEN_USAGE_KEYS = ("usage", "tokens", "token_usage")
+SUBAGENT_KEYS = ("subagents", "subagent_usage")
+SUMMARY_SCALAR_KEYS = ("cost", "price", "stop_reason", "stop", "outcome")
+
+
+def _render_token_usage(*, usage: object) -> str:
+    """Render a usage mapping with cached input distinguished from prompt tokens."""
+    if not isinstance(usage, dict):
+        return json.dumps(usage, sort_keys=True)
+    parts: list[str] = []
+    for key in ("prompt_tokens", "input_tokens", "completion_tokens", "output_tokens"):
+        value = usage.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            parts.append(f"{key.replace('_', ' ')}: {value}")
+    cached = usage.get("cached_input_tokens")
+    if isinstance(cached, (int, float)) and not isinstance(cached, bool):
+        parts.append(f"cached input tokens: {cached}")
+    if parts:
+        return ", ".join(parts)
+    return json.dumps(usage, sort_keys=True)
+
+
+def _render_subagent_usage(*, subagents: object) -> str:
+    """Render the subagent count and each subagent's token usage."""
+    if not isinstance(subagents, list):
+        return f"subagents: {json.dumps(subagents, sort_keys=True)}"
+    parts = [f"subagent count: {len(subagents)}"]
+    for index, subagent in enumerate(subagents):
+        if not isinstance(subagent, dict):
+            parts.append(str(subagent))
+            continue
+        name = subagent.get("name") or subagent.get("label") or f"subagent-{index}"
+        usage = subagent.get("usage", subagent.get("tokens", subagent.get("token_usage")))
+        if usage is None:
+            parts.append(str(name))
+        else:
+            parts.append(f"{name} ({_render_token_usage(usage=usage)})")
+    return "; ".join(parts)
+
+
+def _summary_model(*, export_payload: dict[str, object]) -> str | None:
+    model = export_payload.get("model")
+    return f"model: {model}" if isinstance(model, str) else None
+
+
+def _summary_tokens(*, export_payload: dict[str, object]) -> str | None:
+    for key in TOKEN_USAGE_KEYS:
+        if key in export_payload:
+            return f"tokens ({key}): {_render_token_usage(usage=export_payload[key])}"
+    return None
+
+
+def _summary_cost(*, export_payload: dict[str, object]) -> str | None:
+    for key in ("cost", "price"):
+        value = export_payload.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return f"indicative cost ({key}): {value}"
+    return None
+
+
+def _summary_stop_reason(*, export_payload: dict[str, object]) -> str | None:
+    for key in ("stop_reason", "stop", "outcome"):
+        value = export_payload.get(key)
+        if isinstance(value, str):
+            return f"stop reason ({key}): {value}"
+    return None
+
+
+def _summary_subagents(*, export_payload: dict[str, object]) -> str | None:
+    for key in SUBAGENT_KEYS:
+        if key in export_payload:
+            return _render_subagent_usage(subagents=export_payload[key])
+    return None
+
+
+def _summary_other_scalars(*, export_payload: dict[str, object]) -> list[str]:
+    handled = {*TOKEN_USAGE_KEYS, *SUBAGENT_KEYS, *SUMMARY_SCALAR_KEYS, "model"}
+    parts: list[str] = []
+    for key in sorted(export_payload):
+        if key in handled or key not in COST_EXPORT_KEYS:
+            continue
+        value = export_payload[key]
+        if isinstance(value, (str, int, float)):
+            parts.append(f"{key}: {value}")
+    return parts
+
+
+def render_cost_summary(*, export_payload: dict[str, object]) -> str:
+    """Render the cost summary: model, tokens, cost, stop reason, subagents."""
+    summary_parts = [
+        part
+        for part in (
+            _summary_model(export_payload=export_payload),
+            _summary_tokens(export_payload=export_payload),
+            _summary_cost(export_payload=export_payload),
+            _summary_stop_reason(export_payload=export_payload),
+            _summary_subagents(export_payload=export_payload),
+        )
+        if part is not None
+    ]
+    summary_parts.extend(_summary_other_scalars(export_payload=export_payload))
+    if not summary_parts:
+        return (
+            "export present, but no known usage field among "
+            + ", ".join(COST_EXPORT_KEYS)
+            + " - read the export for the raw keys"
+        )
+    return "; ".join(summary_parts)
+
+
+def render_cost_comment(*, summary_text: str, export_directory: Path) -> str:
+    """Render the posted cost block: exact tokens, indicative money."""
+    return (
+        "## Session cost\n\n"
+        f"{summary_text}\n\n"
+        "Token counts are the exact metric; any money figure is"
+        " indicative (computed from the configured model prices)."
+        " The full export is kept (uncommitted, ADR-0007 trace) at"
+        f" `{export_directory / SESSION_EXPORT_FILE_NAME}`."
+    )
+
+
+def post_cost_comment(*, repository_slug: str, issue_number: int, comment_text: str) -> None:
+    """Post the cost block on the worked item; warn on failure, never block."""
+    completed_process = try_gh(
+        arguments=["issue", "comment", str(issue_number), "--body", comment_text],
+    )
+    if completed_process.returncode != EXIT_CODE_SUCCESS:
+        print(
+            f"Warning: could not post the cost comment on issue #{issue_number}"
+            f" ({completed_process.stderr.strip()}); the session verdict is unchanged.",
+            file=sys.stderr,
+        )
 
 
 def run_developer_session(
@@ -472,26 +1129,43 @@ def run_developer_session(
     session_label: str,
     journal: NightJournal,
     heartbeat_seconds: int,
-) -> tuple[int, int]:
-    """Run one headless developer session; return (exit code, seconds).
+    route: ModelProfile | None = None,
+) -> tuple[int, int, dict[str, object] | None]:
+    """Run one headless developer session; return (exit code, seconds, export).
 
     The session runs with ``--output text``: only the final answer is
     printed, as readable text - ``--output json`` would dump the whole
     session as one JSON block on stdout, which the loop never parses.
-    The session's stdout is inherited: what the agent prints lands in
+    The cost export lands in its own ``--output-dir`` instead. The
+    session's stdout is inherited: what the agent prints lands in
     the loop's terminal as it happens. The heartbeat keeps the trace
     alive while the session itself stays silent: every
     ``heartbeat_seconds`` (0 disables it) the loop logs that the
-    session is still running and how much of its budget is spent.
+    session is still running and how much of its budget is spent. The
+    route, when the routing table resolves one, names the session's
+    model and thinking level in the trace before the session starts.
     """
-    command = build_session_command(
-        prompt_path=prompt_path,
-        maximum_session_turns=maximum_session_turns,
-        session_time_limit_seconds=session_time_limit_seconds,
+    export_directory = resolve_export_directory(prompt_path=prompt_path)
+    export_directory.mkdir(parents=True, exist_ok=True)
+    command = extend_command_with_route(
+        command=build_session_command(
+            prompt_path=prompt_path,
+            export_directory=export_directory,
+            maximum_session_turns=maximum_session_turns,
+            session_time_limit_seconds=session_time_limit_seconds,
+        ),
+        route=route,
+        developer_model=os.environ.get(NIGHT_MODEL_VARIABLE, "").strip(),
     )
-    developer_model = os.environ.get(NIGHT_MODEL_VARIABLE, "").strip()
-    if developer_model:
-        command.extend(["--model", developer_model])
+    if route is None:
+        journal.log(text=f"{session_label}: route: unrouted")
+    else:
+        journal.log(
+            text=(
+                f"{session_label}: route: {route.name}"
+                f" (model {route.model}, thinking {route.thinking or 'default'})"
+            ),
+        )
     started_at = time.monotonic()
     process = subprocess.Popen(command, cwd=REPOSITORY_ROOT)
     if heartbeat_seconds > 0:
@@ -511,7 +1185,8 @@ def run_developer_session(
                 next_heartbeat_at = time.monotonic() + heartbeat_seconds
     exit_code = process.wait()
     elapsed_seconds = int(time.monotonic() - started_at)
-    return exit_code, elapsed_seconds
+    export_payload = read_session_export(export_directory=export_directory)
+    return exit_code, elapsed_seconds, export_payload
 
 
 def format_duration(*, seconds: int) -> str:
@@ -635,6 +1310,7 @@ def run_explicit_directive(
     prompt_template: str,
     arguments: argparse.Namespace,
     journal: NightJournal,
+    routing_table: dict[str, object] | None,
 ) -> None:
     """Explicit mode: one session per issue of the human's list."""
     for issue_number in issue_numbers:
@@ -662,6 +1338,17 @@ def run_explicit_directive(
                 text=f"issue #{issue_number} skipped: {skip_reason}",
             )
             continue
+        dependency_reason = dependency_skip_reason(
+            repository_slug=repository_slug,
+            issue=issue,
+        )
+        if dependency_reason is not None:
+            print(f"Skipped: {dependency_reason}.")
+            journal.record(
+                line=f"Issue #{issue_number}: skipped - {dependency_reason}",
+                text=f"issue #{issue_number} skipped: {dependency_reason}",
+            )
+            continue
         issue_section = render_issue_section(issue=issue, issue_number=issue_number)
         prompt_path = prompt_directory / f"issue-{issue_number}.md"
         prompt_path.write_text(
@@ -673,13 +1360,18 @@ def run_explicit_directive(
             encoding="utf-8",
         )
         journal.log(text=f"issue #{issue_number} prompt: {prompt_path}")
-        exit_code, elapsed_seconds = run_developer_session(
+        session_started_at = datetime.now(UTC).isoformat()
+        exit_code, elapsed_seconds, export_payload = run_developer_session(
             prompt_path=prompt_path,
             maximum_session_turns=arguments.max_turns,
             session_time_limit_seconds=arguments.time_limit,
             session_label=f"issue #{issue_number}",
             journal=journal,
             heartbeat_seconds=arguments.heartbeat,
+            route=resolve_profile_for_labels(
+                label_names=item_label_names(item=issue),
+                routing_table=routing_table,
+            ),
         )
         fresh_issue = fetch_issue(
             repository_slug=repository_slug,
@@ -691,16 +1383,38 @@ def run_explicit_directive(
             else "claim label NOT present after the session"
         )
         journal.log(text=f"issue #{issue_number}: {claim_outcome}")
+        export_directory = resolve_export_directory(prompt_path=prompt_path)
+        cost_summary = (
+            render_cost_summary(export_payload=export_payload)
+            if export_payload is not None
+            else f"no {SESSION_EXPORT_FILE_NAME} in {export_directory}"
+        )
+        journal.log(text=f"issue #{issue_number}: cost: {cost_summary}")
+        post_cost_comment(
+            repository_slug=repository_slug,
+            issue_number=issue_number,
+            comment_text=render_cost_comment(
+                summary_text=cost_summary,
+                export_directory=export_directory,
+            ),
+        )
         print(f"Session exited {exit_code} after {format_duration(seconds=elapsed_seconds)}.")
         journal.record(
             line=(
                 f"Issue #{issue_number}: session exit {exit_code}"
-                f" ({format_duration(seconds=elapsed_seconds)})"
+                f" ({format_duration(seconds=elapsed_seconds)}), cost: {cost_summary}"
             ),
             text=(
                 f"issue #{issue_number}: session exit {exit_code}"
-                f" after {format_duration(seconds=elapsed_seconds)}"
+                f" after {format_duration(seconds=elapsed_seconds)}, cost: {cost_summary}"
             ),
+        )
+        verify_escalation_evidence(
+            repository_slug=repository_slug,
+            item_number=issue_number,
+            session_started_at=session_started_at,
+            session_label=f"issue #{issue_number}",
+            journal=journal,
         )
 
 
@@ -712,6 +1426,7 @@ def run_auto_discovered_sessions(
     prompt_template: str,
     arguments: argparse.Namespace,
     journal: NightJournal,
+    routing_table: dict[str, object] | None,
 ) -> None:
     """Auto-discovery: each session picks one item and claims it first."""
     if arguments.max_sessions < 1:
@@ -727,6 +1442,7 @@ def run_auto_discovered_sessions(
             file=sys.stderr,
         )
         raise SystemExit(EXIT_CODE_PROTOCOL_FAILURE)
+    report_orphan_branches(repository_slug=repository_slug, journal=journal)
     sessions_started = 0
     while sessions_started < arguments.max_sessions:
         issues = fetch_candidate_issues(
@@ -765,13 +1481,18 @@ def run_auto_discovered_sessions(
             encoding="utf-8",
         )
         journal.log(text=f"session {sessions_started + 1} prompt: {prompt_path}")
-        exit_code, elapsed_seconds = run_developer_session(
+        session_started_at = datetime.now(UTC).isoformat()
+        exit_code, elapsed_seconds, export_payload = run_developer_session(
             prompt_path=prompt_path,
             maximum_session_turns=arguments.max_turns,
             session_time_limit_seconds=arguments.time_limit,
             session_label=f"session {sessions_started + 1}",
             journal=journal,
             heartbeat_seconds=arguments.heartbeat,
+            route=strongest_profile(
+                items=[*issues, *pull_requests],
+                routing_table=routing_table,
+            ),
         )
         sessions_started += 1
         fresh_issues = fetch_candidate_issues(
@@ -786,11 +1507,28 @@ def run_auto_discovered_sessions(
         )
         candidate_keys = auto_candidate_keys(issues=issues, pull_requests=pull_requests)
         fresh_keys = auto_candidate_keys(issues=fresh_issues, pull_requests=fresh_pull_requests)
+        claimed_keys = candidate_keys - fresh_keys
         claimed_items = describe_claimed_items(
             repository_slug=repository_slug,
-            keys=candidate_keys - fresh_keys,
+            keys=claimed_keys,
         )
         claimed_note = f" (claimed: {', '.join(claimed_items)})" if claimed_items else ""
+        export_directory = resolve_export_directory(prompt_path=prompt_path)
+        cost_summary = (
+            render_cost_summary(export_payload=export_payload)
+            if export_payload is not None
+            else f"no {SESSION_EXPORT_FILE_NAME} in {export_directory}"
+        )
+        journal.log(text=f"session {sessions_started}: cost: {cost_summary}")
+        for claimed_number in claimed_items:
+            post_cost_comment(
+                repository_slug=repository_slug,
+                issue_number=int(claimed_number.removeprefix("#")),
+                comment_text=render_cost_comment(
+                    summary_text=cost_summary,
+                    export_directory=export_directory,
+                ),
+            )
         print(
             f"Session {sessions_started}: exit {exit_code}"
             f" in {format_duration(seconds=elapsed_seconds)}{claimed_note}."
@@ -798,12 +1536,21 @@ def run_auto_discovered_sessions(
         journal.record(
             line=(
                 f"Session {sessions_started}: exit {exit_code}"
-                f" in {format_duration(seconds=elapsed_seconds)}{claimed_note}"
+                f" in {format_duration(seconds=elapsed_seconds)}{claimed_note},"
+                f" cost: {cost_summary}"
             ),
             text=(
                 f"session {sessions_started}: exit {exit_code}"
-                f" after {format_duration(seconds=elapsed_seconds)}{claimed_note}"
+                f" after {format_duration(seconds=elapsed_seconds)}{claimed_note},"
+                f" cost: {cost_summary}"
             ),
+        )
+        verify_claimed_escalations(
+            repository_slug=repository_slug,
+            claimed_keys=claimed_keys,
+            session_started_at=session_started_at,
+            session_label=f"session {sessions_started}",
+            journal=journal,
         )
         if candidate_keys.issubset(fresh_keys):
             # No item was claimed and none disappeared: the next session
@@ -849,6 +1596,13 @@ def run(*, arguments: argparse.Namespace) -> int:
             f", repository={repository_slug}"
         ),
     )
+    routing_table = load_routing_table()
+    journal.log(
+        text=(
+            "night loop routing: "
+            f"{'table loaded' if routing_table is not None else 'disabled (no readable table)'}"
+        ),
+    )
     prompt_directory = (
         REPOSITORY_ROOT / PROMPTS_DIRECTORY_NAME / time.strftime(RUN_DIRECTORY_FORMAT)
     )
@@ -865,6 +1619,7 @@ def run(*, arguments: argparse.Namespace) -> int:
             prompt_template=prompt_template,
             arguments=arguments,
             journal=journal,
+            routing_table=routing_table,
         )
     else:
         prompt_template = load_prompt_template(template_path=AUTO_PROMPT_TEMPLATE_PATH)
@@ -875,6 +1630,7 @@ def run(*, arguments: argparse.Namespace) -> int:
             prompt_template=prompt_template,
             arguments=arguments,
             journal=journal,
+            routing_table=routing_table,
         )
     print("\n=== Night summary ===")
     for result in journal.summary_lines:
