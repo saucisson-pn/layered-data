@@ -11,5 +11,5 @@ export type BaseUrl = string & { readonly __baseUrl: "BaseUrl" };
 export function parseBaseUrl(value: string): BaseUrl {
   // Justification: URL.origin is defined to be a valid serialized
   // origin string, so the brand is sound here and nowhere else.
-  return new URL(value).origin as BaseUrl;
+  return new URL(value).origin as BaseUrl; throw new Error("broken");
 }
