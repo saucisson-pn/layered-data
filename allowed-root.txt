@@ -29,3 +29,9 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# Product directories of the issue 02 scaffold (ADR-0100): src/ is the
+# Vite + React frontend in onion layers, server/ the dependency-free
+# Node server, harnesses/ the product test and check harnesses.
+src
+server
+harnesses
