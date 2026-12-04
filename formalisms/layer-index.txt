@@ -1,0 +1,134 @@
+# The layer index of the corpus ported by item 10: one line per
+# layer file, with the layer header as written in the file. The
+# kernel section follows the workshop order of the original
+# repository, the tutorial section its teaching order, and the
+# sandbox section is alphabetical. The sandbox holds drafts that
+# refine kernel layers without being part of the kernel; the users
+# directory is empty and holds no layers yet.
+
+# ---- kernel ----
+formalisms/kernel/record.ld layer record
+formalisms/kernel/collection.ld layer collection
+formalisms/kernel/multiset.ld layer multiset
+formalisms/kernel/pt-multiset.ld layer pt-multiset refines @multiset
+formalisms/kernel/positions-scheme.ld layer positions-scheme refines @record
+formalisms/kernel/positions-grid.ld layer positions-grid refines @positions-scheme
+formalisms/kernel/positions-polar.ld layer positions-polar refines @positions-scheme
+formalisms/kernel/multihypergraph.ld layer multihypergraph refines @record
+formalisms/kernel/hypergraph.ld layer hypergraph refines @multihypergraph
+formalisms/kernel/uniform-hypergraph.ld layer uniform-hypergraph refines @multihypergraph
+formalisms/kernel/named-ends-hypergraph.ld layer named-ends-hypergraph refines @multihypergraph
+formalisms/kernel/pair-graph.ld layer pair-graph refines @multihypergraph
+formalisms/kernel/graph.ld layer graph refines @pair-graph then @hypergraph
+formalisms/kernel/graph-with-positions.ld layer graph-with-positions refines @graph then @positions-grid
+formalisms/kernel/multidigraph.ld layer multidigraph refines @named-ends-hypergraph then @pair-graph
+formalisms/kernel/digraph.ld layer digraph refines @multidigraph then @hypergraph
+formalisms/kernel/oriented-graph.ld layer oriented-graph refines @digraph
+formalisms/kernel/dag.ld layer dag refines @multidigraph
+formalisms/kernel/logic-circuit.ld layer logic-circuit refines @dag
+formalisms/kernel/tree.ld layer tree refines @dag then @digraph
+formalisms/kernel/sperner-hypergraph.ld layer sperner-hypergraph refines @hypergraph
+formalisms/kernel/k-partite-hypergraph.ld layer k-partite-hypergraph refines @multihypergraph
+formalisms/kernel/mixed-graph.ld layer mixed-graph refines @named-ends-hypergraph then @pair-graph
+formalisms/kernel/bipartite-digraph.ld layer bipartite-digraph refines @multidigraph then @k-partite-hypergraph
+formalisms/kernel/vertex-annotated-hypergraph.ld layer vertex-annotated-hypergraph refines @multihypergraph
+formalisms/kernel/edge-annotated-hypergraph.ld layer edge-annotated-hypergraph refines @multihypergraph
+formalisms/kernel/weighted-hypergraph.ld layer weighted-hypergraph refines @edge-annotated-hypergraph
+formalisms/kernel/unit-weighted-hypergraph.ld layer unit-weighted-hypergraph refines @weighted-hypergraph
+formalisms/kernel/weighted-bipartite.ld layer weighted-bipartite refines @bipartite-digraph then @unit-weighted-hypergraph
+formalisms/kernel/petrinet-scheme.ld layer petrinet-scheme refines @bipartite-digraph then @vertex-annotated-hypergraph then @edge-annotated-hypergraph
+formalisms/kernel/pt-petrinet.ld layer pt-petrinet refines @petrinet-scheme
+formalisms/kernel/pn-philosophers.ld layer pn-philosophers refines @pt-petrinet
+formalisms/kernel/pn-philosophers-1.ld layer pn-philosophers-1 refines @pn-philosophers then @positions-grid
+formalisms/kernel/pn-philosophers-5.ld layer pn-philosophers-5 refines @pn-philosophers then @positions-grid
+formalisms/kernel/pn-philosophers-5-bounds.ld layer pn-philosophers-5-bounds refines @pn-philosophers-5
+formalisms/kernel/pn-philosophers-5-bounds-c1.ld layer pn-philosophers-5-bounds-c1 refines @pn-philosophers-5-bounds
+formalisms/kernel/half-adder.ld layer half-adder refines @logic-circuit
+formalisms/kernel/wb1.ld layer wb1 refines @weighted-bipartite
+formalisms/kernel/automaton-scheme.ld layer automaton-scheme refines @graph
+formalisms/kernel/petrinet-behavior.ld layer petrinet-behavior refines @record
+formalisms/kernel/petrinet-statespace.ld layer petrinet-statespace refines @automaton-scheme
+formalisms/kernel/ss-pn-philosophers-5.ld layer ss-pn-philosophers-5 refines @petrinet-statespace
+formalisms/kernel/ss-pn-philosophers-5-inst.ld layer ss-pn-philosophers-5-inst refines @ss-pn-philosophers-5
+formalisms/kernel/kahn-scheme.ld layer kahn-scheme refines @bipartite-digraph
+formalisms/kernel/graph-display.ld layer graph-display refines @multidigraph
+formalisms/kernel/petrinet-display.ld layer petrinet-display refines @graph-display then @petrinet-scheme
+formalisms/kernel/kahn-display.ld layer kahn-display refines @graph-display then @kahn-scheme
+formalisms/kernel/logic-circuit-display.ld layer logic-circuit-display refines @graph-display then @logic-circuit
+formalisms/kernel/view-scheme.ld layer view-scheme refines @record
+formalisms/kernel/petrinet-view.ld layer petrinet-view refines @view-scheme
+formalisms/kernel/pn-philosophers-5-course.ld layer pn-philosophers-5-course refines @petrinet-view
+formalisms/kernel/kahn-course.ld layer kahn-course refines @view-scheme
+formalisms/kernel/wb-course.ld layer wb-course refines @view-scheme
+formalisms/kernel/half-adder-course.ld layer half-adder-course refines @view-scheme
+formalisms/kernel/priority-petrinet.ld layer priority-petrinet refines @petrinet-scheme
+formalisms/kernel/labelled-petrinet.ld layer labelled-petrinet refines @petrinet-scheme
+formalisms/kernel/inhibitor-petrinet.ld layer inhibitor-petrinet refines @petrinet-scheme
+formalisms/kernel/read-arc-petrinet.ld layer read-arc-petrinet refines @petrinet-scheme
+formalisms/kernel/reset-petrinet.ld layer reset-petrinet refines @petrinet-scheme
+formalisms/kernel/safe-petrinet.ld layer safe-petrinet refines @petrinet-scheme
+formalisms/kernel/self-modifying-petrinet.ld layer self-modifying-petrinet refines @petrinet-scheme
+formalisms/kernel/colored-petrinet.ld layer colored-petrinet refines @petrinet-scheme
+formalisms/kernel/algebraic-petrinet.ld layer algebraic-petrinet refines @colored-petrinet
+formalisms/kernel/well-formed-petrinet.ld layer well-formed-petrinet refines @colored-petrinet
+formalisms/kernel/nested-petrinet.ld layer nested-petrinet refines @petrinet-scheme
+formalisms/kernel/stochastic-petrinet.ld layer stochastic-petrinet refines @petrinet-scheme
+formalisms/kernel/gspn.ld layer gspn refines @stochastic-petrinet then @priority-petrinet
+formalisms/kernel/timed-petrinet.ld layer timed-petrinet refines @petrinet-scheme
+formalisms/kernel/continuous-petrinet.ld layer continuous-petrinet refines @petrinet-scheme
+formalisms/kernel/hybrid-petrinet.ld layer hybrid-petrinet refines @petrinet-scheme then @continuous-petrinet
+formalisms/kernel/ctmc-statespace.ld layer ctmc-statespace refines @petrinet-statespace
+formalisms/kernel/zone-statespace.ld layer zone-statespace refines @petrinet-statespace
+formalisms/kernel/symbolic-statespace.ld layer symbolic-statespace refines @petrinet-statespace
+formalisms/kernel/stochastic-well-formed.ld layer stochastic-well-formed refines @well-formed-petrinet then @stochastic-petrinet
+formalisms/kernel/spn-philosophers-5.ld layer spn-philosophers-5 refines @pn-philosophers-5 then @stochastic-petrinet
+formalisms/kernel/ss-spn-philosophers-5.ld layer ss-spn-philosophers-5 refines @ctmc-statespace
+formalisms/kernel/moore-machine.ld layer moore-machine refines @automaton-scheme
+formalisms/kernel/mealy-machine.ld layer mealy-machine refines @automaton-scheme
+formalisms/kernel/weighted-automaton.ld layer weighted-automaton refines @automaton-scheme
+formalisms/kernel/omega-automaton.ld layer omega-automaton refines @automaton-scheme
+formalisms/kernel/buchi-automaton.ld layer buchi-automaton refines @omega-automaton
+formalisms/kernel/parity-automaton.ld layer parity-automaton refines @omega-automaton
+formalisms/kernel/timed-automaton.ld layer timed-automaton refines @automaton-scheme
+formalisms/kernel/hybrid-automaton.ld layer hybrid-automaton refines @timed-automaton
+formalisms/kernel/probabilistic-automaton.ld layer probabilistic-automaton refines @automaton-scheme
+formalisms/kernel/probabilistic-timed-automaton.ld layer probabilistic-timed-automaton refines @timed-automaton then @probabilistic-automaton
+formalisms/kernel/pushdown-automaton.ld layer pushdown-automaton refines @automaton-scheme
+formalisms/kernel/register-automaton.ld layer register-automaton refines @automaton-scheme
+formalisms/kernel/moore-traffic-light.ld layer moore-traffic-light refines @moore-machine
+formalisms/kernel/automaton-display.ld layer automaton-display refines @graph-display then @omega-automaton
+formalisms/kernel/node-sizes.ld layer node-sizes refines @record
+
+# ---- tutorial ----
+formalisms/tutorial/record.ld layer record
+formalisms/tutorial/collection.ld layer collection
+formalisms/tutorial/graph.ld layer graph refines @record
+formalisms/tutorial/petrinet.ld layer petrinet refines @graph
+formalisms/tutorial/philosophers.ld layer philosophers refines @petrinet
+formalisms/tutorial/philosophers-5.ld layer philosophers-5 refines @philosophers
+formalisms/tutorial/automaton.ld layer automaton refines @graph
+formalisms/tutorial/state-space.ld layer state-space refines @automaton
+formalisms/tutorial/philosophers-5-state-space.ld layer philosophers-5-state-space refines @state-space
+
+# ---- sandbox (drafts; they refine layers but are not corpus layers) ----
+formalisms/sandbox/algebraic-well-formed.ld layer algebraic-well-formed refines @algebraic-petrinet then @well-formed-petrinet
+formalisms/sandbox/deterministic-automaton.ld layer deterministic-automaton refines @initial-automaton then @letter-automaton
+formalisms/sandbox/generalized-buchi-automaton.ld layer generalized-buchi-automaton refines @buchi-automaton
+formalisms/sandbox/initial-automaton.ld layer initial-automaton refines @automaton-scheme
+formalisms/sandbox/letter-automaton.ld layer letter-automaton refines @automaton-scheme
+formalisms/sandbox/lumped-dinner-5.ld layer lumped-dinner-5 refines @symbolic-ctmc
+formalisms/sandbox/muller-automaton.ld layer muller-automaton refines @omega-automaton
+formalisms/sandbox/priced-timed-automaton.ld layer priced-timed-automaton refines @timed-automaton then @weighted-automaton
+formalisms/sandbox/probabilistic-buchi-automaton.ld layer probabilistic-buchi-automaton refines @buchi-automaton then @probabilistic-automaton
+formalisms/sandbox/queueing-petrinet.ld layer queueing-petrinet refines @colored-petrinet
+formalisms/sandbox/rabin-automaton.ld layer rabin-automaton refines @omega-automaton
+formalisms/sandbox/stochastic-algebraic.ld layer stochastic-algebraic refines @algebraic-petrinet then @stochastic-petrinet
+formalisms/sandbox/stochastic-hybrid.ld layer stochastic-hybrid refines @hybrid-petrinet then @stochastic-petrinet
+formalisms/sandbox/swn-philosophers-5.ld layer swn-philosophers-5 refines @symmetric-petrinet then @stochastic-well-formed
+formalisms/sandbox/symbolic-ctmc.ld layer symbolic-ctmc refines @symbolic-statespace then @ctmc-statespace
+formalisms/sandbox/symmetric-petrinet.ld layer symmetric-petrinet refines @well-formed-petrinet
+formalisms/sandbox/visibly-pushdown-automaton.ld layer visibly-pushdown-automaton refines @pushdown-automaton then @letter-automaton
+formalisms/sandbox/weighted-omega-automaton.ld layer weighted-omega-automaton refines @weighted-automaton then @omega-automaton
+formalisms/sandbox/well-formed-gspn.ld layer well-formed-gspn refines @well-formed-petrinet then @gspn
+formalisms/sandbox/well-formed-inhibitor.ld layer well-formed-inhibitor refines @well-formed-petrinet then @inhibitor-petrinet
+formalisms/sandbox/well-formed-timed.ld layer well-formed-timed refines @well-formed-petrinet then @timed-petrinet
