@@ -1,0 +1,47 @@
+# HTTP contract of the Node server, kept with the code (issue 02).
+# The typed error payload below is the same shape on every endpoint.
+openapi: 3.1.0
+info:
+  title: Layered Data server
+  version: 0.0.0
+paths:
+  /api/health:
+    get:
+      summary: Liveness plus the wired store kind
+      operationId: getHealth
+      responses:
+        "200":
+          description: Health payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, store]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  store:
+                    type: string
+                    enum: [memory, postgresql]
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+components:
+  schemas:
+    ErrorPayload:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, internal)
+            message:
+              type: string
