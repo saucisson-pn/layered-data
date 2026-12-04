@@ -1,0 +1,24 @@
+{
+  "//": "Frontend and domain program: src/ only, no Node types (ADR-0100, issue 02). types: [] makes process/Buffer and friends compile errors here - compiler-enforced domain purity.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "useDefineForClassFields": true,
+    "types": [],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}

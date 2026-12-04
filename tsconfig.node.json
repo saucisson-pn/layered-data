@@ -1,0 +1,23 @@
+{
+  "//": "Node-side program: server, harnesses and the root config files (issue 02). Node >= 24 runs these .ts files natively via type stripping, so imports carry explicit .ts extensions (allowImportingTsExtensions) and only erasable syntax is allowed.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["server", "harnesses", "vite.config.ts"]
+}
