@@ -7,6 +7,10 @@ build/
 dist/
 wheels/
 
+# Node (npm scaffold of issue 02): the lockfile is COMMITTED, the
+# installed tree is not.
+node_modules/
+
 # Environments
 .venv/
 .env
