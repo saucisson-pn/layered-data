@@ -1,0 +1,166 @@
+// Kernel messages: the domain speaks facts, the boundary renders them.
+//
+// A MessageFact is a stable code plus named params - never a
+// pre-rendered string - and renderMessage() turns it into English (the
+// workshop default) or French when a template carries one. Codes are
+// never translated: they travel through diagnostics, verdicts and
+// tests as anchors of meaning (rebuild plan item 04; original
+// ADR-0113). This module lands with the language (item 14) because
+// its diagnostics are the first kernel messages; later items add
+// their codes to the same registry.
+
+/** The languages the workshop speaks. */
+export type Language = "en" | "fr";
+
+/** English is the default: the workshop opens in English unless the
+ * visitor says otherwise. */
+export const DEFAULT_LANGUAGE: Language = "en";
+
+/** Named parameters of a message - strings and numbers only, so a
+ * fact stays JSON-serializable and diffable. */
+export type MessageParams = Record<string, string | number>;
+
+/** A stable, untranslated message code plus its named parameters. */
+export interface MessageFact {
+  code: string;
+  params?: MessageParams;
+}
+
+/** Build a fact: fact("tab-in-indentation", { line: 3 }). */
+export function fact(code: string, params?: MessageParams): MessageFact {
+  if (params === undefined) return { code };
+  return { code, params };
+}
+
+/** A template renders the parameters into one language. English is
+ * required; French is optional content - when absent, renderers fall
+ * back to English (original ADR-0113). */
+export type MessageTemplate = {
+  en: (params: MessageParams) => string;
+  fr?: ((params: MessageParams) => string) | undefined;
+};
+
+/** Parameter access - a missing parameter renders as the empty string
+ * rather than crashing a dump. */
+function text(params: MessageParams, key: string): string {
+  const value = params[key];
+  return value === undefined ? "" : String(value);
+}
+
+/** All kernel message templates, indexed by stable code. The registry
+ * carries the codes introduced so far (the language diagnostics of
+ * item 14); each later item adds its own codes here. English is the
+ * workshop's tongue; a French template, when present, is pure
+ * content that may land without any code change. */
+export const TEMPLATES: Record<string, MessageTemplate> = {
+  // ---- tokenizer diagnostics (the .ld language, item 14) ----
+  "tab-in-indentation": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": tab refused - indentation counts in spaces",
+  },
+  "inconsistent-indentation": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": inconsistent indentation - no block opens at " +
+      text(parameters, "margin") +
+      " space(s)",
+  },
+  "brace-in-source": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": brace refused - the language lives on indentation",
+  },
+  "unterminated-string": {
+    en: (parameters) => "l." + text(parameters, "line") + ": unterminated string",
+  },
+  "unterminated-code": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": unterminated display body - it closes with ]] on the same line",
+  },
+  "unexpected-character": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": unexpected character '" + text(parameters, "character") + "'",
+  },
+  // ---- parser diagnostics (the .ld language, item 14) ----
+  "token-expected": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": expected '" +
+      text(parameters, "expected") +
+      "', got '" +
+      text(parameters, "got") +
+      "'",
+  },
+  "name-expected": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": name expected, got '" + text(parameters, "got") + "'",
+  },
+  "value-expected": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": value expected, got '" + text(parameters, "got") + "'",
+  },
+  "fn-outside-display": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": a display function is legal only inside a display block of a view - no code slot here",
+  },
+  "comparison-operator-expected": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": comparison operator expected, got '" +
+      text(parameters, "got") +
+      "'",
+  },
+  "check-definition-single-name": {
+    en: (parameters) => "l." + text(parameters, "line") + ": a check definition names ONE check",
+  },
+  "definition-string-expected": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": '" + text(parameters, "field") + "' expects a string",
+  },
+  "definition-field-unknown": {
+    en: (parameters) =>
+      "l." +
+      text(parameters, "line") +
+      ": unknown definition field '" +
+      text(parameters, "field") +
+      "'",
+  },
+  "judgment-field-unknown": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": unknown judgment field '" + text(parameters, "field") + "'",
+  },
+  "layer-expected": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": expected 'layer', got '" + text(parameters, "got") + "'",
+  },
+  "act-expected": {
+    en: (parameters) =>
+      "l." + text(parameters, "line") + ": act expected, got '" + text(parameters, "got") + "'",
+  },
+};
+
+/** Render a fact into a language. An unknown code renders as the code
+ * followed by its parameters - total, never an exception, and a
+ * readable trace of what the domain forgot to declare. */
+export function renderMessage({
+  message,
+  language = DEFAULT_LANGUAGE,
+}: {
+  message: MessageFact;
+  language?: Language;
+}): string {
+  const template = TEMPLATES[message.code];
+  if (template === undefined) {
+    const params = message.params === undefined ? "" : " " + JSON.stringify(message.params);
+    return message.code + params;
+  }
+  const params = message.params ?? {};
+  if (language === "fr" && template.fr !== undefined) return template.fr(params);
+  return template.en(params);
+}
