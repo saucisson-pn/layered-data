@@ -29,3 +29,14 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# The kernel source tree: the domain substrate and domain/language of
+# issue 14 land under src/ first; the scaffold of issue 02 (Vite,
+# React, server) joins them there. Declared from those issues'
+# contracts so the root-inventory gate stays green on their first
+# commits.
+src
+# The harness tree: the .ld language harness of issue 14 runs under
+# bare Node here; the verification chain of issue 03 wires its runner
+# into CI. Declared from those issues' contracts so the
+# root-inventory gate stays green on their first commits.
+tests
