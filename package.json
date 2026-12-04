@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
     "structure": "node harnesses/structure-check.ts",
-    "test": "node --test harnesses/"
+    "test": "node --test harnesses/",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
+    "mutate": "node harnesses/mutation/mutate.ts"
   },
   "dependencies": {
     "react": "19.3.1",
