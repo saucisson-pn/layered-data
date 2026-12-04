@@ -1,0 +1,13 @@
+# CODEOWNERS - the human owner guards the constitutional files (ADR-0010).
+# Replace YOUR_GITHUB_USERNAME with the owner's actual username.
+
+# By default, the human owner reviews everything.
+* @saucisson
+
+# Constitutional files are never changed by agents.
+/docs/decisions/ @saucisson
+/docs/rules.md @saucisson
+/docs/protocol.md @saucisson
+/AGENTS.md @saucisson
+/pyproject.toml @saucisson
+/.pre-commit-config.yaml @saucisson
