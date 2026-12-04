@@ -117,19 +117,19 @@ only.
 
 | Old name | New name |
 | --- | --- |
-| atelier | the workshop (the application) |
-| carrière, quarry | the layer server (API + shared layer store) |
-| bedrock | the built-in corpus (built-in layers); verdict codes `built-in-occupied`, `built-in-edited` |
-| colonne stratigraphique | the layer index (one line per layer, with its refines) |
-| géologue, pen, survey | AI layer generation; the selection pass (small model) and the drafting pass (main model); the generation loop |
-| dressing, garde | conditional display rules (display guards) |
-| lentille | view |
-| garde-robe, wardrobe | theme picker |
-| premier-gagné | first-wins (unchanged) |
-| fournit | `provides` (message code) |
-| attendu-trahi | `expectation-violated` (message code) |
-| gel, freeze | freeze (unchanged: standard term) |
-| zones Accueil / Découvrir / Atelier | zones Landing / Discover / Workshop |
+| `atelier` | the workshop (the application) |
+| `carrière`, `quarry` | the layer server (API + shared layer store) |
+| `bedrock` | the built-in corpus (built-in layers); verdict codes `built-in-occupied`, `built-in-edited` |
+| `colonne stratigraphique` | the layer index (one line per layer, with its refines) |
+| `géologue`, `pen`, `survey` | AI layer generation; the selection pass (small model) and the drafting pass (main model); the generation loop |
+| `dressing`, `garde` | conditional display rules (display guards) |
+| `lentille` | view |
+| `garde-robe`, `wardrobe` | theme picker |
+| `premier-gagné` | first-wins (unchanged) |
+| `fournit` | `provides` (message code) |
+| `attendu-trahi` | `expectation-violated` (message code) |
+| `gel`, freeze | freeze (unchanged: standard term) |
+| zones `Accueil` / `Découvrir` / `Atelier` | zones Landing / Discover / Workshop |
 
 One name per concept everywhere (UI, glossary, docs, message codes):
 first-wins spelled one way, one term for view (no lens/viewpoint/facet
