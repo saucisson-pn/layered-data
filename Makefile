@@ -10,7 +10,8 @@ DAY_TAG := daily-$(shell date +%F)
 .DEFAULT_GOAL := help
 .PHONY: help install lint format typecheck imports test check security build \
         english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review merge-pr \
-        sync-main verify-protection probe-merge night day clean
+        sync-main verify-protection probe-merge night day clean \
+        node-typecheck node-lint node-structure node-test node-coverage node-build check-node node-mutate
 
 help: ## List available targets with their description.
 	@grep --extended-regexp '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -62,6 +63,31 @@ smoke-test: ## Verify the notification pipeline via console delivery.
 
 mutate: ## Run mutation testing (ADR-0004; EOD on daily).
 	$(UV) run mutmut run
+
+# Node verification chain of the TypeScript product (issue 03): thin
+# Make sugar over the npm scripts, replayed by the CI verify job.
+node-typecheck: ## Typecheck both tsconfigs of the product (issue 03).
+	npm run typecheck
+
+node-lint: ## Lint the product (issue 03).
+	npm run lint
+
+node-structure: ## Run the structure checker (issue 03).
+	npm run structure
+
+node-test: ## Run the product harness runner (issue 03).
+	npm test
+
+node-coverage: ## Harness runner with the 85% line floor on domain and application (issue 03).
+	npm run coverage
+
+node-build: ## Build the frontend (issue 03).
+	npm run build
+
+node-mutate: ## Real mutation run of the product (issue 03).
+	npm run mutate
+
+check-node: node-typecheck node-structure node-lint node-test node-coverage node-build ## Full Node verification chain (issue 03).
 
 notify: ## Notify the owner: make notify severity=... message=... [issue-identifier=...]
 	$(CONSOLE_SCRIPT) send \
