@@ -6,6 +6,10 @@
 # refine kernel layers without being part of the kernel; the users
 # directory is empty and holds no layers yet.
 
+# Non-layer files of the corpus: formalisms/sandbox/README.md (the
+# sandbox guide) and formalisms/users/.gitkeep (the empty users
+# directory placeholder). Every layer file has a line below.
+
 # ---- kernel ----
 formalisms/kernel/record.ld layer record
 formalisms/kernel/collection.ld layer collection
