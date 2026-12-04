@@ -66,3 +66,5 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0016](adr-0016-fast-forward-integration.md) | Fast-forward integration and the coverage-proven main sync: ff-only landings, declared review walks, the sync coverage gate, protection verification |
 | [0017](adr-0017-depends-on-triage-gate.md) | The `Depends on: #N` rule in the triage gate: fail-closed dependency triage |
 | [0018](adr-0018-published-tooling-package.md) | The published tooling package: sync-by-bump instances, the single CLI `gabarit`, semver, tag-only trusted publishing |
+| [0100](adr-0100-instance-adaptation.md) | Instance adaptation: the TypeScript product over the gabarit tooling |
+| [0101](adr-0101-named-connection-points.md) | Named connection points: study, typed end collections, view-level geometry, no kernel change |
