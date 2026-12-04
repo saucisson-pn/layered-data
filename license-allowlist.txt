@@ -11,3 +11,15 @@ mit
 mpl-2.0
 psf-2.0
 unlicense
+# Canonical SPDX casing of the same set, as written by package-lock.json
+# entries (issue 02): the react license-gate flavor compares
+# case-sensitively. BlueOak-1.0.0 joins through this pull request: it
+# is the OSI-approved permissive license of minimatch, pulled in by the
+# pinned ESLint dependency tree.
+Apache-2.0
+BlueOak-1.0.0
+BSD-2-Clause
+BSD-3-Clause
+ISC
+MIT
+MPL-2.0
