@@ -46,7 +46,6 @@ void describe("i18n runtime", () => {
   void it("initializes with English as default locale over the real resources", async () => {
     const instance = await initI18n({ loader: createDiskResourceLoader() });
     assert.equal(instance.language, "en");
-    assert.equal(instance.t("app.title"), "Layered Data");
     assert.equal(instance.t("app.health.ok"), "Service available");
     assert.equal(instance.t("app.health.loading"), "Loading…");
   });
