@@ -2,6 +2,7 @@
   "app": {
     "title": "Layered Data",
     "health": {
+      "loading": "Chargement…",
       "ok": "Service disponible",
       "error": "Service indisponible"
     }
