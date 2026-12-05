@@ -17,6 +17,7 @@ Makefile
 README.md
 allowed-root.txt
 docker
+docker-compose.dev.yml
 docker-compose.yml
 docs
 gates.yaml
