@@ -1,0 +1,15 @@
+{
+  "app": {
+    "health": {
+      "loading": "Chargement…",
+      "ok": "Service disponible",
+      "error": "Service indisponible"
+    }
+  },
+  "messages": {
+    "provides": "La couche {{layer}} fournit {{key}}.",
+    "expectation-violated": "Attente non satisfaite : attendu {{expected}}, obtenu {{actual}}.",
+    "built-in-occupied": "{{name}} est une couche native et ne peut pas être remplacée.",
+    "built-in-edited": "{{name}} est une couche native et ne peut pas être modifiée."
+  }
+}

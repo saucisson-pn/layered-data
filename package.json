@@ -16,11 +16,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
     "structure": "node harnesses/structure-check.ts",
-    "test": "node --test harnesses/"
+    "i18n:extract": "node harnesses/i18n/extract.ts",
+    "i18n:check": "node harnesses/i18n/check.ts",
+    "test": "node --test harnesses/ && node harnesses/i18n/check.ts"
   },
   "dependencies": {
+    "i18next": "27.2.11",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.3"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

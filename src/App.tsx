@@ -4,14 +4,17 @@ import { logEvent } from "./infrastructure/logging.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import type { HealthStatus } from "./models/health.ts";
+import { useAppTranslation } from "./presentation/i18n.ts";
 
-// Root component of the app shell. It carries no translatable copy:
-// failure is exposed as a stable HealthErrorCode and rendered as a data
-// attribute only; localized strings land with issue 04.
+// Root component of the app shell. Its copy is localized through the
+// i18n plumbing of issue 04; the t() keys are string literals so the
+// extraction gate can see them, and a failure stays exposed as a stable
+// HealthErrorCode in the data attribute as well.
 
 /** Root component of the app shell, driven by a HealthProbe port. */
 export function App(props: { readonly probe: HealthProbe }): ReactElement {
   const [health, setHealth] = useState<HealthStatus | undefined>(undefined);
+  const { t } = useAppTranslation();
   useEffect(
     () =>
       observeHealth({
@@ -25,5 +28,15 @@ export function App(props: { readonly probe: HealthProbe }): ReactElement {
       }),
     [props.probe],
   );
-  return <div data-testid="app-shell" data-health={health?.status} />;
+  const label =
+    health === undefined
+      ? t("app.health.loading")
+      : health.status === "ok"
+        ? t("app.health.ok")
+        : t("app.health.error");
+  return (
+    <div data-testid="app-shell" data-health={health?.status}>
+      <span data-testid="app-health-label">{label}</span>
+    </div>
+  );
 }
