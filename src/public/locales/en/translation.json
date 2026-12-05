@@ -1,0 +1,15 @@
+{
+  "app": {
+    "title": "Layered Data",
+    "health": {
+      "ok": "Service available",
+      "error": "Service unavailable"
+    }
+  },
+  "messages": {
+    "provides": "Layer {{layer}} provides {{key}}.",
+    "expectation-violated": "Expectation violated: expected {{expected}}, got {{actual}}.",
+    "built-in-occupied": "{{name}} is a built-in layer and cannot be overwritten.",
+    "built-in-edited": "{{name}} is a built-in layer and cannot be edited."
+  }
+}
