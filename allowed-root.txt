@@ -16,6 +16,8 @@ LICENSE
 Makefile
 README.md
 allowed-root.txt
+docker
+docker-compose.yml
 docs
 gates.yaml
 license-allowlist.txt
