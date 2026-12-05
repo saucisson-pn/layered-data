@@ -1,5 +1,8 @@
 # HTTP contract of the Node server, kept with the code (issue 02).
 # The typed error payload below is the same shape on every endpoint.
+# The /api/review-verdicts endpoints (issue 08, ADR-0102 draft) exist
+# only when the server is started with DAILY_REVIEW_ENABLED=1; otherwise
+# they answer the generic 404 unknown API route.
 openapi: 3.1.0
 info:
   title: Layered Data server
@@ -30,6 +33,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+  /api/review-verdicts:
+    get:
+      summary: List every recorded daily-review verdict, sorted by test id
+      operationId: listReviewVerdicts
+      responses:
+        "200":
+          description: The recorded verdicts (empty when none)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verdicts]
+                properties:
+                  verdicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReviewVerdictRecord"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+    post:
+      summary: Record one verdict on a proposed daily test (append-only)
+      operationId: recordReviewVerdict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewVerdictInput"
+      responses:
+        "201":
+          description: The recorded verdict, stamped by the server
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verdict]
+                properties:
+                  verdict:
+                    $ref: "#/components/schemas/ReviewVerdictRecord"
+        "400":
+          description: The payload violates the verdict contract
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "409":
+          description: A verdict is already recorded for this test
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
 components:
   schemas:
     ErrorPayload:
@@ -42,6 +106,49 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, internal)
             message:
               type: string
+    ReviewVerdictInput:
+      type: object
+      description: What a poster sends; the server stamps schema_version and decided_at
+      required: [test_id, pull_request, verdict]
+      properties:
+        test_id:
+          type: string
+          pattern: "^pr-[1-9][0-9]*-[1-9][0-9]*$"
+          description: The proposed daily test identifier from the PR template
+        pull_request:
+          type: integer
+          minimum: 1
+        verdict:
+          type: string
+          enum: [accepted, refused]
+        reason:
+          type: string
+          nullable: true
+          description: Mandatory and non-empty on refused, optional on accepted
+    ReviewVerdictRecord:
+      type: object
+      description: The stored, versioned verdict record
+      required: [schema_version, test_id, pull_request, verdict, reason, decided_at]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        test_id:
+          type: string
+          pattern: "^pr-[1-9][0-9]*-[1-9][0-9]*$"
+        pull_request:
+          type: integer
+          minimum: 1
+        verdict:
+          type: string
+          enum: [accepted, refused]
+        reason:
+          type: string
+          nullable: true
+        decided_at:
+          type: string
+          description: ISO 8601 UTC timestamp stamped by the server
+          pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"

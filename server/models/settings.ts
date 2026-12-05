@@ -19,6 +19,13 @@ export const PRODUCTION_ENV = "production";
 /** The NODE_ENV value used when the variable is unset. */
 export const DEFAULT_NODE_ENV = "development";
 
+// The daily-review feature flag (issue 08, ADR-0102 draft): the
+// /api/review-verdicts routes are registered only when it is on, so the
+// endpoints stay inert on the deployed daily until the authenticated
+// review panel of issue 21 enables them. Default: off.
+export const DAILY_REVIEW_FLAG_OFF = "0";
+export const DAILY_REVIEW_FLAG_ON = "1";
+
 /** A validated bind host, produced by hostAddress only. */
 export type Host = string & { readonly __host: "Host" };
 
@@ -40,6 +47,7 @@ export interface ServerConfig {
   readonly port: number;
   readonly staticRoot: string;
   readonly databaseUrl: ParsedDatabaseUrl | undefined;
+  readonly dailyReviewEnabled: boolean;
 }
 
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
@@ -79,11 +87,15 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
       name: "DATABASE_URL",
       requirement: `NODE_ENV=${PRODUCTION_ENV} runs on the durable PostgreSQL store (issue 06)`,
     });
+  const rawDailyReview = env.DAILY_REVIEW_ENABLED ?? DAILY_REVIEW_FLAG_OFF;
+  if (rawDailyReview !== DAILY_REVIEW_FLAG_OFF && rawDailyReview !== DAILY_REVIEW_FLAG_ON) {
+    throw new InvalidConfigError({ name: "DAILY_REVIEW_ENABLED", value: env.DAILY_REVIEW_ENABLED ?? "" });
   }
   return {
     host: hostAddress(env.HOST ?? DEFAULT_HOST),
     port,
     staticRoot: env.STATIC_ROOT ?? defaults.staticRoot,
     databaseUrl,
+    dailyReviewEnabled: rawDailyReview === DAILY_REVIEW_FLAG_ON,
   };
 }
