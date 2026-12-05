@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { InvalidConfigError } from "../../server/models/errors.ts";
+import { InvalidConfigError, MissingConfigError } from "../../server/models/errors.ts";
 import { DEFAULT_HOST, DEFAULT_PORT, hostAddress, loadConfig } from "../../server/models/settings.ts";
 
-// Anchor tests of the pure settings domain: defaults, overrides and
-// the typed error on an invalid PORT/HOST.
+// Anchor tests of the pure settings domain: defaults, overrides, the
+// typed error on an invalid PORT/HOST, and the DATABASE_URL selection
+// rule of issue 06 (optional locally, required in production).
 
 void describe("server settings", () => {
   void it("applies the loopback defaults", () => {
@@ -12,6 +13,7 @@ void describe("server settings", () => {
     assert.equal(config.host, DEFAULT_HOST);
     assert.equal(config.port, DEFAULT_PORT);
     assert.equal(config.staticRoot, "/dist");
+    assert.equal(config.databaseUrl, undefined);
   });
 
   void it("honours valid overrides", () => {
@@ -47,5 +49,36 @@ void describe("server settings", () => {
   void it("rejects an empty host at the boundary", () => {
     assert.throws(() => hostAddress("   "), InvalidConfigError);
     assert.equal(hostAddress("127.0.0.1"), "127.0.0.1");
+  });
+
+  void it("parses a valid DATABASE_URL override", () => {
+    const config = loadConfig({
+      env: { DATABASE_URL: "postgresql://layered_data:secret@postgres:5432/layered_data?sslmode=require" },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.equal(config.databaseUrl?.host, "postgres");
+    assert.equal(config.databaseUrl?.port, 5432);
+    assert.equal(config.databaseUrl?.database, "layered_data");
+    assert.equal(config.databaseUrl?.user, "layered_data");
+    assert.equal(config.databaseUrl?.sslMode, "require");
+  });
+
+  void it("rejects a malformed DATABASE_URL with a typed error", () => {
+    assert.throws(
+      () => loadConfig({ env: { DATABASE_URL: "http://example/db" }, defaults: { staticRoot: "/dist" } }),
+      InvalidConfigError,
+    );
+  });
+
+  void it("requires DATABASE_URL when NODE_ENV=production (the deployed daily is durable)", () => {
+    assert.throws(
+      () => loadConfig({ env: { NODE_ENV: "production" }, defaults: { staticRoot: "/dist" } }),
+      MissingConfigError,
+    );
+    const config = loadConfig({
+      env: { NODE_ENV: "production", DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/db" },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.equal(config.databaseUrl?.database, "db");
   });
 });
