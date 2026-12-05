@@ -50,3 +50,8 @@ export function storeNamespaceOf(value: string): StoreNamespace {
 export function namespaceOf(key: StoreKey): StoreNamespace {
   return storeNamespaceOf(key.slice(0, key.indexOf(NAMESPACE_SEPARATOR)));
 }
+
+/** Extracts the identifier half of a valid StoreKey. */
+export function identifierOf(key: StoreKey): string {
+  return key.slice(key.indexOf(NAMESPACE_SEPARATOR) + NAMESPACE_SEPARATOR.length);
+}
