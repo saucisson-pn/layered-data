@@ -13,6 +13,13 @@ export const DEFAULT_PORT = 4173;
 /** Highest valid TCP port, used to validate the PORT override. */
 export const MAX_TCP_PORT = 65535;
 
+// The daily-review feature flag (issue 08, ADR-0102 draft): the
+// /api/review-verdicts routes are registered only when it is on, so the
+// endpoints stay inert on the deployed daily until the authenticated
+// review panel of issue 21 enables them. Default: off.
+export const DAILY_REVIEW_FLAG_OFF = "0";
+export const DAILY_REVIEW_FLAG_ON = "1";
+
 /** A validated bind host, produced by hostAddress only. */
 export type Host = string & { readonly __host: "Host" };
 
@@ -33,6 +40,7 @@ export interface ServerConfig {
   readonly host: Host;
   readonly port: number;
   readonly staticRoot: string;
+  readonly dailyReviewEnabled: boolean;
 }
 
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
@@ -59,9 +67,14 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
   if (port <= 0 || port > MAX_TCP_PORT) {
     throw new InvalidConfigError({ name: "PORT", value: env.PORT ?? "" });
   }
+  const rawDailyReview = env.DAILY_REVIEW_ENABLED ?? DAILY_REVIEW_FLAG_OFF;
+  if (rawDailyReview !== DAILY_REVIEW_FLAG_OFF && rawDailyReview !== DAILY_REVIEW_FLAG_ON) {
+    throw new InvalidConfigError({ name: "DAILY_REVIEW_ENABLED", value: env.DAILY_REVIEW_ENABLED ?? "" });
+  }
   return {
     host: hostAddress(env.HOST ?? DEFAULT_HOST),
     port,
     staticRoot: env.STATIC_ROOT ?? defaults.staticRoot,
+    dailyReviewEnabled: rawDailyReview === DAILY_REVIEW_FLAG_ON,
   };
 }

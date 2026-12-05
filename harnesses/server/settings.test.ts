@@ -48,4 +48,22 @@ void describe("server settings", () => {
     assert.throws(() => hostAddress("   "), InvalidConfigError);
     assert.equal(hostAddress("127.0.0.1"), "127.0.0.1");
   });
+
+  void it("defaults the daily-review flag off and parses the strict 0/1 override", () => {
+    assert.equal(loadConfig({ env: {}, defaults: { staticRoot: "/dist" } }).dailyReviewEnabled, false);
+    assert.equal(
+      loadConfig({ env: { DAILY_REVIEW_ENABLED: "0" }, defaults: { staticRoot: "/dist" } }).dailyReviewEnabled,
+      false,
+    );
+    assert.equal(
+      loadConfig({ env: { DAILY_REVIEW_ENABLED: "1" }, defaults: { staticRoot: "/dist" } }).dailyReviewEnabled,
+      true,
+    );
+    for (const bad of ["yes", "true", "2", ""]) {
+      assert.throws(
+        () => loadConfig({ env: { DAILY_REVIEW_ENABLED: bad }, defaults: { staticRoot: "/dist" } }),
+        InvalidConfigError,
+      );
+    }
+  });
 });
