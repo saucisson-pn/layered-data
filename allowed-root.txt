@@ -2,6 +2,7 @@
 # CI compares the tracked root against this list and fails on any
 # entry present below but absent here. Comments start with #.
 # A new top-level entry is an ADR-worthy decision (ADR-0001).
+.dockerignore
 .editorconfig
 .env.example
 .github
@@ -10,6 +11,7 @@
 .python-version
 .vibe
 AGENTS.md
+Dockerfile
 LICENSE
 Makefile
 README.md
