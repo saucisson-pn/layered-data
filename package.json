@@ -16,9 +16,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
     "structure": "node harnesses/structure-check.ts",
-    "test": "node --test \"harnesses/**/*.test.ts\"",
+    "test": "node --test \"harnesses/**/*.test.ts\" && npm run i18n:check",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
-    "mutate": "node harnesses/mutation/mutate.ts"
+    "mutate": "node harnesses/mutation/mutate.ts",
+    "i18n:extract": "node harnesses/i18n/extract.ts",
+    "i18n:check": "node harnesses/i18n/check.ts"
   },
   "dependencies": {
     "i18next": "27.2.11",

@@ -7,14 +7,9 @@ import type { HealthStatus } from "./models/health.ts";
 import { useAppTranslation } from "./presentation/i18n.ts";
 
 // Root component of the app shell. Its copy is localized through the
-// i18n plumbing of issue 04; failure stays exposed as a stable
+// i18n plumbing of issue 04; the t() keys are string literals so the
+// extraction gate can see them, and a failure stays exposed as a stable
 // HealthErrorCode in the data attribute as well.
-
-/** The locale key of the health label for one observed status. */
-function healthLabelKey(status: HealthStatus | undefined): string {
-  if (status === undefined) return "app.health.loading";
-  return status.status === "ok" ? "app.health.ok" : "app.health.error";
-}
 
 /** Root component of the app shell, driven by a HealthProbe port. */
 export function App(props: { readonly probe: HealthProbe }): ReactElement {
@@ -33,9 +28,15 @@ export function App(props: { readonly probe: HealthProbe }): ReactElement {
       }),
     [props.probe],
   );
+  const label =
+    health === undefined
+      ? t("app.health.loading")
+      : health.status === "ok"
+        ? t("app.health.ok")
+        : t("app.health.error");
   return (
     <div data-testid="app-shell" data-health={health?.status}>
-      <span data-testid="app-health-label">{t(healthLabelKey(health))}</span>
+      <span data-testid="app-health-label">{label}</span>
     </div>
   );
 }
