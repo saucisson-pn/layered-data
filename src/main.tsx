@@ -14,6 +14,7 @@ import {
 import { parseBaseUrl } from "./models/url.ts";
 import { createThemeController } from "./services/theme.ts";
 import type { ThemeController } from "./services/theme.ts";
+import { createToastService } from "./services/toast.ts";
 
 // Composition root: the only place adapters are constructed and wired,
 // including the log rendering (the console sink) and the theme
@@ -24,6 +25,7 @@ if (container === null) {
   throw new Error("missing #root container");
 }
 const probe = createHealthClient({ baseUrl: parseBaseUrl(window.location.origin) });
+const toasts = createToastService();
 const theme: ThemeController = createThemeController({
   store: createLocalStorageThemeStore({ storage: window.localStorage }),
   system: createSystemTheme({ media: window.matchMedia(SYSTEM_DARK_QUERY) }),
@@ -35,7 +37,7 @@ const theme: ThemeController = createThemeController({
 createRoot(container).render(
   <StrictMode>
     <ErrorBoundary>
-      <App probe={probe} theme={theme} />
+      <App probe={probe} theme={theme} toasts={toasts} />
     </ErrorBoundary>
   </StrictMode>,
 );
