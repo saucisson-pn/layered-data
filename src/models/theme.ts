@@ -21,6 +21,9 @@ export const DEFAULT_THEME_CHOICE: ThemeChoice = "system";
 /** The storage key of the persisted theme preference. */
 export const THEME_STORAGE_KEY = "layered-data-theme";
 
+/** The stable code of the theme picker's accessible label. */
+export const THEME_PICKER_LABEL_CODE = "theme.picker.label";
+
 /** Fields of the resolveTheme rule. */
 export interface ResolveThemeOptions {
   readonly choice: ThemeChoice;
