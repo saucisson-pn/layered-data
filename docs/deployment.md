@@ -25,7 +25,9 @@ Deploying `main` is out of scope.
 
 Pipeline: canary SSH connection check with the openssh-format deploy
 key (`SSH_PRIVATE_KEY` secret, `deploy` user; refs #242/#275), then
-on the VPS: pull the exact pushed SHA into `/srv/layered-data-pn/repo`
+on the VPS: pull the exact pushed SHA into `/home/deploy/layered-data-pn/repo`
+(the deploy account has no passwordless sudo, so the repo lives in its
+home, not under `/srv`)
 (N3: SHA-pinned, never a mutable alias), build `dist/` inside a
 `node:24-alpine` container, (re)start the app container published on
 `127.0.0.1:8791` only, then a health check of

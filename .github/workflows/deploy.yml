@@ -38,7 +38,10 @@ jobs:
     env:
       DEPLOY_HOST: layered-data.linard.fr
       DEPLOY_USER: deploy
-      REPOSITORY_PATH: /srv/layered-data-pn/repo
+      # The deploy user's home: the deploy account has no passwordless sudo
+      # (sudo requires an interactive terminal), so the repo lives where
+      # the account can write without elevation.
+      REPOSITORY_PATH: /home/deploy/layered-data-pn/repo
       APPLICATION_CONTAINER_NAME: layered-data-pn-app
       LEGACY_CONTAINER_NAME: repo-atelier-1
       PUBLIC_BASE_URL: https://layered-data.linard.fr
@@ -64,8 +67,7 @@ jobs:
             set -euo pipefail
 
             if [ ! -d "$REPOSITORY_PATH/.git" ]; then
-              sudo mkdir -p "$REPOSITORY_PATH"
-              sudo chown "$(whoami):$(whoami)" "$REPOSITORY_PATH"
+              mkdir -p "$REPOSITORY_PATH"
               git clone --quiet https://github.com/saucisson-pn/layered-data.git "$REPOSITORY_PATH"
             fi
             cd "$REPOSITORY_PATH"
