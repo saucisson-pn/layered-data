@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { App } from "./App.tsx";
+import { ErrorBoundary } from "./presentation/ErrorBoundary.tsx";
 import { CONSOLE_SINK, logEvent, setLogSink } from "./infrastructure/logging.ts";
 import { createHealthClient } from "./infrastructure/api/healthClient.ts";
 import {
@@ -33,6 +34,8 @@ const theme: ThemeController = createThemeController({
 });
 createRoot(container).render(
   <StrictMode>
-    <App probe={probe} theme={theme} />
+    <ErrorBoundary>
+      <App probe={probe} theme={theme} />
+    </ErrorBoundary>
   </StrictMode>,
 );
