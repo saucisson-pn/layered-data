@@ -8,12 +8,14 @@
 # (docs/deployment.md, rule N3), never by a mutable branch alias.
 #
 # Pipeline shape: canary SSH connection check with the openssh-format
-# deploy key (the SSH_PRIVATE_KEY secret; refs #242/#275 - a non-openssh
-# key is rejected by ssh-add with a libcrypto error), then pull + build +
-# (re)start on the VPS, then a health check through the public domain.
-# nginx on the VPS terminates HTTPS and proxies 127.0.0.1:8791; the app
-# container is published on loopback only. VPS-side setup (reverse proxy,
-# TLS, Zitadel) stays with the human.
+# deploy key (the SSH_PRIVATE_KEY secret, loaded into a key file read by
+# ssh -i directly - refs #242/#275: a non-openssh key is rejected by
+# ssh-add with a libcrypto error), then pull + build + (re)start on the
+# VPS, then a health check through the public domain. nginx on the VPS
+# terminates HTTPS and proxies 127.0.0.1:8791; the app container is
+# published on loopback only. VPS-side setup (reverse proxy, TLS,
+# Zitadel) stays with the human. No third-party marketplace actions: the
+# workflow uses only GitHub-hosted actions and openssh.
 name: deploy-daily
 
 on:
@@ -34,83 +36,85 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      VPS_HOST: layered-data.linard.fr
-      VPS_USER: deploy
-      APP_DIR: /srv/layered-data-pn/repo
-      APP_CONTAINER: layered-data-pn-app
-      LEGACY_CONTAINER: repo-atelier-1
-      PUBLIC_URL: https://layered-data.linard.fr
+      DEPLOY_HOST: layered-data.linard.fr
+      DEPLOY_USER: deploy
+      REPOSITORY_PATH: /srv/layered-data-pn/repo
+      APPLICATION_CONTAINER_NAME: layered-data-pn-app
+      LEGACY_CONTAINER_NAME: repo-atelier-1
+      PUBLIC_BASE_URL: https://layered-data.linard.fr
     steps:
-      - name: Load the deploy key into the SSH agent (openssh format)
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+      - name: Write the deploy key to a key file (openssh format)
+        run: |
+          install -m 600 /dev/stdin "$RUNNER_TEMP/deploy_key" <<< "${{ secrets.SSH_PRIVATE_KEY }}"
+          head -n 1 "$RUNNER_TEMP/deploy_key" | grep -q "BEGIN OPENSSH PRIVATE KEY"
 
       - name: Canary connection check (issue #7, refs #242/#275)
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
-          ssh -o BatchMode=yes -o ConnectTimeout=15 "${VPS_USER}@${VPS_HOST}" \
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          ssh -i "$RUNNER_TEMP/deploy_key" -o BatchMode=yes -o ConnectTimeout=15 \
+            -o IdentitiesOnly=yes "${DEPLOY_USER}@${DEPLOY_HOST}" \
             'echo "canary-ok on $(hostname) as $(whoami)"'
 
       - name: Pull the deployed commit, build, and (re)start the app
         run: |
-          ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" bash -s <<'REMOTE'
+          ssh -i "$RUNNER_TEMP/deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "REPOSITORY_PATH='$REPOSITORY_PATH' APPLICATION_CONTAINER_NAME='$APPLICATION_CONTAINER_NAME' LEGACY_CONTAINER_NAME='$LEGACY_CONTAINER_NAME' DEPLOYED_SHA='${{ github.sha }}' bash -s" <<'REMOTE'
             set -euo pipefail
-            sha="${{ github.sha }}"
 
-            if [ ! -d "$APP_DIR/.git" ]; then
-              sudo mkdir -p "$APP_DIR"
-              sudo chown "$VPS_USER:$VPS_USER" "$APP_DIR"
-              git clone --quiet https://github.com/saucisson-pn/layered-data.git "$APP_DIR"
+            if [ ! -d "$REPOSITORY_PATH/.git" ]; then
+              sudo mkdir -p "$REPOSITORY_PATH"
+              sudo chown "$(whoami):$(whoami)" "$REPOSITORY_PATH"
+              git clone --quiet https://github.com/saucisson-pn/layered-data.git "$REPOSITORY_PATH"
             fi
-            cd "$APP_DIR"
+            cd "$REPOSITORY_PATH"
             git fetch --quiet origin daily
             # N3: pin the deployment to the exact pushed commit, after
             # proving it is reachable from the fetched daily branch.
-            git cat-file -e "${sha}^{commit}"
-            git checkout --quiet --detach "$sha"
-            git reset --quiet --hard "$sha"
+            git cat-file -e "${DEPLOYED_SHA}^{commit}"
+            git checkout --quiet --detach "$DEPLOYED_SHA"
+            git reset --quiet --hard "$DEPLOYED_SHA"
 
             # Build inside a Node 24 container (the VPS host has no Node):
             # npm ci + vite build produce dist/, served by server/main.ts.
             docker run --rm \
-              -v "$APP_DIR:/app" -w /app \
+              -v "$REPOSITORY_PATH:/app" -w /app \
               -e CI=true \
               node:24-alpine sh -c "npm ci --no-audit --no-fund && npm run build"
 
             # Free the loopback port: stop (never remove) the legacy app so
             # rollback is a plain `docker start`.
-            docker stop "$LEGACY_CONTAINER" 2>/dev/null || true
-            docker rm -f "$APP_CONTAINER" 2>/dev/null || true
-            docker run -d --name "$APP_CONTAINER" --restart unless-stopped \
+            docker stop "$LEGACY_CONTAINER_NAME" 2>/dev/null || true
+            docker rm -f "$APPLICATION_CONTAINER_NAME" 2>/dev/null || true
+            docker run -d --name "$APPLICATION_CONTAINER_NAME" --restart unless-stopped \
               -p 127.0.0.1:8791:8791 \
-              -v "$APP_DIR:/app:ro" -w /app \
+              -v "$REPOSITORY_PATH:/app:ro" -w /app \
               -e HOST=0.0.0.0 -e PORT=8791 \
               node:24-alpine node server/main.ts
 
             for i in $(seq 1 20); do
               if curl -sf -m 3 http://127.0.0.1:8791/api/health >/dev/null 2>&1; then
                 echo "loopback health check OK"
-                docker ps --filter "name=$APP_CONTAINER"
+                docker ps --filter "name=$APPLICATION_CONTAINER_NAME"
                 exit 0
               fi
               sleep 2
             done
             echo "app did not become healthy on 127.0.0.1:8791" >&2
-            docker logs --tail 50 "$APP_CONTAINER" >&2 || true
+            docker logs --tail 50 "$APPLICATION_CONTAINER_NAME" >&2 || true
             exit 1
           REMOTE
 
       - name: Health check through the public domain
         run: |
           for i in $(seq 1 12); do
-            body=$(curl -s -m 10 "$PUBLIC_URL/api/health" || true)
+            body=$(curl -s -m 10 "$PUBLIC_BASE_URL/api/health" || true)
             if echo "$body" | grep -q '"status":"ok"'; then
-              echo "$PUBLIC_URL OK: $body"
+              echo "$PUBLIC_BASE_URL OK: $body"
               exit 0
             fi
             sleep 5
           done
-          echo "public health check failed on $PUBLIC_URL" >&2
+          echo "public health check failed on $PUBLIC_BASE_URL" >&2
           exit 1
