@@ -20,9 +20,9 @@ export const PRODUCTION_ENV = "production";
 export const DEFAULT_NODE_ENV = "development";
 
 // The daily-review feature flag (issue 08, ADR-0102 draft): the
-// /api/review-verdicts routes are registered only when it is on, so the
-// endpoints stay inert on the deployed daily until the authenticated
-// review panel of issue 21 enables them. Default: off.
+// /api/review-verdicts routes are registered only when it is on.
+// Default: off; the deployed daily turns it on explicitly, and the
+// authenticated review panel of issue 21 builds on these records.
 export const DAILY_REVIEW_FLAG_OFF = "0";
 export const DAILY_REVIEW_FLAG_ON = "1";
 

@@ -29,11 +29,13 @@ export interface RecordVerdictOptions {
 export async function recordVerdict(options: RecordVerdictOptions): Promise<ReviewVerdict> {
   const { store, input, decidedAt } = options;
   const key = verdictStoreKey(input.testId);
-  if ((await store.get(key)) !== undefined) {
+  const verdict = buildReviewVerdict({ input, decidedAt });
+  // Atomic check-and-set: setIfAbsent makes the append-only rule hold
+  // under concurrent POSTs, not just sequential ones.
+  const written = await store.setIfAbsent({ key, value: reviewVerdictToJson(verdict) });
+  if (!written) {
     throw new VerdictAlreadyRecordedError({ testId: input.testId });
   }
-  const verdict = buildReviewVerdict({ input, decidedAt });
-  await store.set({ key, value: reviewVerdictToJson(verdict) });
   return verdict;
 }
 

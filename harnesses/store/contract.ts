@@ -71,6 +71,14 @@ export function registerStoreContractTests(options: {
       assert.equal(await store.get(storeKey("rate-limits/client-1")), 2);
     });
 
+    void it("setIfAbsent writes once and reports the contention atomically", async () => {
+      const store = await factory();
+      const key = storeKey("review-verdicts/pr-1-1");
+      assert.equal(await store.setIfAbsent({ key, value: { verdict: "accepted" } }), true);
+      assert.equal(await store.setIfAbsent({ key, value: { verdict: "refused" } }), false);
+      assert.deepEqual(await store.get(key), { verdict: "accepted" });
+    });
+
     void it("deletes a key and reports whether it existed", async () => {
       const store = await factory();
       await store.set({ key: storeKey("editor-sessions/abc"), value: { open: true } });

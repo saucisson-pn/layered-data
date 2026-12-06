@@ -22,6 +22,12 @@ export interface StateStore {
   readonly kind: StoreKind;
   get(key: StoreKey): Promise<JsonValue | undefined>;
   set(entry: StoreEntry): Promise<void>;
+  /**
+   * Atomically writes the entry only when the key is absent, returning
+   * whether the write happened. Append-only records (review verdicts)
+   * rely on this instead of a check-then-set, which races across awaits.
+   */
+  setIfAbsent(entry: StoreEntry): Promise<boolean>;
   delete(key: StoreKey): Promise<boolean>;
   keys(namespace: StoreNamespace): Promise<StoreKey[]>;
 }

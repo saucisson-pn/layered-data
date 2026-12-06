@@ -9,6 +9,7 @@ import { createMemoryStore } from "../../server/infrastructure/store/memory.ts";
 import { correctionIssueBody, correctionIssueTitle, planCorrectionIssues, syncReviewVerdicts } from "../../server/services/reviewSync.ts";
 import type { CorrectionIssue } from "../../server/services/reviewSync.ts";
 import { DEFAULT_REVIEW_SYNC_BASE_URL, fetchServedVerdicts, reviewSyncBaseUrl } from "../../server/reviewSyncCli.ts";
+import type { ReviewSyncBaseUrl } from "../../server/reviewSyncCli.ts";
 
 // Tests of the agent-side feedback loop (issue 08): the correction-issue
 // planner (refused only, dedup by title, body carries the reason), the
@@ -110,7 +111,7 @@ void describe("review sync orchestration", () => {
 
 void describe("review sync against a real served store", () => {
   let server: Server;
-  let baseUrl: string;
+  let baseUrl: ReviewSyncBaseUrl;
   let port: number;
 
   before(async () => {
@@ -130,7 +131,7 @@ void describe("review sync against a real served store", () => {
     assert.equal(typeof address, "object");
     // Justification: the server was just bound to a TCP port.
     port = (address as { port: number }).port;
-    baseUrl = `http://127.0.0.1:${port}`;
+    baseUrl = reviewSyncBaseUrl({ env: { REVIEW_SYNC_BASE_URL: `http://127.0.0.1:${port}` } });
     for (const body of [
       { test_id: "pr-100-1", pull_request: 100, verdict: "refused", reason: "the copy reads wrong" },
       { test_id: "pr-100-2", pull_request: 100, verdict: "refused", reason: "the panel is unreachable" },

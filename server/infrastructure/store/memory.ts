@@ -20,6 +20,13 @@ export function createMemoryStore(): StateStore {
       data.set(entry.key, entry.value);
       return Promise.resolve();
     },
+    setIfAbsent(entry: { readonly key: StoreKey; readonly value: JsonValue }): Promise<boolean> {
+      if (data.has(entry.key)) {
+        return Promise.resolve(false);
+      }
+      data.set(entry.key, entry.value);
+      return Promise.resolve(true);
+    },
     delete(key: StoreKey): Promise<boolean> {
       return Promise.resolve(data.delete(key));
     },

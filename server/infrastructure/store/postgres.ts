@@ -61,6 +61,17 @@ export class PostgresStore implements StateStore {
     });
   }
 
+  async setIfAbsent(entry: StoreEntry): Promise<boolean> {
+    const result = await this.client.query({
+      text: `INSERT INTO layered_data.state_store (namespace, identifier, value)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (namespace, identifier) DO NOTHING
+             RETURNING identifier`,
+      params: [namespaceOf(entry.key), identifierOf(entry.key), JSON.stringify(entry.value)],
+    });
+    return result.rows.length > 0;
+  }
+
   async delete(key: StoreKey): Promise<boolean> {
     const result = await this.client.query({
       text: "DELETE FROM layered_data.state_store WHERE namespace = $1 AND identifier = $2 RETURNING identifier",
