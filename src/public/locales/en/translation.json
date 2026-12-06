@@ -18,5 +18,15 @@
   },
   "error-boundary": {
     "reload": "Reload"
+  },
+  "theme": {
+    "picker": {
+      "label": "Theme"
+    },
+    "choice": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    }
   }
 }
