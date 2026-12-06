@@ -49,7 +49,8 @@ function AppShell(props: AppShellProps): ReactElement {
   const [health, setHealth] = useState<HealthStatus | undefined>(undefined);
   const { t } = useAppTranslation();
   const [resolved, setResolved] = useState<ResolvedTheme>(props.theme.getResolved());
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  // SSR-safe initializer: the static harness render has no window.
+  const [pathname, setPathname] = useState(() => (typeof window === "undefined" ? "/" : window.location.pathname));
   useEffect(
     () =>
       props.theme.subscribe((nextResolved) => {
@@ -62,7 +63,6 @@ function AppShell(props: AppShellProps): ReactElement {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
->>>>>>> 9502bbe (feat(09): app shell - page shell, theme picker, loading, landing, NotFound)
   useEffect(
     () =>
       observeHealth({

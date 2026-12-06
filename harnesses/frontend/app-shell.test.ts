@@ -9,10 +9,18 @@ import type { ViteDevServer } from "vite";
 import { initI18n } from "../../src/infrastructure/i18n.ts";
 import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
 import type { HealthProbe } from "../../src/services/health.ts";
+import type { ThemeController } from "../../src/services/theme.ts";
+import type { ToastService } from "../../src/services/toast.ts";
 import type { ReactElement } from "react";
 
 /** Structural type of the App component, loaded through Vite SSR (Node cannot run .tsx). */
-type AppComponent = (props: { readonly probe: HealthProbe }) => ReactElement;
+interface AppPropsShape {
+  readonly probe: HealthProbe;
+  readonly theme: ThemeController;
+  readonly toasts: ToastService;
+}
+
+type AppComponent = (props: AppPropsShape) => ReactElement;
 
 // Anchor test of the localized app shell (review finding: the shell
 // renders its copy through t(), and nothing asserted it). Node cannot
@@ -34,10 +42,27 @@ function createDiskResourceLoader(): ResourceLoader {
 /** A probe that never resolves: the shell stays on the loading label in a static render. */
 const STUB_PROBE: HealthProbe = { fetchHealthPayload: () => new Promise(() => {}) };
 
+/** A theme controller stub resolving to light; the static render never calls setChoice. */
+const STUB_THEME: ThemeController = {
+  getChoice: () => "system",
+  getResolved: () => "light",
+  setChoice: () => {},
+  subscribe: () => () => {},
+};
+
+/** A toast service stub; the static render never pushes. */
+const STUB_TOASTS: ToastService = {
+  list: () => [],
+  push: () => 1,
+  dismiss: () => {},
+  clear: () => {},
+  subscribe: () => () => {},
+};
+
 /** Loads the real App component through Vite SSR and renders it statically. */
 async function renderShell(server: ViteDevServer): Promise<string> {
   const module = (await server.ssrLoadModule(resolve("src/App.tsx"))) as { App: AppComponent };
-  return renderToStaticMarkup(createElement(module.App, { probe: STUB_PROBE }));
+  return renderToStaticMarkup(createElement(module.App, { probe: STUB_PROBE, theme: STUB_THEME, toasts: STUB_TOASTS }));
 }
 
 void describe("app shell localization", () => {
