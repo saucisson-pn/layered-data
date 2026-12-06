@@ -25,10 +25,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Node 26, not the engines floor (24): the coverage script uses
+      # --test-coverage-include-all, which the Node 24 test runner rejects.
+      # The product still ships on Node 24 (deploy uses node:24-alpine);
+      # CI verifies on the current line.
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Install the locked npm graph
         run: npm ci
