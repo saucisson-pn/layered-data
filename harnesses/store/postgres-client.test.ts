@@ -4,13 +4,13 @@ import type { Socket } from "node:net";
 import { after, describe, it } from "node:test";
 import { PostgresError, StoreUnavailableError } from "../../server/models/errors.ts";
 import { parseDatabaseUrl } from "../../server/models/database.ts";
+import { connectPostgres } from "../../server/infrastructure/store/postgresClient.ts";
 import {
-  connectPostgres,
   md5PasswordResponse,
   scramClientProof,
   scramServerSignature,
   scramSaltedPassword,
-} from "../../server/infrastructure/store/postgresClient.ts";
+} from "../../server/infrastructure/store/postgresAuth.ts";
 
 // Harness of the wire-protocol client (issue 06), at two levels: pure
 // vectors for the password auth computations, and an in-process fake

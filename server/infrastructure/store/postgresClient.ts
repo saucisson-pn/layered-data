@@ -1,8 +1,14 @@
-import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { connect as connectTcp } from "node:net";
 import type { Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 import { PostgresError, StoreUnavailableError } from "../../models/errors.ts";
+import {
+  md5PasswordResponse,
+  scramClientProof,
+  scramSaltedPassword,
+  scramServerSignature,
+} from "./postgresAuth.ts";
 import type { ParsedDatabaseUrl } from "../../models/database.ts";
 import { logEvent } from "../logger.ts";
 
@@ -29,8 +35,6 @@ const AUTH_SASL_CONTINUE = 11;
 const AUTH_SASL_FINAL = 12;
 /** The one SASL mechanism this client implements. */
 const SCRAM_MECHANISM = "SCRAM-SHA-256";
-/** Key length of SCRAM-SHA-256 (SHA-256 output). */
-const SCRAM_KEY_LENGTH = 32;
 /** Nonce length of the client-first message, in raw bytes. */
 const SCRAM_NONCE_BYTES = 18;
 
@@ -56,7 +60,8 @@ interface ServerMessage {
 }
 
 /** Reads one NUL-terminated string at offset; returns it and the next offset. */
-function readCString(buffer: Buffer, offset: number): [string, number] {
+function readCString(options: { readonly buffer: Buffer; readonly offset: number }): [string, number] {
+  const { buffer, offset } = options;
   const end = buffer.indexOf(0, offset);
   if (end === -1) {
     return [buffer.toString("utf8", offset), buffer.length];
@@ -73,7 +78,7 @@ function parseErrorResponse(payload: Buffer): PostgresError {
   let offset = 0;
   while (offset < payload.length && (payload[offset] ?? 0) !== 0) {
     const fieldType = String.fromCharCode(payload[offset] ?? 0);
-    const [value, next] = readCString(payload, offset + 1);
+    const [value, next] = readCString({ buffer: payload, offset: offset + 1 });
     offset = next;
     if (fieldType === "S") severity = value;
     if (fieldType === "C") code = value;
@@ -81,70 +86,6 @@ function parseErrorResponse(payload: Buffer): PostgresError {
     if (fieldType === "D") detail = value;
   }
   return new PostgresError({ severity, code, message: detail === "" ? message : `${message}: ${detail}` });
-}
-
-/** The MD5 password response: "md5" + md5hex(md5hex(password+user)+salt). */
-export function md5PasswordResponse(options: {
-  readonly password: string;
-  readonly user: string;
-  readonly salt: Buffer;
-}): string {
-  const { password, user, salt } = options;
-  const inner = createHash("md5").update(password + user, "utf8").digest("hex");
-  const outer = createHash("md5").update(Buffer.concat([Buffer.from(inner, "utf8"), salt])).digest("hex");
-  return `md5${outer}`;
-}
-
-/** The SCRAM-SHA-256 salted password: PBKDF2-HMAC-SHA256, 32 bytes. */
-export function scramSaltedPassword(options: {
-  readonly password: string;
-  readonly salt: Buffer;
-  readonly iterations: number;
-}): Buffer {
-  const { password, salt, iterations } = options;
-  return pbkdf2Sync(password, salt, iterations, SCRAM_KEY_LENGTH, "sha256");
-}
-
-/** Fields shared by the SCRAM proof computations: the full AuthMessage. */
-interface ScramAuthMessage {
-  readonly clientFirstBare: string;
-  readonly serverFirst: string;
-  readonly clientFinalWithoutProof: string;
-}
-
-function authMessage(parts: ScramAuthMessage): string {
-  return `${parts.clientFirstBare},${parts.serverFirst},${parts.clientFinalWithoutProof}`;
-}
-
-function hmac(key: Buffer, data: string): Buffer {
-  return createHmac("sha256", key).update(data, "utf8").digest();
-}
-
-/**
- * The SCRAM client proof: ClientKey XOR HMAC(StoredKey, AuthMessage),
- * where StoredKey = SHA256(HMAC(SaltedPassword, "Client Key")).
- */
-export function scramClientProof(options: ScramAuthMessage & { readonly saltedPassword: Buffer }): Buffer {
-  const clientKey = hmac(options.saltedPassword, "Client Key");
-  const storedKey = createHash("sha256").update(clientKey).digest();
-  const signature = hmac(storedKey, authMessage(options));
-  const proof = Buffer.alloc(clientKey.length);
-  for (let index = 0; index < clientKey.length; index += 1) {
-    const keyByte = clientKey[index] ?? 0;
-    const signatureByte = signature[index] ?? 0;
-    proof[index] = keyByte ^ signatureByte;
-  }
-  return proof;
-}
-
-/**
- * The SCRAM server signature the client verifies in the server-final
- * message: HMAC(ServerKey, AuthMessage), ServerKey = HMAC(SaltedPassword,
- * "Server Key").
- */
-export function scramServerSignature(options: ScramAuthMessage & { readonly saltedPassword: Buffer }): Buffer {
-  const serverKey = hmac(options.saltedPassword, "Server Key");
-  return hmac(serverKey, authMessage(options));
 }
 
 /** The raw socket of one connection, with message framing on top. */
@@ -211,7 +152,8 @@ class WireConnection {
   }
 
   /** Sends one typed message: type byte, int32 length, payload. */
-  send(type: string, payload: Buffer): void {
+  send(options: { readonly type: string; readonly payload: Buffer }): void {
+    const { type, payload } = options;
     const message = Buffer.alloc(5 + payload.length);
     message.write(type, 0, "latin1");
     message.writeInt32BE(payload.length + 4, 1);
@@ -294,7 +236,8 @@ function upgradeTls(options: { readonly socket: Socket; readonly databaseUrl: Pa
 }
 
 /** Sends the startup message (protocol 3.0, user/database/encoding). */
-function sendStartup(connection: WireConnection, databaseUrl: ParsedDatabaseUrl): void {
+function sendStartup(options: { readonly connection: WireConnection; readonly databaseUrl: ParsedDatabaseUrl }): void {
+  const { connection, databaseUrl } = options;
   const parameters = [
     ["user", databaseUrl.user],
     ["database", databaseUrl.database],
@@ -316,7 +259,7 @@ function sendStartup(connection: WireConnection, databaseUrl: ParsedDatabaseUrl)
 
 /** Sends one password/SASL message ('p'). */
 function sendPasswordMessage(connection: WireConnection, data: string): void {
-  connection.send("p", Buffer.from(`${data}\0`, "utf8"));
+  connection.send({ type: "p", payload: Buffer.from(`${data}\0`, "utf8") });
 }
 
 /** Lists the SASL mechanisms of an AUTH_SASL payload. */
@@ -324,7 +267,7 @@ function parseMechanisms(payload: Buffer): string[] {
   const mechanisms: string[] = [];
   let offset = 0;
   while (offset < payload.length) {
-    const [mechanism, next] = readCString(payload, offset);
+    const [mechanism, next] = readCString({ buffer: payload, offset });
     offset = next;
     if (mechanism !== "") mechanisms.push(mechanism);
   }
@@ -347,14 +290,15 @@ function scramAttribute(message: string, name: string): string {
  * cleartext, MD5 and SCRAM-SHA-256; any server ErrorResponse is
  * thrown as a typed PostgresError.
  */
-async function authenticate(connection: WireConnection, databaseUrl: ParsedDatabaseUrl): Promise<void> {
+async function authenticate(options: { readonly connection: WireConnection; readonly databaseUrl: ParsedDatabaseUrl }): Promise<void> {
+  const { connection, databaseUrl } = options;
   for (;;) {
     const message = await connection.next();
     if (message.type === "E") {
       throw parseErrorResponse(message.payload);
     }
     if (message.type === "N") {
-      logEvent({ level: "DEBUG", event: "store.postgres.notice", fields: { message: readCString(message.payload, 1)[0] } });
+      logEvent({ level: "DEBUG", event: "store.postgres.notice", fields: { message: readCString({ buffer: message.payload, offset: 1 })[0] } });
       continue;
     }
     if (message.type !== "R") {
@@ -416,7 +360,7 @@ async function scramExchange(options: { readonly connection: WireConnection; rea
   mechanism.copy(payload, 0);
   payload.writeInt32BE(initial.length, mechanism.length);
   initial.copy(payload, mechanism.length + 4);
-  connection.send("p", payload);
+  connection.send({ type: "p", payload });
 
   const serverFirstPayload = await readAuthMessage(connection, AUTH_SASL_CONTINUE);
   const serverFirst = serverFirstPayload.subarray(4).toString("utf8");
@@ -428,7 +372,7 @@ async function scramExchange(options: { readonly connection: WireConnection; rea
   // A SASLResponse is a raw byte string, not a NUL-terminated String:
   // the server compares the message length with strlen(input), so a
   // trailing NUL would be rejected as malformed.
-  connection.send("p", Buffer.from(`${clientFinalWithoutProof},p=${proof.toString("base64")}`, "utf8"));
+  connection.send({ type: "p", payload: Buffer.from(`${clientFinalWithoutProof},p=${proof.toString("base64")}`, "utf8") });
 
   const serverFinalPayload = await readAuthMessage(connection, AUTH_SASL_FINAL);
   const serverFinal = serverFinalPayload.subarray(4).toString("utf8");
@@ -508,7 +452,7 @@ class PostgresClientImpl implements PostgresClient {
     const statement = Buffer.from(`\0${text}\0`, "utf8");
     const statementLength = Buffer.alloc(2);
     statementLength.writeInt16BE(0, 0);
-    this.connection.send("P", Buffer.concat([statement, statementLength]));
+    this.connection.send({ type: "P", payload: Buffer.concat([statement, statementLength]) });
 
     const encoded = params.map(encodeParam);
     const paramCount = Buffer.alloc(2);
@@ -530,11 +474,11 @@ class PostgresClientImpl implements PostgresClient {
       }
     }
     parts.push(resultFormatCount);
-    this.connection.send("B", Buffer.concat(parts));
+    this.connection.send({ type: "B", payload: Buffer.concat(parts) });
 
-    this.connection.send("E", Buffer.concat([Buffer.from("\0", "utf8"), int32(0)]));
+    this.connection.send({ type: "E", payload: Buffer.concat([Buffer.from("\0", "utf8"), int32(0)]) });
     // Sync carries no payload: the message is just 'S' + int32(4).
-    this.connection.send("S", Buffer.alloc(0));
+    this.connection.send({ type: "S", payload: Buffer.alloc(0) });
 
     const rows: (string | null)[][] = [];
     let commandTag = "";
@@ -544,7 +488,7 @@ class PostgresClientImpl implements PostgresClient {
       if (message.type === "D") {
         rows.push(parseDataRow(message.payload));
       } else if (message.type === "C") {
-        commandTag = readCString(message.payload, 0)[0];
+        commandTag = readCString({ buffer: message.payload, offset: 0 })[0];
       } else if (message.type === "E") {
         failure = parseErrorResponse(message.payload);
       } else if (message.type === "Z") {
@@ -559,7 +503,7 @@ class PostgresClientImpl implements PostgresClient {
 
   end(): Promise<void> {
     // Terminate carries no payload: 'X' + int32(4).
-    this.connection.send("X", Buffer.alloc(0));
+    this.connection.send({ type: "X", payload: Buffer.alloc(0) });
     this.connection.destroy();
     return Promise.resolve();
   }
@@ -598,8 +542,8 @@ export async function connectPostgres(options: {
       socket = await upgradeTls({ socket, databaseUrl });
     }
     connection.attach(socket);
-    sendStartup(connection, databaseUrl);
-    await authenticate(connection, databaseUrl);
+    sendStartup({ connection, databaseUrl });
+    await authenticate({ connection, databaseUrl });
     await awaitReady(connection);
   } catch (error) {
     connection.destroy();
