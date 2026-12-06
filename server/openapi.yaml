@@ -3,13 +3,13 @@
 # The /api/review-verdicts endpoints (issue 08, ADR-0102 draft) exist
 # only when the server is started with DAILY_REVIEW_ENABLED=1; otherwise
 # they answer the generic 404 unknown API route.
-# The /auth/* endpoints (issues 18-19, ADR-0103 draft) exist only when
-# authentication is enabled (AUTH_DISABLED unset); with AUTH_DISABLED=1
-# they answer the generic 404 unknown API route and every /api/* route
-# runs unauthenticated in local development. When auth is enabled, every
-# /api/* route except the public ones requires one credential: the sid
-# session cookie, a Bearer JWT (RS256, verified against the issuer JWKS)
-# or a Bearer personal access token (introspected); otherwise 401.
+# The /auth/* endpoints (issues 18-19, ADR-0103 draft) are always
+# registered; with AUTH_DISABLED=1 /auth/login and /auth/callback answer
+# 400 and /auth/me answers the development identity. When auth is
+# enabled, every /api/* route except the public ones requires one
+# credential: the sid session cookie, a Bearer JWT (RS256, verified
+# against the issuer JWKS) or a Bearer personal access token
+# (introspected); otherwise 401.
 openapi: 3.1.0
 info:
   title: Layered Data server

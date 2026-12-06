@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sessionId } from "../../../server/models/auth.ts";
 import type { AuthIdentity } from "../../../server/models/auth.ts";
-import { createSessionStore } from "../../../server/infrastructure/auth/sessions.ts";
+import { createSessionStore, parseSessionRecord } from "../../../server/infrastructure/auth/sessions.ts";
+import { storeKey } from "../../../server/models/store.ts";
+import { AUTH_SESSIONS_NAMESPACE } from "../../../server/infrastructure/auth/sessions.ts";
 import { createMemoryStore } from "../../../server/infrastructure/store/memory.ts";
 
 const IDENTITY: AuthIdentity = { subject: "user-42", name: "User 42", email: "u42@example.test", via: "session" };
@@ -29,6 +31,18 @@ void describe("session store", () => {
     assert.equal(refreshed?.lastSeenAt, 1_030);
     now += 61;
     assert.equal(await sessions.get(sid), undefined);
+  });
+
+  void it("treats a malformed stored record as absent", async () => {
+    const store = createMemoryStore();
+    const sessions = createSessionStore({ store, ttlSeconds: 60 });
+    const sid = await sessions.create({ identity: IDENTITY, idToken: "id-token" });
+    // Corrupt the stored JSON: the guard must read it as absent, and a
+    // bare cast would compute NaN and wrongly accept it.
+    await store.set({ key: storeKey(`${AUTH_SESSIONS_NAMESPACE}/${sid}`), value: {} });
+    assert.equal(await sessions.get(sid), undefined);
+    assert.equal(parseSessionRecord({}), undefined);
+    assert.equal(parseSessionRecord({ identity: { subject: "x", via: "bogus" }, idToken: "t", lastSeenAt: 1 }), undefined);
   });
 
   void it("generates distinct opaque identifiers", async () => {
