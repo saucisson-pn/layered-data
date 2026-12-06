@@ -3,6 +3,7 @@ import { healthRouteHandler } from "./infrastructure/routes/health.ts";
 import { CONSOLE_SINK, logEvent, setLogSink } from "./infrastructure/logger.ts";
 import { createAppServer } from "./infrastructure/server.ts";
 import { createMemoryStore } from "./infrastructure/store/memory.ts";
+import { createPostgresStore } from "./infrastructure/store/postgres.ts";
 import { loadConfig } from "./models/settings.ts";
 import type { RouteHandler, RouteKey } from "./infrastructure/router.ts";
 
@@ -14,7 +15,12 @@ import type { RouteHandler, RouteKey } from "./infrastructure/router.ts";
 setLogSink(CONSOLE_SINK);
 const DEFAULT_STATIC_ROOT = fileURLToPath(new URL("../dist/", import.meta.url));
 const config = loadConfig({ env: process.env, defaults: { staticRoot: DEFAULT_STATIC_ROOT } });
-const store = createMemoryStore();
+// Durable store when DATABASE_URL is set (required in production by
+// loadConfig), in-memory fallback for local dev (issue 06).
+const store =
+  config.databaseUrl !== undefined
+    ? await createPostgresStore({ databaseUrl: config.databaseUrl })
+    : createMemoryStore();
 const routes = new Map<RouteKey, RouteHandler>([["GET /api/health", healthRouteHandler]]);
 const server = createAppServer({
   routes,
