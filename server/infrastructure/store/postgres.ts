@@ -1,7 +1,7 @@
 import { isJsonValue } from "../../models/json.ts";
 import type { JsonValue } from "../../models/json.ts";
 import type { ParsedDatabaseUrl } from "../../models/database.ts";
-import { identifierOf, namespaceOf } from "../../models/store.ts";
+import { identifierOf, namespaceOf, storeKey } from "../../models/store.ts";
 import type { StoreKey, StoreNamespace } from "../../models/store.ts";
 import type { StateStore, StoreEntry } from "../../services/ports.ts";
 import { logEvent } from "../logger.ts";
@@ -74,7 +74,9 @@ class PostgresStore implements StateStore {
       text: "SELECT identifier FROM layered_data.state_store WHERE namespace = $1 ORDER BY identifier ASC",
       params: [namespace],
     });
-    return result.rows.map((row) => `${namespace}/${row[0] ?? ""}` as StoreKey);
+    // storeKey validates the shape and throws InvalidStoreKeyError on a
+    // malformed cell - the brand is produced at the boundary, not cast.
+    return result.rows.map((row) => storeKey(`${namespace}/${row[0] ?? ""}`));
   }
 }
 

@@ -35,6 +35,10 @@ const SSL_MODE_PARAMETER = "sslmode";
  * postgresql:// and postgres:// schemes, an explicit or default port,
  * and sslmode=disable (default) or sslmode=require.
  */
+// The raw URL may carry credentials, so parse failures never embed it
+// in the typed error (no secret in errors or logs - ADR-0004).
+const REDACTED_DATABASE_URL = "<redacted: DATABASE_URL may contain credentials>";
+
 export function parseDatabaseUrl(value: string): ParsedDatabaseUrl {
   try {
     return parseValidated(value);
@@ -42,7 +46,7 @@ export function parseDatabaseUrl(value: string): ParsedDatabaseUrl {
     if (error instanceof InvalidConfigError) {
       throw error;
     }
-    throw new InvalidConfigError({ name: "DATABASE_URL", value, cause: error });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL, cause: error });
   }
 }
 
@@ -51,35 +55,35 @@ function parseValidated(value: string): ParsedDatabaseUrl {
   try {
     parsed = new URL(value);
   } catch (error) {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value, cause: error });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL, cause: error });
   }
   if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
   }
   const host = parsed.hostname;
   if (host === "") {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
   }
   // URL already rejects non-digit and out-of-range ports; an absent
   // port means the PostgreSQL default.
   const port = parsed.port === "" ? DEFAULT_POSTGRES_PORT : Number.parseInt(parsed.port, 10);
   const database = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
   if (database === "") {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
   }
   const user = decodeURIComponent(parsed.username);
   if (user === "") {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
   }
   const password = decodeURIComponent(parsed.password);
   for (const parameter of parsed.searchParams.keys()) {
     if (parameter !== SSL_MODE_PARAMETER) {
-      throw new InvalidConfigError({ name: "DATABASE_URL", value });
+      throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
     }
   }
   const rawSslMode = parsed.searchParams.get(SSL_MODE_PARAMETER) ?? "disable";
   if (rawSslMode !== "disable" && rawSslMode !== "require") {
-    throw new InvalidConfigError({ name: "DATABASE_URL", value });
+    throw new InvalidConfigError({ name: "DATABASE_URL", value: REDACTED_DATABASE_URL });
   }
   const sslMode: SslMode = rawSslMode;
   // Justification: every field above was validated, so the brand is sound.
