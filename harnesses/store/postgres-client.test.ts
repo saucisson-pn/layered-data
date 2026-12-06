@@ -72,12 +72,52 @@ function decodeBind(payload: Buffer): DecodedBind {
   return { params };
 }
 
+/** The password auth method the fake server demands after startup. */
+type FakeAuthMethod = "ok" | "cleartext" | "md5" | "scram";
+
 /** The behavior of the fake server for one connection. */
 interface FakeServerBehavior {
   /** When set, the server answers this ErrorResponse right after startup. */
   readonly authError?: { readonly code: string; readonly message: string };
+  /** The auth method to demand; "ok" answers AuthenticationOk directly. */
+  readonly authMethod?: FakeAuthMethod;
   /** When the query text contains this marker, the server answers an ErrorResponse. */
   readonly failOn?: string;
+  /** When set, the server refuses the SSLRequest (for sslmode=require tests). */
+  readonly refuseTls?: boolean;
+  /** The cleartext password the SCRAM exchange is computed with (the tests connect as user/pw). */
+  readonly password?: string;
+  /** When set, the SCRAM server-final carries a wrong signature (negative verification test). */
+  readonly scramSignatureError?: boolean;
+}
+
+/** The fixed 4-byte salt the fake server sends for MD5 auth. */
+const MD5_SALT = Buffer.from([0x01, 0x02, 0x03, 0x04]);
+/** The fixed SCRAM salt (base64) and iteration count the fake server announces. */
+const SCRAM_SALT_BASE64 = "c2FsdA==";
+const SCRAM_ITERATIONS = 4096;
+/** The suffix the fake server appends to the client nonce to build the combined nonce. */
+const SERVER_NONCE_SUFFIX = "SERVERNONCE";
+/** The SASL mechanism name the fake server offers for SCRAM. */
+const SCRAM_MECHANISM = "SCRAM-SHA-256";
+
+/** Sends AuthenticationOk + parameter status + backend key + ReadyForQuery. */
+function finishAuth(socket: Socket): void {
+  socket.write(frame("R", int32(0)));
+  socket.write(frame("S", Buffer.concat([cstring("server_version"), cstring("17.0")])));
+  socket.write(frame("K", Buffer.concat([int32(1), int32(2)])));
+  socket.write(frame("Z", Buffer.from("I")));
+}
+
+/** Extracts one "key=value" attribute of a SCRAM message (same shape as the client parser). */
+function scramAttributeValue(message: string, name: string): string {
+  const prefix = `${name}=`;
+  for (const part of message.split(",")) {
+    if (part.startsWith(prefix)) {
+      return part.slice(prefix.length);
+    }
+  }
+  throw new Error(`missing SCRAM attribute ${name} in: ${message}`);
 }
 
 /**
@@ -88,34 +128,56 @@ interface FakeServerBehavior {
  */
 async function withFakePostgres(
   behavior: FakeServerBehavior,
-  run: (options: { readonly port: number }) => Promise<void>,
+  run: (options: { readonly port: number; readonly captured: { readonly passwordMessages: string[] } }) => Promise<void>,
 ): Promise<void> {
   const sockets: Socket[] = [];
+  /** The PasswordMessage payloads the client sent, captured in arrival order. */
+  const captured: { passwordMessages: string[] } = { passwordMessages: [] };
   const server = createServer((socket: Socket) => {
     sockets.push(socket);
     let buffer = Buffer.alloc(0);
     let started = false;
+    let authState: FakeAuthMethod | "done" = "done";
+    let scramStep = 0;
+    let scramClientFirstBare = "";
+    let scramServerFirst = "";
     let bind: DecodedBind = { params: [] };
     socket.on("data", (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         if (!started) {
-          // The first client message is untyped (startup): its int32
-          // length counts itself and the whole message is length bytes.
+          // The first client message is untyped (startup or SSLRequest):
+          // its int32 length counts itself and the whole message is length bytes.
           if (buffer.length < 4) return;
           const length = buffer.readInt32BE(0);
           if (buffer.length < length) return;
+          const code = buffer.readInt32BE(4);
           buffer = buffer.subarray(length);
           started = true;
+          if (code === 80877103) {
+            // SSLRequest: answer "N" when the behavior refuses TLS.
+            if (behavior.refuseTls === true) {
+              socket.write(Buffer.from("N"));
+              continue;
+            }
+          }
           if (behavior.authError !== undefined) {
             socket.write(frame("E", errorResponse(behavior.authError.code, behavior.authError.message)));
             socket.write(frame("Z", Buffer.from("I")));
             continue;
           }
-          socket.write(frame("R", int32(0)));
-          socket.write(frame("S", Buffer.concat([cstring("server_version"), cstring("17.0")])));
-          socket.write(frame("K", Buffer.concat([int32(1), int32(2)])));
-          socket.write(frame("Z", Buffer.from("I")));
+          const method = behavior.authMethod ?? "ok";
+          if (method === "ok") {
+            authState = "done";
+            finishAuth(socket);
+          } else if (method === "cleartext") {
+            socket.write(frame("R", int32(3)));
+          } else if (method === "md5") {
+            socket.write(frame("R", Buffer.concat([int32(5), MD5_SALT])));
+          } else {
+            socket.write(frame("R", Buffer.concat([int32(10), cstring(SCRAM_MECHANISM), Buffer.from([0])])));
+          }
+          authState = method;
           continue;
         }
         // Typed messages: 1 (type) + length bytes, payload at offset 5.
@@ -126,6 +188,48 @@ async function withFakePostgres(
         buffer = buffer.subarray(1 + length);
         const type = String.fromCharCode(message[0] ?? 0);
         const payload = message.subarray(5);
+        if (type === "p") {
+          // PasswordMessage (cleartext/MD5) or SASL response (SCRAM).
+          if (authState === "cleartext" || authState === "md5") {
+            captured.passwordMessages.push(payload.toString("utf8", 0, payload.length - 1));
+            authState = "done";
+            finishAuth(socket);
+          } else if (authState === "scram") {
+            if (scramStep === 0) {
+              // SASLInitialResponse: cstring mechanism + int32 length + client-first message.
+              const mechanismEnd = payload.indexOf(0, 0);
+              const initialLength = payload.readInt32BE(mechanismEnd + 1);
+              const clientFirst = payload.toString("utf8", mechanismEnd + 5, mechanismEnd + 5 + initialLength);
+              scramClientFirstBare = clientFirst.slice(3); // strip the "n,," gs2 header
+              const serverNonce = `${scramAttributeValue(scramClientFirstBare, "r")}${SERVER_NONCE_SUFFIX}`;
+              scramServerFirst = `r=${serverNonce},s=${SCRAM_SALT_BASE64},i=${SCRAM_ITERATIONS}`;
+              scramStep = 1;
+              socket.write(frame("R", Buffer.concat([int32(11), Buffer.from(scramServerFirst, "utf8")])));
+            } else {
+              // SASLResponse: client-final-without-proof + ",p=" + client proof.
+              const text = payload.toString("utf8");
+              const proofIndex = text.lastIndexOf(",p=");
+              const clientFinalWithoutProof = text.slice(0, proofIndex);
+              const saltedPassword = scramSaltedPassword({
+                password: behavior.password ?? "pw",
+                salt: Buffer.from(SCRAM_SALT_BASE64, "base64"),
+                iterations: SCRAM_ITERATIONS,
+              });
+              const signature = scramServerSignature({
+                saltedPassword,
+                clientFirstBare: scramClientFirstBare,
+                serverFirst: scramServerFirst,
+                clientFinalWithoutProof,
+              });
+              // The negative behavior sends a wrong signature on purpose.
+              const serverFinal = behavior.scramSignatureError === true ? "v=AAAA" : `v=${signature.toString("base64")}`;
+              socket.write(frame("R", Buffer.concat([int32(12), Buffer.from(serverFinal, "utf8")])));
+              authState = "done";
+              finishAuth(socket);
+            }
+          }
+          continue;
+        }
         if (type === "P") {
           const queryEnd = payload.indexOf(0, 1);
           const text = payload.toString("utf8", 1, queryEnd);
@@ -190,7 +294,7 @@ async function withFakePostgres(
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : 0;
   try {
-    await run({ port });
+    await run({ port, captured });
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -278,6 +382,67 @@ void describe("PostgreSQL wire client", () => {
         (error: unknown) => {
           assert.ok(error instanceof PostgresError);
           assert.equal(error.code, "28P01");
+          return true;
+        },
+      );
+    });
+  });
+
+  void it("authenticates with a cleartext password when the server demands it", async () => {
+    await withFakePostgres({ authMethod: "cleartext" }, async ({ port, captured }) => {
+      const client = await connectPostgres({
+        databaseUrl: parseDatabaseUrl(`postgresql://user:pw@127.0.0.1:${port}/db`),
+      });
+      const result = await client.query({ text: "SELECT $1", params: ["ok"] });
+      assert.deepEqual(result.rows, [["ok"]]);
+      assert.deepEqual(captured.passwordMessages, ["pw"]);
+      await client.end();
+    });
+  });
+
+  void it("authenticates with MD5 when the server sends a salt, hashing with that exact salt", async () => {
+    await withFakePostgres({ authMethod: "md5" }, async ({ port, captured }) => {
+      const client = await connectPostgres({
+        databaseUrl: parseDatabaseUrl(`postgresql://user:pw@127.0.0.1:${port}/db`),
+      });
+      const result = await client.query({ text: "SELECT $1", params: ["ok"] });
+      assert.deepEqual(result.rows, [["ok"]]);
+      assert.deepEqual(captured.passwordMessages, [md5PasswordResponse({ password: "pw", user: "user", salt: MD5_SALT })]);
+      await client.end();
+    });
+  });
+
+  void it("completes a full SCRAM-SHA-256 exchange when the server demands it", async () => {
+    await withFakePostgres({ authMethod: "scram" }, async ({ port }) => {
+      const client = await connectPostgres({
+        databaseUrl: parseDatabaseUrl(`postgresql://user:pw@127.0.0.1:${port}/db`),
+      });
+      const result = await client.query({ text: "SELECT $1", params: ["ok"] });
+      assert.deepEqual(result.rows, [["ok"]]);
+      await client.end();
+    });
+  });
+
+  void it("aborts when the SCRAM server signature does not verify", async () => {
+    await withFakePostgres({ authMethod: "scram", scramSignatureError: true }, async ({ port }) => {
+      await assert.rejects(
+        connectPostgres({ databaseUrl: parseDatabaseUrl(`postgresql://user:pw@127.0.0.1:${port}/db`) }),
+        (error: unknown) => {
+          assert.ok(error instanceof StoreUnavailableError);
+          assert.match(error.message, /store unavailable/);
+          return true;
+        },
+      );
+    });
+  });
+
+  void it("fails fast when the server refuses TLS and sslmode=require", async () => {
+    await withFakePostgres({ refuseTls: true }, async ({ port }) => {
+      await assert.rejects(
+        connectPostgres({ databaseUrl: parseDatabaseUrl(`postgresql://user:pw@127.0.0.1:${port}/db?sslmode=require`) }),
+        (error: unknown) => {
+          assert.ok(error instanceof StoreUnavailableError);
+          assert.match(error.message, /store unavailable/);
           return true;
         },
       );
