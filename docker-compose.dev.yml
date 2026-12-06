@@ -1,0 +1,34 @@
+# Development override for hot reload under compose (issue 05):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# The app service is rebuilt to the `build` stage (full locked npm
+# graph present), the sources and config files are bind-mounted over the
+# image copy, and two processes run side by side: the Node server under
+# `node --watch` (API on 4173, reloads on server/src edits) and the Vite
+# dev server (frontend HMR on 5173, proxying /api to 4173). Edits reload
+# without rebuilding the image. Both ports publish on host loopback only.
+services:
+  app:
+    build:
+      context: .
+      target: build
+    environment:
+      HOST: 0.0.0.0
+      NODE_ENV: development
+    volumes:
+      - ./src:/app/src
+      - ./server:/app/server
+      - ./harnesses:/app/harnesses
+      - ./package.json:/app/package.json
+      - ./package-lock.json:/app/package-lock.json
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./tsconfig.node.json:/app/tsconfig.node.json
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./eslint.config.js:/app/eslint.config.js
+    command: >
+      sh -c "node --watch server/main.ts &
+             npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
+    ports:
+      - "127.0.0.1:4173:4173"
+      - "127.0.0.1:5173:5173"

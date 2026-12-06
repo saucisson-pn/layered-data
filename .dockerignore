@@ -1,0 +1,14 @@
+# Image build context (issue 05): the builder installs the locked npm
+# graph itself and builds dist/ itself, and no secret ever enters a
+# layer. `.env` is git-ignored; this is the second line of defense.
+.git
+.gitignore
+.env
+node_modules
+dist
+.review
+.night
+.day
+*.log
+coverage.xml
+htmlcov
