@@ -28,7 +28,7 @@ const MIGRATION_STATEMENTS: readonly string[] = [
 ];
 
 /** The PostgreSQL-backed StateStore. */
-class PostgresStore implements StateStore {
+export class PostgresStore implements StateStore {
   readonly kind = "postgresql" as const;
   private readonly client: PostgresClient;
 
@@ -78,6 +78,11 @@ class PostgresStore implements StateStore {
     // malformed cell - the brand is produced at the boundary, not cast.
     return result.rows.map((row) => storeKey(`${namespace}/${row[0] ?? ""}`));
   }
+}
+
+/** Wraps an already-connected client (tests inject a stub client here). */
+export function createPostgresStoreFromClient(options: { readonly client: PostgresClient }): StateStore {
+  return new PostgresStore(options.client);
 }
 
 /**

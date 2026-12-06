@@ -93,3 +93,17 @@ void describe("DATABASE_URL boundary", () => {
     }
   });
 });
+
+void describe("DATABASE_URL credential hygiene", () => {
+  void it("never embeds the raw URL (user:password) in a parse error", () => {
+    const secretUrl = "postgresql://user:supersecret@dbhost:5433/db?sslmode=banana";
+    try {
+      parseDatabaseUrl(secretUrl);
+      assert.fail("expected InvalidConfigError");
+    } catch (error) {
+      assert.ok(error instanceof InvalidConfigError);
+      assert.ok(!error.message.includes("supersecret"), `password leaked into the error: ${error.message}`);
+      assert.ok(!error.message.includes("user:supersecret"), `credentials leaked into the error: ${error.message}`);
+    }
+  });
+});
