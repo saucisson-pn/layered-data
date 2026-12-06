@@ -78,11 +78,14 @@ export interface CheckLocaleCompletenessOptions {
   readonly locales: Readonly<Record<string, Record<string, unknown>>>;
 }
 
+/** Fields of the flattened-locale view shared by the gate helpers. */
+interface FlattenedLocales {
+  readonly flattenedLocales: ReadonlyMap<string, Map<string, string>>;
+}
+
 /** Missing or empty keys: every extracted key must exist non-empty in every locale. */
-function missingOrEmptyKeyViolations(
-  extractedKeys: readonly string[],
-  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
-): string[] {
+function missingOrEmptyKeyViolations(options: FlattenedLocales & { readonly extractedKeys: readonly string[] }): string[] {
+  const { extractedKeys, flattenedLocales } = options;
   const violations: string[] = [];
   for (const key of extractedKeys) {
     for (const [locale, flattened] of flattenedLocales) {
@@ -98,10 +101,8 @@ function missingOrEmptyKeyViolations(
 }
 
 /** Orphan keys: no locale may carry a key that src/ never uses. */
-function orphanKeyViolations(
-  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
-  extracted: ReadonlySet<string>,
-): string[] {
+function orphanKeyViolations(options: FlattenedLocales & { readonly extracted: ReadonlySet<string> }): string[] {
+  const { flattenedLocales, extracted } = options;
   const violations: string[] = [];
   for (const [locale, flattened] of flattenedLocales) {
     for (const key of flattened.keys()) {
@@ -114,10 +115,8 @@ function orphanKeyViolations(
 }
 
 /** Param mismatches: the interpolation params of a key must match across locales. */
-function paramMismatchViolations(
-  extractedKeys: readonly string[],
-  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
-): string[] {
+function paramMismatchViolations(options: FlattenedLocales & { readonly extractedKeys: readonly string[] }): string[] {
+  const { extractedKeys, flattenedLocales } = options;
   const violations: string[] = [];
   for (const key of extractedKeys) {
     const paramSets = new Map<string, string[]>();
@@ -152,8 +151,8 @@ export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions)
   }
   const extracted = new Set(extractedKeys);
   return [
-    ...missingOrEmptyKeyViolations(extractedKeys, flattenedLocales),
-    ...orphanKeyViolations(flattenedLocales, extracted),
-    ...paramMismatchViolations(extractedKeys, flattenedLocales),
+    ...missingOrEmptyKeyViolations({ extractedKeys, flattenedLocales }),
+    ...orphanKeyViolations({ flattenedLocales, extracted }),
+    ...paramMismatchViolations({ extractedKeys, flattenedLocales }),
   ];
 }
