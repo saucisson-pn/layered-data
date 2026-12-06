@@ -67,5 +67,10 @@ export function toastReducer(state: ToastState, action: ToastAction): ToastState
       return state.filter((toast) => toast.id !== action.id);
     case "clear":
       return [];
+    default: {
+      // Exhaustiveness guard over the closed action set.
+      const exhaustive: never = action;
+      throw new Error(`unknown toast action: ${String(exhaustive)}`);
+    }
   }
 }
