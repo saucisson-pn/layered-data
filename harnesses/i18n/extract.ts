@@ -27,8 +27,15 @@ function readLocaleResource(locale: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 }
 
+/** Fields of the dotted-key helpers: the target record and the dotted key. */
+interface DottedKeyTarget {
+  readonly record: Record<string, unknown>;
+  readonly key: string;
+}
+
 /** Sets a dotted key on a nested record, creating intermediate objects. */
-function setDottedKey(record: Record<string, unknown>, key: string, value: string): void {
+function setDottedKey(options: DottedKeyTarget & { readonly value: string }): void {
+  const { record, key, value } = options;
   const segments = key.split(".");
   let current = record;
   for (const segment of segments.slice(0, -1)) {
@@ -42,7 +49,8 @@ function setDottedKey(record: Record<string, unknown>, key: string, value: strin
 }
 
 /** Tells whether a dotted key already exists in a nested record. */
-function hasDottedKey(record: Record<string, unknown>, key: string): boolean {
+function hasDottedKey(options: DottedKeyTarget): boolean {
+  const { record, key } = options;
   let current: unknown = record;
   for (const segment of key.split(".")) {
     if (typeof current !== "object" || current === null) return false;
@@ -68,8 +76,8 @@ if (invokedDirectly) {
     const seed = use.defaultValue ?? use.key;
     for (const locale of LOCALES) {
       const resource = resources[locale] as Record<string, unknown>;
-      if (!hasDottedKey(resource, use.key)) {
-        setDottedKey(resource, use.key, seed);
+      if (!hasDottedKey({ record: resource, key: use.key })) {
+        setDottedKey({ record: resource, key: use.key, value: seed });
         added.push(use.key);
         if (locale !== "en") needingTranslation.push(use.key);
       }
