@@ -3,6 +3,13 @@
 # The /api/review-verdicts endpoints (issue 08, ADR-0102 draft) exist
 # only when the server is started with DAILY_REVIEW_ENABLED=1; otherwise
 # they answer the generic 404 unknown API route.
+# The /auth/* endpoints (issues 18-19, ADR-0103 draft) exist only when
+# authentication is enabled (AUTH_DISABLED unset); with AUTH_DISABLED=1
+# they answer the generic 404 unknown API route and every /api/* route
+# runs unauthenticated in local development. When auth is enabled, every
+# /api/* route except the public ones requires one credential: the sid
+# session cookie, a Bearer JWT (RS256, verified against the issuer JWKS)
+# or a Bearer personal access token (introspected); otherwise 401.
 openapi: 3.1.0
 info:
   title: Layered Data server
@@ -27,6 +34,110 @@ paths:
                   store:
                     type: string
                     enum: [memory, postgresql]
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /auth/login:
+    get:
+      summary: Redirect to the OIDC issuer's authorize endpoint with PKCE S256, state and nonce
+      operationId: login
+      responses:
+        "302":
+          description: Redirect to the issuer authorize URL
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /auth/callback:
+    get:
+      summary: Exchange the authorization code, verify the id_token, set the sid session cookie
+      operationId: authCallback
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect to the app root, with the sid cookie set (httpOnly, SameSite=Lax, Secure in production)
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "401":
+          description: The state is unknown or the id_token fails verification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /auth/me:
+    get:
+      summary: The identity of the current session (or Bearer credential)
+      operationId: getAuthMe
+      responses:
+        "200":
+          description: The authenticated identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthIdentity"
+        "401":
+          description: No acceptable credential presented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /auth/logout:
+    get:
+      summary: Destroy the session and redirect to the issuer end-session endpoint
+      operationId: logout
+      responses:
+        "302":
+          description: Redirect to the issuer end-session URL, with the sid cookie cleared (Max-Age=0)
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "401":
+          description: No acceptable credential presented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -81,6 +192,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -119,6 +236,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -127,6 +250,23 @@ paths:
                 $ref: "#/components/schemas/ErrorPayload"
 components:
   schemas:
+    AuthIdentity:
+      type: object
+      required: [subject, via]
+      properties:
+        subject:
+          type: string
+          description: The issuer subject of the authenticated user or machine
+        name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        via:
+          type: string
+          enum: [session, jwt, pat]
+          description: Which credential kind authenticated the request
     ErrorPayload:
       type: object
       required: [error]
@@ -137,7 +277,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, unauthorized, internal)
             message:
               type: string
     ReviewVerdictInput:

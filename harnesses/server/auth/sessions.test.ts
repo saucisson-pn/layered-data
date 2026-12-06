@@ -9,7 +9,7 @@ const IDENTITY: AuthIdentity = { subject: "user-42", name: "User 42", email: "u4
 
 void describe("session store", () => {
   void it("creates, reads and destroys a session", async () => {
-    let now = 1_000;
+    const now = 1_000;
     const sessions = createSessionStore({ store: createMemoryStore(), ttlSeconds: 60, now: () => now });
     const sid = await sessions.create(IDENTITY, "id-token");
     const record = await sessions.get(sid);

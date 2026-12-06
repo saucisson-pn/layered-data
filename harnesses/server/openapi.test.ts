@@ -26,4 +26,19 @@ void describe("openapi contract document", () => {
     assert.ok(OPENAPI.includes("name: offset"));
     assert.ok(OPENAPI.includes("invalid-pagination"));
   });
+
+  void it("documents the /auth/* endpoints and the 401 on protected routes", () => {
+    for (const path of ["/auth/login:", "/auth/callback:", "/auth/me:", "/auth/logout:"]) {
+      assert.ok(OPENAPI.includes(`  ${path}`), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: login", "operationId: authCallback", "operationId: getAuthMe", "operationId: logout"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    assert.ok(OPENAPI.includes("$ref: \"#/components/schemas/AuthIdentity\""));
+    assert.ok(OPENAPI.includes("enum: [session, jwt, pat]"));
+    assert.ok(OPENAPI.includes("unauthorized, internal"));
+    // The three credential-required /auth routes plus both verdict
+    // operations pin the 401 response of issue 19.
+    assert.equal(OPENAPI.split('"401":').length - 1, 5);
+  });
 });

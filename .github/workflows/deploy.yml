@@ -89,10 +89,21 @@ jobs:
             # rollback is a plain `docker start`.
             docker stop "$LEGACY_CONTAINER_NAME" 2>/dev/null || true
             docker rm -f "$APPLICATION_CONTAINER_NAME" 2>/dev/null || true
+            # NODE_ENV=production and DATABASE_URL stay off until the
+            # dedicated postgres exists (saucisson-pn/infrastructure#20):
+            # production mode refuses to boot without a DATABASE_URL.
             docker run -d --name "$APPLICATION_CONTAINER_NAME" --restart unless-stopped \
               -p 127.0.0.1:8791:8791 \
               -v "$REPOSITORY_PATH:/app:ro" -w /app \
               -e HOST=0.0.0.0 -e PORT=8791 \
+              -e DAILY_REVIEW_ENABLED=1 \
+              -e AUTH_ISSUER="${{ secrets.AUTH_ISSUER }}" \
+              -e AUTH_CLIENT_ID="${{ secrets.AUTH_CLIENT_ID }}" \
+              -e AUTH_CLIENT_SECRET="${{ secrets.AUTH_CLIENT_SECRET }}" \
+              -e AUTH_API_CLIENT_ID="${{ secrets.AUTH_API_CLIENT_ID }}" \
+              -e AUTH_API_CLIENT_SECRET="${{ secrets.AUTH_API_CLIENT_SECRET }}" \
+              -e AUTH_PUBLIC_BASE_URL="$PUBLIC_BASE_URL" \
+              -e AUTH_COOKIE_SECURE=1 \
               node:24-alpine node server/main.ts
 
             for i in $(seq 1 20); do
