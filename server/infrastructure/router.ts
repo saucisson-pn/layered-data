@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { StateStore } from "../services/ports.ts";
+import type { RequestAuth } from "./auth/credentials.ts";
 
 /** HTTP methods the router distinguishes. */
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
@@ -17,6 +18,8 @@ export interface RouteCall {
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
   readonly context: RouteContext;
+  /** The authenticated identity, set for credential-checked routes (issue 19). */
+  readonly auth?: RequestAuth;
 }
 
 /** A route handler. */
