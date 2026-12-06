@@ -25,7 +25,10 @@ docker compose up --build
   adding numbered files there, never by editing existing ones.
 
 The server binds `127.0.0.1` by default (`HOST`/`PORT` overridable,
-`server/models/settings.ts`). Inside a container the compose files set
+`server/models/settings.ts`). Note the two ports in play: local compose
+publishes the app on `127.0.0.1:4173`, while the VPS reverse proxy
+forwards to the app on `127.0.0.1:8791` (see the production shape
+below). Inside a container the compose files set
 `HOST=0.0.0.0` on purpose: published ports route through the container
 interface, and the host-side mapping stays `127.0.0.1`, so the port is
 reachable from the host only. Until the PostgreSQL store of issue 06

@@ -27,6 +27,9 @@ COPY --from=build /app/server ./server
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 4173
+# Exec form (JSON array) on purpose: shell form breaks on the embedded
+# quotes of the probe one-liner. The probe hits the loopback-bound
+# server on $PORT (4173 in the image, 8791 in the VPS deployment).
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/api/health`).then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
 CMD ["node", "server/main.ts"]
