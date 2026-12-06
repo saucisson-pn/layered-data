@@ -10,6 +10,23 @@
     "provides": "Layer {{layer}} provides {{key}}.",
     "expectation-violated": "Expectation violated: expected {{expected}}, got {{actual}}.",
     "built-in-occupied": "{{name}} is a built-in layer and cannot be overwritten.",
-    "built-in-edited": "{{name}} is a built-in layer and cannot be edited."
+    "built-in-edited": "{{name}} is a built-in layer and cannot be edited.",
+    "probe-failed": "The health probe failed"
+  },
+  "theme": {
+    "picker": {
+      "label": "Theme"
+    },
+    "choice": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    }
+  },
+  "toast": {
+    "dismiss": "Dismiss"
+  },
+  "error-boundary": {
+    "reload": "Reload"
   }
 }

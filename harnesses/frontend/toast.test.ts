@@ -4,6 +4,7 @@ import {
   MAX_VISIBLE_TOASTS,
   TOAST_VARIANTS,
   isToastVariant,
+  toastCode,
   toastReducer,
 } from "../../src/models/toast.ts";
 import { createToastService } from "../../src/services/toast.ts";
@@ -19,8 +20,8 @@ void describe("toast domain model", () => {
   });
 
   void it("add appends, dismiss removes exactly one, clear empties", () => {
-    let state = toastReducer([], { type: "add", id: 1, variant: "info", code: "a" });
-    state = toastReducer(state, { type: "add", id: 2, variant: "error", code: "b" });
+    let state = toastReducer([], { type: "add", id: 1, variant: "info", code: toastCode("a") });
+    state = toastReducer(state, { type: "add", id: 2, variant: "error", code: toastCode("b") });
     assert.deepEqual(
       state.map((toast) => toast.id),
       [1, 2],
@@ -37,7 +38,7 @@ void describe("toast domain model", () => {
   void it("property: the stack never exceeds the visible cap and keeps order", () => {
     let state = toastReducer([], { type: "clear" });
     for (let index = 0; index < MAX_VISIBLE_TOASTS + 7; index += 1) {
-      state = toastReducer(state, { type: "add", id: index, variant: "success", code: `code-${index}` });
+      state = toastReducer(state, { type: "add", id: index, variant: "success", code: toastCode(`code-${index}`) });
       assert.ok(state.length <= MAX_VISIBLE_TOASTS);
       const ids = state.map((toast) => toast.id);
       assert.deepEqual([...ids].sort((left, right) => left - right), ids);
@@ -53,8 +54,8 @@ void describe("createToastService", () => {
     const unsubscribe = service.subscribe(() => {
       notifications += 1;
     });
-    const first = service.push({ variant: "success", code: "saved" });
-    const second = service.push({ variant: "error", code: "probe-failed" });
+    const first = service.push({ variant: "success", code: toastCode("saved") });
+    const second = service.push({ variant: "error", code: toastCode("probe-failed") });
     assert.equal(first, 0);
     assert.equal(second, 1);
     assert.deepEqual(

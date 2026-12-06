@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { matchRoute } from "../../src/models/route.ts";
+import { matchRoute, pathname } from "../../src/models/route.ts";
 
 // Anchor tests of the shell routing (issue 09): each assertion fails if
 // the guarded behavior regresses.
@@ -21,13 +21,13 @@ function makeRandom(seed: number): () => number {
 
 void describe("matchRoute", () => {
   void it("routes the root to the landing page", () => {
-    assert.deepEqual(matchRoute("/"), { kind: "landing" });
+    assert.deepEqual(matchRoute(pathname("/")), { kind: "landing" });
   });
 
   void it("routes every other path to NotFound", () => {
-    assert.deepEqual(matchRoute("/workshop"), { kind: "not-found" });
-    assert.deepEqual(matchRoute(""), { kind: "not-found" });
-    assert.deepEqual(matchRoute("//"), { kind: "not-found" });
+    assert.deepEqual(matchRoute(pathname("/workshop")), { kind: "not-found" });
+    assert.deepEqual(matchRoute(pathname("/empty-relative")), { kind: "not-found" });
+    assert.deepEqual(matchRoute(pathname("//")), { kind: "not-found" });
   });
 
   void it("property: generated paths never crash and only / is landing", () => {
@@ -39,7 +39,7 @@ void describe("matchRoute", () => {
       for (let position = 0; position < length; position += 1) {
         path += alphabet[Math.floor(random() * alphabet.length)] ?? "a";
       }
-      const route = matchRoute(path);
+      const route = matchRoute(pathname(path));
       assert.equal(route.kind, path === "/" ? "landing" : "not-found");
     }
   });

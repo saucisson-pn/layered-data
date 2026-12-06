@@ -1,5 +1,5 @@
 import { toastReducer } from "../models/toast.ts";
-import type { ToastRecord, ToastState, ToastVariant } from "../models/toast.ts";
+import type { ToastCode, ToastRecord, ToastState, ToastVariant } from "../models/toast.ts";
 
 // Toast orchestration (issue 09): a pure store over the domain reducer
 // - monotonically increasing ids, subscribers notified on every change.
@@ -9,7 +9,7 @@ import type { ToastRecord, ToastState, ToastVariant } from "../models/toast.ts";
 /** The toast store handed to the presentation layer. */
 export interface ToastService {
   list(): readonly ToastRecord[];
-  push(options: { readonly variant: ToastVariant; readonly code: string }): number;
+  push(options: { readonly variant: ToastVariant; readonly code: ToastCode }): number;
   dismiss(id: number): void;
   clear(): void;
   subscribe(listener: () => void): () => void;
@@ -30,7 +30,7 @@ export function createToastService(): ToastService {
 
   return {
     list: () => state,
-    push(options: { readonly variant: ToastVariant; readonly code: string }): number {
+    push(options: { readonly variant: ToastVariant; readonly code: ToastCode }): number {
       const id = nextId;
       nextId += 1;
       state = toastReducer(state, { type: "add", id, variant: options.variant, code: options.code });

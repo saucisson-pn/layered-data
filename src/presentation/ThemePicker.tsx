@@ -1,12 +1,26 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { THEME_CHOICES, THEME_PICKER_LABEL_CODE } from "../models/theme.ts";
+import { THEME_CHOICES } from "../models/theme.ts";
 import type { ThemeChoice } from "../models/theme.ts";
 import type { ThemeController } from "../services/theme.ts";
+import { useAppTranslation } from "./i18n.ts";
+import type { TFunction } from "i18next";
 
 // The theme picker (issue 09): one toggle button per theme choice,
-// pressed state from the controller, persisted through it. The visible
-// label of a choice is its identifier until the i18n layer lands.
+// pressed state from the controller, persisted through it. All visible
+// copy resolves through the i18n layer; the t() keys are string
+// literals so the extraction gate sees them.
+
+/** The localized label of one theme choice (literal keys for the extractor). */
+function choiceLabel(t: TFunction, choice: ThemeChoice): string {
+  if (choice === "light") {
+    return t("theme.choice.light");
+  }
+  if (choice === "dark") {
+    return t("theme.choice.dark");
+  }
+  return t("theme.choice.system");
+}
 
 /** Props of the ThemePicker component. */
 export interface ThemePickerProps {
@@ -15,6 +29,7 @@ export interface ThemePickerProps {
 
 /** The theme picker of the app shell header. */
 export function ThemePicker(props: ThemePickerProps): ReactElement {
+  const { t } = useAppTranslation();
   const [choice, setChoice] = useState<ThemeChoice>(props.theme.getChoice());
   useEffect(
     () =>
@@ -24,7 +39,7 @@ export function ThemePicker(props: ThemePickerProps): ReactElement {
     [props.theme],
   );
   return (
-    <div className="theme-picker" role="group" aria-label={THEME_PICKER_LABEL_CODE} data-testid="theme-picker">
+    <div className="theme-picker" role="group" aria-label={t("theme.picker.label")} data-testid="theme-picker">
       {THEME_CHOICES.map((option) => (
         <button
           key={option}
@@ -34,7 +49,7 @@ export function ThemePicker(props: ThemePickerProps): ReactElement {
           data-theme-choice={option}
           onClick={() => props.theme.setChoice(option)}
         >
-          {option}
+          {choiceLabel(t, option)}
         </button>
       ))}
     </div>

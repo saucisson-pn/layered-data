@@ -5,10 +5,21 @@
 /** The routes of the app shell. */
 export type Route = { readonly kind: "landing" } | { readonly kind: "not-found" };
 
+/** A URL pathname, produced by the pathname validator only. */
+export type Pathname = string & { readonly __pathname: "Pathname" };
+
+/** Brands a string starting with "/" as a Pathname. */
+export function pathname(value: string): Pathname {
+  if (!value.startsWith("/")) {
+    throw new Error(`pathname must start with "/": ${value}`);
+  }
+  return value as Pathname;
+}
+
 /**
  * Matches a pathname to its route: the root is the landing shell,
  * every other path is the NotFound page.
  */
-export function matchRoute(pathname: string): Route {
-  return pathname === "/" ? { kind: "landing" } : { kind: "not-found" };
+export function matchRoute(path: Pathname): Route {
+  return path === "/" ? { kind: "landing" } : { kind: "not-found" };
 }

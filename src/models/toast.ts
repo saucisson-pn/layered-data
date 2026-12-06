@@ -18,11 +18,22 @@ export const MAX_VISIBLE_TOASTS = 5;
 /** The stable code of the per-toast dismiss action. */
 export const TOAST_DISMISS_CODE = "toast.dismiss";
 
+/** A stable toast message code, produced by toastCode only. */
+export type ToastCode = string & { readonly __toastCode: "ToastCode" };
+
+/** Brands a non-empty string as a ToastCode. */
+export function toastCode(value: string): ToastCode {
+  if (value === "") {
+    throw new Error("toast code must be non-empty");
+  }
+  return value as ToastCode;
+}
+
 /** One toast: a variant and a stable message code. */
 export interface ToastRecord {
   readonly id: number;
   readonly variant: ToastVariant;
-  readonly code: string;
+  readonly code: ToastCode;
 }
 
 /** The state of the toast stack: an ordered list of records. */
@@ -30,7 +41,7 @@ export type ToastState = readonly ToastRecord[];
 
 /** Reducer actions of the toast stack. */
 export type ToastAction =
-  | { readonly type: "add"; readonly id: number; readonly variant: ToastVariant; readonly code: string }
+  | { readonly type: "add"; readonly id: number; readonly variant: ToastVariant; readonly code: ToastCode }
   | { readonly type: "dismiss"; readonly id: number }
   | { readonly type: "clear" };
 

@@ -4,9 +4,11 @@ import { logEvent } from "./infrastructure/logging.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
+import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
 import { useAppTranslation } from "./presentation/i18n.ts";
-import { matchRoute } from "./models/route.ts";
+import { matchRoute, pathname } from "./models/route.ts";
+import type { Pathname } from "./models/route.ts";
 import type { ResolvedTheme } from "./models/theme.ts";
 import type { ThemeController } from "./services/theme.ts";
 import type { ToastService } from "./services/toast.ts";
@@ -50,7 +52,7 @@ function AppShell(props: AppShellProps): ReactElement {
   const { t } = useAppTranslation();
   const [resolved, setResolved] = useState<ResolvedTheme>(props.theme.getResolved());
   // SSR-safe initializer: the static harness render has no window.
-  const [pathname, setPathname] = useState(() => (typeof window === "undefined" ? "/" : window.location.pathname));
+  const [currentPath, setCurrentPath] = useState<Pathname>(() => pathname(typeof window === "undefined" ? "/" : window.location.pathname));
   useEffect(
     () =>
       props.theme.subscribe((nextResolved) => {
@@ -59,7 +61,7 @@ function AppShell(props: AppShellProps): ReactElement {
     [props.theme],
   );
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname);
+    const onPopState = () => setCurrentPath(pathname(window.location.pathname));
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -72,15 +74,15 @@ function AppShell(props: AppShellProps): ReactElement {
           // The probe failure is logged as a structured event with the
           // cause preserved, and surfaced as an error toast.
           logEvent({ level: "ERROR", event: "health.probe.failed", fields: { cause: String(error) } });
-          toasts.push({ variant: "error", code: PROBE_FAILED_CODE });
+          toasts.push({ variant: "error", code: toastCode(PROBE_FAILED_CODE) });
         },
       }),
     [props.probe, toasts],
   );
-  const route = matchRoute(pathname);
+  const route = matchRoute(currentPath);
   useEffect(() => {
-    logEvent({ level: "DEBUG", event: "route.matched", fields: { kind: route.kind, pathname } });
-  }, [route.kind, pathname]);
+    logEvent({ level: "DEBUG", event: "route.matched", fields: { kind: route.kind, pathname: currentPath } });
+  }, [route.kind, currentPath]);
   const label =
     health === undefined
       ? t("app.health.loading")

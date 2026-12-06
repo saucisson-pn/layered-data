@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { TOAST_AUTO_DISMISS_MS, TOAST_DISMISS_CODE } from "../models/toast.ts";
-import type { ToastRecord } from "../models/toast.ts";
+import { TOAST_AUTO_DISMISS_MS } from "../models/toast.ts";
+import type { ToastCode, ToastRecord } from "../models/toast.ts";
 import type { ToastService } from "../services/toast.ts";
+import { useAppTranslation } from "./i18n.ts";
+import type { TFunction } from "i18next";
 
 // Toast presentation (issue 09): a fixed, non-blocking region announced
 // through an aria-live polite live region, one auto-dismiss timer per
@@ -46,8 +48,17 @@ interface ToastItemProps {
   readonly service: ToastService;
 }
 
+/** The localized message of a toast code (literal keys for the extractor). */
+function toastMessage(t: TFunction, code: ToastCode): string {
+  if (code === "probe-failed") {
+    return t("messages.probe-failed");
+  }
+  return code;
+}
+
 /** One toast with its auto-dismiss timer and manual dismiss button. */
 function ToastItem(props: ToastItemProps): ReactElement {
+  const { t } = useAppTranslation();
   const { toast, service } = props;
   useEffect(() => {
     const timer = setTimeout(() => service.dismiss(toast.id), TOAST_AUTO_DISMISS_MS);
@@ -57,14 +68,14 @@ function ToastItem(props: ToastItemProps): ReactElement {
   }, [toast.id, service]);
   return (
     <div className={`toast toast--${toast.variant}`} role={toast.variant === "error" ? "alert" : "status"}>
-      <code data-toast-code={toast.code}>{toast.code}</code>
+      <code data-toast-code={toast.code}>{toastMessage(t, toast.code)}</code>
       <button
         type="button"
         className="toast__dismiss"
-        aria-label={TOAST_DISMISS_CODE}
+        aria-label={t("toast.dismiss")}
         onClick={() => service.dismiss(toast.id)}
       >
-        {TOAST_DISMISS_CODE}
+        {t("toast.dismiss")}
       </button>
     </div>
   );
