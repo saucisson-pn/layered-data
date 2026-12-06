@@ -13,18 +13,19 @@ export function createMemoryStore(): StateStore {
   const data = new Map<StoreKey, JsonValue>();
   return {
     kind: "memory",
-    get(key: StoreKey): JsonValue | undefined {
-      return data.get(key);
+    get(key: StoreKey): Promise<JsonValue | undefined> {
+      return Promise.resolve(data.get(key));
     },
-    set(entry: { readonly key: StoreKey; readonly value: JsonValue }): void {
+    set(entry: { readonly key: StoreKey; readonly value: JsonValue }): Promise<void> {
       data.set(entry.key, entry.value);
+      return Promise.resolve();
     },
-    delete(key: StoreKey): boolean {
-      return data.delete(key);
+    delete(key: StoreKey): Promise<boolean> {
+      return Promise.resolve(data.delete(key));
     },
-    keys(namespace: StoreNamespace): StoreKey[] {
+    keys(namespace: StoreNamespace): Promise<StoreKey[]> {
       const prefix = `${namespace}${NAMESPACE_SEPARATOR}`;
-      return [...data.keys()].filter((key) => key.startsWith(prefix)).sort();
+      return Promise.resolve([...data.keys()].filter((key) => key.startsWith(prefix)).sort());
     },
   };
 }
