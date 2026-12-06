@@ -42,15 +42,24 @@ export function declaredMessageKeys(): string[] {
   return KERNEL_MESSAGE_CODES.map((code) => kernelMessageKey(code));
 }
 
+/** Fields of flattenLocale: the optional key prefix for the recursion. */
+export interface FlattenLocaleOptions {
+  readonly prefix?: string;
+}
+
 /** Flattens a nested locale resource into dotted keys mapped to their string values. */
-export function flattenLocale(resource: Record<string, unknown>, prefix = ""): Map<string, string> {
+export function flattenLocale(
+  resource: Record<string, unknown>,
+  options: FlattenLocaleOptions = {},
+): Map<string, string> {
+  const { prefix = "" } = options;
   const flattened = new Map<string, string>();
   for (const [segment, value] of Object.entries(resource)) {
     const key = prefix === "" ? segment : `${prefix}.${segment}`;
     if (typeof value === "string") {
       flattened.set(key, value);
     } else if (typeof value === "object" && value !== null) {
-      for (const [childKey, childValue] of flattenLocale(value as Record<string, unknown>, key)) {
+      for (const [childKey, childValue] of flattenLocale(value as Record<string, unknown>, { prefix: key })) {
         flattened.set(childKey, childValue);
       }
     }
@@ -69,20 +78,12 @@ export interface CheckLocaleCompletenessOptions {
   readonly locales: Readonly<Record<string, Record<string, unknown>>>;
 }
 
-/**
- * The completeness gate: every extracted key exists with a non-empty
- * value in every locale, no locale carries an orphan key, and the
- * interpolation params of a key match across locales. Returns the list
- * of violations; empty means green.
- */
-export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions): string[] {
-  const { extractedKeys, locales } = options;
+/** Missing or empty keys: every extracted key must exist non-empty in every locale. */
+function missingOrEmptyKeyViolations(
+  extractedKeys: readonly string[],
+  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
+): string[] {
   const violations: string[] = [];
-  const flattenedLocales = new Map<string, Map<string, string>>();
-  for (const [locale, resource] of Object.entries(locales)) {
-    flattenedLocales.set(locale, flattenLocale(resource));
-  }
-  const extracted = new Set(extractedKeys);
   for (const key of extractedKeys) {
     for (const [locale, flattened] of flattenedLocales) {
       const value = flattened.get(key);
@@ -93,6 +94,15 @@ export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions)
       }
     }
   }
+  return violations;
+}
+
+/** Orphan keys: no locale may carry a key that src/ never uses. */
+function orphanKeyViolations(
+  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
+  extracted: ReadonlySet<string>,
+): string[] {
+  const violations: string[] = [];
   for (const [locale, flattened] of flattenedLocales) {
     for (const key of flattened.keys()) {
       if (!extracted.has(key)) {
@@ -100,6 +110,15 @@ export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions)
       }
     }
   }
+  return violations;
+}
+
+/** Param mismatches: the interpolation params of a key must match across locales. */
+function paramMismatchViolations(
+  extractedKeys: readonly string[],
+  flattenedLocales: ReadonlyMap<string, Map<string, string>>,
+): string[] {
+  const violations: string[] = [];
   for (const key of extractedKeys) {
     const paramSets = new Map<string, string[]>();
     for (const [locale, flattened] of flattenedLocales) {
@@ -117,4 +136,24 @@ export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions)
     }
   }
   return violations;
+}
+
+/**
+ * The completeness gate: every extracted key exists with a non-empty
+ * value in every locale, no locale carries an orphan key, and the
+ * interpolation params of a key match across locales. Returns the list
+ * of violations; empty means green.
+ */
+export function checkLocaleCompleteness(options: CheckLocaleCompletenessOptions): string[] {
+  const { extractedKeys, locales } = options;
+  const flattenedLocales = new Map<string, Map<string, string>>();
+  for (const [locale, resource] of Object.entries(locales)) {
+    flattenedLocales.set(locale, flattenLocale(resource));
+  }
+  const extracted = new Set(extractedKeys);
+  return [
+    ...missingOrEmptyKeyViolations(extractedKeys, flattenedLocales),
+    ...orphanKeyViolations(flattenedLocales, extracted),
+    ...paramMismatchViolations(extractedKeys, flattenedLocales),
+  ];
 }
