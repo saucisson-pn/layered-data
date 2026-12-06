@@ -46,8 +46,8 @@ export interface OidcClient {
   authorizeUrl(options: AuthorizeUrlOptions): Promise<string>;
   /** Exchanges an authorization code for the token set. */
   exchangeCode(options: ExchangeCodeOptions): Promise<TokenSet>;
-  /** Introspects an opaque token; returns whether it is active. */
-  introspect(options: IntrospectOptions): Promise<boolean>;
+  /** Introspects an opaque token; returns its activity and subject. */
+  introspect(options: IntrospectOptions): Promise<IntrospectionResult>;
   /** Builds the RP-initiated logout URL. */
   endSessionUrl(options: EndSessionUrlOptions): Promise<string>;
 }
@@ -71,6 +71,12 @@ export interface ExchangeCodeOptions {
 /** Fields of introspect. */
 export interface IntrospectOptions {
   readonly token: string;
+}
+
+/** The introspection answer: activity plus the token owner subject. */
+export interface IntrospectionResult {
+  readonly active: boolean;
+  readonly subject: string | undefined;
 }
 
 /** Fields of endSessionUrl. */
@@ -159,7 +165,10 @@ export function createOidcClient(options: CreateOidcClientOptions): OidcClient {
         fetchFn,
         what: "introspection",
       });
-      return payload.active === true;
+      return {
+        active: payload.active === true,
+        subject: typeof payload.sub === "string" ? payload.sub : undefined,
+      };
     },
 
     async endSessionUrl(callOptions) {

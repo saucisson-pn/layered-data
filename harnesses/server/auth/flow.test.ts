@@ -28,11 +28,11 @@ interface ProbeResult {
   readonly body: string;
 }
 
-function probe(options: { readonly port: number; readonly path: string; readonly cookie?: string }): Promise<ProbeResult> {
-  const { port, path, cookie } = options;
+function probe(options: { readonly port: number; readonly path: string; readonly headers?: Record<string, string> }): Promise<ProbeResult> {
+  const { port, path, headers } = options;
   return new Promise((resolve, reject) => {
     const clientRequest = request(
-      { host: "127.0.0.1", port, path, method: "GET", headers: cookie === undefined ? {} : { cookie } },
+      { host: "127.0.0.1", port, path, method: "GET", headers: headers ?? {} },
       (response: IncomingMessage) => {
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -128,7 +128,7 @@ void describe("auth flow end to end", () => {
       const sid = /sid=([^;]+)/.exec(setCookie)?.[1] as string;
 
       // 6. /auth/me with the cookie reports the identity.
-      const me = await probe({ port: app.port, path: "/auth/me", cookie: `sid=${sid}` });
+      const me = await probe({ port: app.port, path: "/auth/me", headers: { cookie: `sid=${sid}` } });
       assert.equal(me.status, 200);
       const mePayload = JSON.parse(me.body) as { subject: string; name: string; via: string };
       assert.equal(mePayload.subject, "user-42");
@@ -136,7 +136,7 @@ void describe("auth flow end to end", () => {
       assert.equal(mePayload.via, "session");
 
       // 7. The protected API accepts the session cookie.
-      const authed = await probe({ port: app.port, path: "/api/review-verdicts", cookie: `sid=${sid}` });
+      const authed = await probe({ port: app.port, path: "/api/review-verdicts", headers: { cookie: `sid=${sid}` } });
       assert.equal(authed.status, 200);
 
       // 8. A Bearer JWT also opens the protected API.
@@ -148,20 +148,7 @@ void describe("auth flow end to end", () => {
         nbf: Math.floor(Date.now() / 1000) - 5,
         exp: Math.floor(Date.now() / 1000) + 600,
       });
-      const bearer = await new Promise<ProbeResult>((resolve, reject) => {
-        const clientRequest = request(
-          { host: "127.0.0.1", port: app.port, path: "/api/review-verdicts", method: "GET", headers: { authorization: `Bearer ${jwt}` } },
-          (response: IncomingMessage) => {
-            const chunks: Buffer[] = [];
-            response.on("data", (chunk: Buffer) => chunks.push(chunk));
-            response.on("end", () =>
-              resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString("utf8") }),
-            );
-          },
-        );
-        clientRequest.on("error", reject);
-        clientRequest.end();
-      });
+      const bearer = await probe({ port: app.port, path: "/api/review-verdicts", headers: { authorization: `Bearer ${jwt}` } });
       assert.equal(bearer.status, 200);
 
       // 9. A forged Bearer JWT is rejected with 401.
@@ -173,27 +160,27 @@ void describe("auth flow end to end", () => {
         nbf: Math.floor(Date.now() / 1000),
         exp: Math.floor(Date.now() / 1000) + 600,
       });
-      const forgedResult = await new Promise<ProbeResult>((resolve, reject) => {
-        const clientRequest = request(
-          { host: "127.0.0.1", port: app.port, path: "/api/review-verdicts", method: "GET", headers: { authorization: `Bearer ${forged}` } },
-          (response: IncomingMessage) => {
-            const chunks: Buffer[] = [];
-            response.on("data", (chunk: Buffer) => chunks.push(chunk));
-            response.on("end", () =>
-              resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString("utf8") }),
-            );
-          },
-        );
-        clientRequest.on("error", reject);
-        clientRequest.end();
-      });
+      const forgedResult = await probe({ port: app.port, path: "/api/review-verdicts", headers: { authorization: `Bearer ${forged}` } });
       assert.equal(forgedResult.status, 401);
 
+      // 9b. A Bearer PAT introspected by the IdP also opens the API,
+      // with the identity bound to the token owner.
+      idp.registerPat("pat-token-123", "pat-owner-7");
+      const pat = await probe({ port: app.port, path: "/api/review-verdicts", headers: { authorization: "Bearer pat-token-123" } });
+      assert.equal(pat.status, 200);
+      const patMe = await probe({ port: app.port, path: "/auth/me", headers: { authorization: "Bearer pat-token-123" } });
+      assert.equal(patMe.status, 200);
+      assert.equal((JSON.parse(patMe.body) as { subject: string; via: string }).subject, "pat-owner-7");
+      assert.equal((JSON.parse(patMe.body) as { via: string }).via, "pat");
+      // An unknown PAT is introspected inactive and rejected.
+      const unknownPat = await probe({ port: app.port, path: "/api/review-verdicts", headers: { authorization: "Bearer no-such-pat" } });
+      assert.equal(unknownPat.status, 401);
+
       // 10. Logout destroys the session: the cookie no longer authenticates.
-      const logout = await probe({ port: app.port, path: "/auth/logout", cookie: `sid=${sid}` });
+      const logout = await probe({ port: app.port, path: "/auth/logout", headers: { cookie: `sid=${sid}` } });
       assert.equal(logout.status, 302);
       assert.match(String(logout.headers["set-cookie"]), /Max-Age=0/);
-      const afterLogout = await probe({ port: app.port, path: "/api/review-verdicts", cookie: `sid=${sid}` });
+      const afterLogout = await probe({ port: app.port, path: "/api/review-verdicts", headers: { cookie: `sid=${sid}` } });
       assert.equal(afterLogout.status, 401);
 
       // 11. The narration events of the flow are pinned, in order.
@@ -206,6 +193,12 @@ void describe("auth flow end to end", () => {
       assert.ok(destroyedIndex > createdIndex, "auth.session.destroyed must follow the session creation");
       const created = events[createdIndex] as LogCall;
       assert.equal((created.fields as { subject?: string }).subject, "user-42");
+      // The credential checker narrates every accepted credential kind.
+      assert.ok(narration.includes("auth.session.accepted"), "auth.session.accepted must be logged");
+      assert.ok(narration.includes("auth.jwt.accepted"), "auth.jwt.accepted must be logged");
+      const patAccepted = events.find((call) => call.event === "auth.pat.accepted");
+      assert.ok(patAccepted !== undefined, "auth.pat.accepted must be logged");
+      assert.equal((patAccepted.fields as { subject?: string }).subject, "pat-owner-7");
     } finally {
       setLogSink(undefined);
       await new Promise<void>((resolve) => app.server.close(() => resolve()));

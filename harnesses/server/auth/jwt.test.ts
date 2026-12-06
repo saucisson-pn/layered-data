@@ -50,6 +50,50 @@ void describe("RS256 JWT verification", () => {
     });
   });
 
+  void it("re-fetches the JWKS once on an unknown kid (key rotation)", async () => {
+    await withIdp(async (idp) => {
+      const jwks = createJwksClient({ issuer: idp.issuer });
+      // Prime the key-set cache with the current key.
+      const before = await verifyRs256Jwt({
+        token: idp.issueIdToken(validClaims(idp)),
+        jwks,
+        issuer: idp.issuer,
+        audiences: [idp.clientId],
+        now: NOW,
+      });
+      assert.equal(before.sub, "user-42");
+      // The IdP rotates its signing key; the next token carries the new kid.
+      idp.rotateSigningKey();
+      const rotated = await verifyRs256Jwt({
+        token: idp.issueIdToken(validClaims(idp)),
+        jwks,
+        issuer: idp.issuer,
+        audiences: [idp.clientId],
+        now: NOW,
+      });
+      assert.equal(rotated.sub, "user-42");
+    });
+  });
+
+  void it("rejects a kid that exists on no served key even after re-fetch", async () => {
+    await withIdp(async (idp) => {
+      const jwks = createJwksClient({ issuer: idp.issuer });
+      const token = idp.issueIdToken(validClaims(idp));
+      const parts = token.split(".");
+      const headerPart = parts[0];
+      const claimsPart = parts[1];
+      const signaturePart = parts[2];
+      assert.ok(headerPart !== undefined && claimsPart !== undefined && signaturePart !== undefined);
+      const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8")) as { kid: string };
+      header.kid = "no-such-key";
+      const unknown = `${Buffer.from(JSON.stringify(header)).toString("base64url")}.${claimsPart}.${signaturePart}`;
+      await assert.rejects(
+        verifyRs256Jwt({ token: unknown, jwks, issuer: idp.issuer, audiences: [idp.clientId], now: NOW }),
+        (error: unknown) => error instanceof InvalidAuthTokenError && error.violation.includes("no JWKS key"),
+      );
+    });
+  });
+
   void it("rejects a token signed by another key", async () => {
     await withIdp(async (idp) => {
       const other = await startFakeIdp();

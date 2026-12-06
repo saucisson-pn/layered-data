@@ -38,6 +38,9 @@ export interface CreateAuthRoutesOptions {
 
 /** How long a pending login state is valid, in seconds. */
 export const PENDING_LOGIN_TTL_SECONDS = 600;
+/** Upper bound of the pending-login map: /auth/login is unauthenticated,
+ * so the map is capped and the oldest entry is evicted (FIFO). */
+export const MAX_PENDING_LOGINS = 1000;
 
 /** The public base URL of a request: AUTH_PUBLIC_BASE_URL or derived from the proxy headers. */
 export function publicBaseUrl(options: { readonly config: AuthConfig; readonly request: IncomingMessage }): string {
@@ -82,8 +85,19 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
 } {
   const { config, jwks, oidc, sessions } = options;
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
-  // The pending-login map (in-memory; logins are single-flight per process).
+  // The pending-login map (in-memory; logins are single-flight per
+  // process). Bounded: /auth/login is unauthenticated, so a flood of
+  // logins evicts the oldest pending state instead of growing forever.
   const pending = new Map<string, PendingLogin>();
+  const rememberPending = (entry: PendingLogin): void => {
+    if (pending.size >= MAX_PENDING_LOGINS) {
+      const oldest = pending.keys().next();
+      if (!oldest.done) {
+        pending.delete(oldest.value);
+      }
+    }
+    pending.set(entry.state, entry);
+  };
 
   const login: RouteHandler = async ({ request, response }) => {
     if (config.disabled || oidc === undefined || config.issuer === undefined || config.clientId === undefined) {
@@ -95,7 +109,7 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
     const pkce = createPkcePair();
     const state = createOpaqueValue();
     const nonce = createOpaqueValue();
-    pending.set(state, { state, nonce, codeVerifier: pkce.verifier, createdAt: now() });
+    rememberPending({ state, nonce, codeVerifier: pkce.verifier, createdAt: now() });
     const url = await oidc.authorizeUrl({
       redirectUri: `${base}/auth/callback`,
       state,
@@ -136,7 +150,7 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
       unauthorized("id_token nonce does not match the login nonce");
     }
     const identity = identityFromClaims({ claims, via: "session" });
-    const sid = await sessions.create(identity, tokens.idToken);
+    const sid = await sessions.create({ identity, idToken: tokens.idToken });
     logEvent({ level: "INFO", event: "auth.session.created", fields: { subject: identity.subject } });
     response.writeHead(HTTP_STATUS_FOUND, {
       location: "/",

@@ -39,7 +39,9 @@ export async function verifyRs256Jwt(options: VerifyRs256JwtOptions): Promise<Jw
   if (jwk.kty !== "RSA" || jwk.alg !== "RS256") {
     throw new InvalidAuthTokenError({ violation: `JWKS key ${kid} is not an RS256 RSA key` });
   }
-  const publicKey = createPublicKey({ key: jwk as unknown as Record<string, string>, format: "jwk" });
+  // JsonWebKey carries the RSA public material (n/e) as validated
+  // strings from jwks.ts; node:crypto accepts exactly those fields.
+  const publicKey = createPublicKey({ key: { kty: jwk.kty, alg: jwk.alg, use: jwk.use, n: jwk.n, e: jwk.e }, format: "jwk" });
   const signingInput = Buffer.from(decoded.signingInput, "utf8");
   const signature = Buffer.from(decoded.signature);
   const valid = verifySignature("RSA-SHA256", signingInput, publicKey, signature);

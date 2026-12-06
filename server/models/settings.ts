@@ -140,15 +140,14 @@ interface ParseAuthConfigOptions {
   readonly nodeEnv: string;
 }
 
-/**
- * Parses the AUTH_* overrides (issue 18/19). AUTH_DISABLED=1 is a local
- * development bypass and is refused outright in production; otherwise
- * AUTH_ISSUER and the Web client credentials are required, and the API
- * client credentials are required for PAT introspection. The issuer
- * must be an https URL; the secret values are never logged.
- */
-function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
-  const { env, nodeEnv } = options;
+/** Reads an optional non-empty environment value. */
+function optionalValue(env: Readonly<Record<string, string | undefined>>, name: string): string | undefined {
+  const value = env[name];
+  return value === undefined || value === "" ? undefined : value;
+}
+
+/** Parses AUTH_DISABLED, refusing the local bypass in production. */
+function parseAuthDisabled(env: Readonly<Record<string, string | undefined>>, nodeEnv: string): boolean {
   const rawDisabled = env.AUTH_DISABLED ?? AUTH_FLAG_OFF;
   if (rawDisabled !== AUTH_FLAG_OFF && rawDisabled !== AUTH_FLAG_ON) {
     throw new InvalidConfigError({ name: "AUTH_DISABLED", value: env.AUTH_DISABLED ?? "" });
@@ -160,10 +159,72 @@ function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
       requirement: `NODE_ENV=${PRODUCTION_ENV} must never run with authentication disabled (issue 19)`,
     });
   }
-  const optional = (name: string): string | undefined => {
-    const value = env[name];
-    return value === undefined || value === "" ? undefined : value;
-  };
+  return disabled;
+}
+
+/** Parses the required https issuer URL. */
+function parseIssuer(env: Readonly<Record<string, string | undefined>>): string {
+  const issuer = optionalValue(env, "AUTH_ISSUER");
+  if (issuer === undefined) {
+    throw new MissingConfigError({ name: "AUTH_ISSUER", requirement: "required when AUTH_DISABLED is not 1" });
+  }
+  if (!/^https:\/\/[^/]+$/.test(issuer)) {
+    throw new InvalidConfigError({ name: "AUTH_ISSUER", value: issuer });
+  }
+  return issuer;
+}
+
+/** Requires a client id/secret pair, throwing MissingConfigError otherwise. */
+function requireCredentialPair(
+  env: Readonly<Record<string, string | undefined>>,
+  names: { readonly id: string; readonly secret: string },
+  requirement: string,
+): { readonly id: string; readonly secret: string } {
+  const id = optionalValue(env, names.id);
+  const secret = optionalValue(env, names.secret);
+  if (id === undefined || secret === undefined) {
+    throw new MissingConfigError({ name: `${names.id}/${names.secret}`, requirement });
+  }
+  return { id, secret };
+}
+
+/** Parses AUTH_ALLOWED_AUDIENCES, defaulting to both client ids. */
+function parseAllowedAudiences(
+  env: Readonly<Record<string, string | undefined>>,
+  defaultAudiences: readonly string[],
+): readonly string[] {
+  const raw = optionalValue(env, "AUTH_ALLOWED_AUDIENCES");
+  const audiences = raw === undefined ? defaultAudiences : raw.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+  if (audiences.length === 0) {
+    throw new InvalidConfigError({ name: "AUTH_ALLOWED_AUDIENCES", value: env.AUTH_ALLOWED_AUDIENCES ?? "" });
+  }
+  return audiences;
+}
+
+/** Parses the optional public base URL override. */
+function parsePublicBaseUrl(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  const publicBaseUrl = optionalValue(env, "AUTH_PUBLIC_BASE_URL");
+  if (publicBaseUrl !== undefined && !/^https?:\/\/.+/.test(publicBaseUrl)) {
+    throw new InvalidConfigError({ name: "AUTH_PUBLIC_BASE_URL", value: publicBaseUrl });
+  }
+  return publicBaseUrl;
+}
+
+/** Resolves the Secure cookie flag: explicit override, else production. */
+function parseCookieSecure(env: Readonly<Record<string, string | undefined>>, nodeEnv: string): boolean {
+  return env.AUTH_COOKIE_SECURE === undefined ? nodeEnv === PRODUCTION_ENV : env.AUTH_COOKIE_SECURE === "1";
+}
+
+/**
+ * Parses the AUTH_* overrides (issue 18/19). AUTH_DISABLED=1 is a local
+ * development bypass and is refused outright in production; otherwise
+ * AUTH_ISSUER and the Web client credentials are required, and the API
+ * client credentials are required for PAT introspection. The issuer
+ * must be an https URL; the secret values are never logged.
+ */
+function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
+  const { env, nodeEnv } = options;
+  const disabled = parseAuthDisabled(env, nodeEnv);
   if (disabled) {
     return {
       disabled: true,
@@ -174,52 +235,31 @@ function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
       apiClientSecret: undefined,
       allowedAudiences: [],
       publicBaseUrl: undefined,
-      cookieSecure: env.AUTH_COOKIE_SECURE === "1" || nodeEnv === PRODUCTION_ENV,
+      cookieSecure: parseCookieSecure(env, nodeEnv),
       sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
     };
   }
-  const issuer = optional("AUTH_ISSUER");
-  if (issuer === undefined) {
-    throw new MissingConfigError({ name: "AUTH_ISSUER", requirement: "required when AUTH_DISABLED is not 1" });
-  }
-  if (!/^https:\/\/[^/]+$/.test(issuer)) {
-    throw new InvalidConfigError({ name: "AUTH_ISSUER", value: issuer });
-  }
-  const clientId = optional("AUTH_CLIENT_ID");
-  const clientSecret = optional("AUTH_CLIENT_SECRET");
-  const apiClientId = optional("AUTH_API_CLIENT_ID");
-  const apiClientSecret = optional("AUTH_API_CLIENT_SECRET");
-  if (clientId === undefined || clientSecret === undefined) {
-    throw new MissingConfigError({
-      name: "AUTH_CLIENT_ID/AUTH_CLIENT_SECRET",
-      requirement: "the Web OIDC client credentials are required when AUTH_DISABLED is not 1 (issue 18)",
-    });
-  }
-  if (apiClientId === undefined || apiClientSecret === undefined) {
-    throw new MissingConfigError({
-      name: "AUTH_API_CLIENT_ID/AUTH_API_CLIENT_SECRET",
-      requirement: "the API client credentials are required for PAT introspection (issue 19)",
-    });
-  }
-  const rawAudiences = optional("AUTH_ALLOWED_AUDIENCES");
-  const allowedAudiences = rawAudiences === undefined ? [clientId, apiClientId] : rawAudiences.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
-  if (allowedAudiences.length === 0) {
-    throw new InvalidConfigError({ name: "AUTH_ALLOWED_AUDIENCES", value: env.AUTH_ALLOWED_AUDIENCES ?? "" });
-  }
-  const publicBaseUrl = optional("AUTH_PUBLIC_BASE_URL");
-  if (publicBaseUrl !== undefined && !/^https?:\/\/.+/.test(publicBaseUrl)) {
-    throw new InvalidConfigError({ name: "AUTH_PUBLIC_BASE_URL", value: publicBaseUrl });
-  }
+  const issuer = parseIssuer(env);
+  const web = requireCredentialPair(
+    env,
+    { id: "AUTH_CLIENT_ID", secret: "AUTH_CLIENT_SECRET" },
+    "the Web OIDC client credentials are required when AUTH_DISABLED is not 1 (issue 18)",
+  );
+  const api = requireCredentialPair(
+    env,
+    { id: "AUTH_API_CLIENT_ID", secret: "AUTH_API_CLIENT_SECRET" },
+    "the API client credentials are required for PAT introspection (issue 19)",
+  );
   return {
     disabled: false,
     issuer,
-    clientId,
-    clientSecret,
-    apiClientId,
-    apiClientSecret,
-    allowedAudiences,
-    publicBaseUrl,
-    cookieSecure: env.AUTH_COOKIE_SECURE === undefined ? nodeEnv === PRODUCTION_ENV : env.AUTH_COOKIE_SECURE === "1",
+    clientId: web.id,
+    clientSecret: web.secret,
+    apiClientId: api.id,
+    apiClientSecret: api.secret,
+    allowedAudiences: parseAllowedAudiences(env, [web.id, api.id]),
+    publicBaseUrl: parsePublicBaseUrl(env),
+    cookieSecure: parseCookieSecure(env, nodeEnv),
     sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
   };
 }

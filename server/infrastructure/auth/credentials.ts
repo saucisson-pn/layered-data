@@ -123,10 +123,13 @@ export function createCredentialChecker(options: CreateCredentialCheckerOptions)
             throw error;
           }
         }
-        const active = await oidc.introspect({ token: bearer });
-        if (active) {
-          logEvent({ level: "DEBUG", event: "auth.pat.accepted", fields: {} });
-          return { identity: { subject: "pat", name: undefined, email: undefined, via: "pat" } };
+        const introspection = await oidc.introspect({ token: bearer });
+        if (introspection.active) {
+          // The identity binds to the introspected token owner, not to
+          // the API client: the subject comes from the IdP answer.
+          const subject = introspection.subject ?? "pat-without-subject";
+          logEvent({ level: "DEBUG", event: "auth.pat.accepted", fields: { subject } });
+          return { identity: { subject, name: undefined, email: undefined, via: "pat" } };
         }
         throw new HttpError({ status: HTTP_STATUS_UNAUTHORIZED, code: "unauthorized", message: "the bearer token is not active" });
       }

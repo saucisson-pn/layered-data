@@ -11,7 +11,7 @@ void describe("session store", () => {
   void it("creates, reads and destroys a session", async () => {
     const now = 1_000;
     const sessions = createSessionStore({ store: createMemoryStore(), ttlSeconds: 60, now: () => now });
-    const sid = await sessions.create(IDENTITY, "id-token");
+    const sid = await sessions.create({ identity: IDENTITY, idToken: "id-token" });
     const record = await sessions.get(sid);
     assert.equal(record?.identity.subject, "user-42");
     assert.equal(record?.idToken, "id-token");
@@ -23,7 +23,7 @@ void describe("session store", () => {
   void it("expires after the TTL and refreshes last-seen within it", async () => {
     let now = 1_000;
     const sessions = createSessionStore({ store: createMemoryStore(), ttlSeconds: 60, now: () => now });
-    const sid = await sessions.create(IDENTITY, "id-token");
+    const sid = await sessions.create({ identity: IDENTITY, idToken: "id-token" });
     now += 30;
     const refreshed = await sessions.get(sid);
     assert.equal(refreshed?.lastSeenAt, 1_030);
@@ -33,8 +33,8 @@ void describe("session store", () => {
 
   void it("generates distinct opaque identifiers", async () => {
     const sessions = createSessionStore({ store: createMemoryStore(), ttlSeconds: 60 });
-    const first = await sessions.create(IDENTITY, "a");
-    const second = await sessions.create(IDENTITY, "b");
+    const first = await sessions.create({ identity: IDENTITY, idToken: "a" });
+    const second = await sessions.create({ identity: IDENTITY, idToken: "b" });
     assert.notEqual(first, second);
     assert.match(first, /^[0-9a-f]{64}$/);
     assert.ok(sessionId(first) === first);
