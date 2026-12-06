@@ -10,6 +10,23 @@
     "provides": "La couche {{layer}} fournit {{key}}.",
     "expectation-violated": "Attente non satisfaite : attendu {{expected}}, obtenu {{actual}}.",
     "built-in-occupied": "{{name}} est une couche native et ne peut pas être remplacée.",
-    "built-in-edited": "{{name}} est une couche native et ne peut pas être modifiée."
+    "built-in-edited": "{{name}} est une couche native et ne peut pas être modifiée.",
+    "probe-failed": "Échec de la sonde de santé"
+  },
+  "theme": {
+    "picker": {
+      "label": "Thème"
+    },
+    "choice": {
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    }
+  },
+  "toast": {
+    "dismiss": "Fermer"
+  },
+  "error-boundary": {
+    "reload": "Recharger"
   }
 }
