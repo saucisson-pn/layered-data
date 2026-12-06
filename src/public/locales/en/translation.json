@@ -28,5 +28,11 @@
       "dark": "Dark",
       "system": "System"
     }
+  },
+  "auth": {
+    "panel": {
+      "sign-in": "Sign in",
+      "sign-out": "Sign out"
+    }
   }
 }

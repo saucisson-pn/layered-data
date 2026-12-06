@@ -2,7 +2,9 @@ import type { ReactElement, ReactNode } from "react";
 import { BRAND_NAME } from "../models/brand.ts";
 import { PAGE_CONTAINER_MAX_WIDTH_PX } from "../models/layout.ts";
 import type { ResolvedTheme } from "../models/theme.ts";
+import type { AuthState } from "../models/auth.ts";
 import type { ThemeController } from "../services/theme.ts";
+import { AuthPanel } from "./AuthPanel.tsx";
 import { Logo } from "./Logo.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
 
@@ -15,6 +17,7 @@ import { ThemePicker } from "./ThemePicker.tsx";
 export interface PageShellProps {
   readonly resolved: ResolvedTheme;
   readonly theme: ThemeController;
+  readonly auth: AuthState;
   readonly children: ReactNode;
 }
 
@@ -27,6 +30,7 @@ export function PageShell(props: PageShellProps): ReactElement {
           <Logo resolved={props.resolved} />
         </a>
         <ThemePicker theme={props.theme} />
+        <AuthPanel auth={props.auth} />
       </header>
       <main className="page-shell__main" style={{ maxWidth: PAGE_CONTAINER_MAX_WIDTH_PX }}>
         {props.children}

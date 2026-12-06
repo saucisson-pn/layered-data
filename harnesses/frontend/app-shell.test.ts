@@ -9,6 +9,7 @@ import type { ViteDevServer } from "vite";
 import { initI18n } from "../../src/infrastructure/i18n.ts";
 import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
 import type { HealthProbe } from "../../src/services/health.ts";
+import type { AuthProbe } from "../../src/services/auth.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ReactElement } from "react";
@@ -16,6 +17,7 @@ import type { ReactElement } from "react";
 /** Structural type of the App component, loaded through Vite SSR (Node cannot run .tsx). */
 interface AppPropsShape {
   readonly probe: HealthProbe;
+  readonly authProbe: AuthProbe;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -42,6 +44,9 @@ function createDiskResourceLoader(): ResourceLoader {
 /** A probe that never resolves: the shell stays on the loading label in a static render. */
 const STUB_PROBE: HealthProbe = { fetchHealthPayload: () => new Promise(() => {}) };
 
+/** An auth probe that never resolves: the login panel stays on loading in a static render. */
+const STUB_AUTH_PROBE: AuthProbe = { fetchMePayload: () => new Promise(() => {}) };
+
 /** A theme controller stub resolving to light; the static render never calls setChoice. */
 const STUB_THEME: ThemeController = {
   getChoice: () => "system",
@@ -62,7 +67,7 @@ const STUB_TOASTS: ToastService = {
 /** Loads the real App component through Vite SSR and renders it statically. */
 async function renderShell(server: ViteDevServer): Promise<string> {
   const module = (await server.ssrLoadModule(resolve("src/App.tsx"))) as { App: AppComponent };
-  return renderToStaticMarkup(createElement(module.App, { probe: STUB_PROBE, theme: STUB_THEME, toasts: STUB_TOASTS }));
+  return renderToStaticMarkup(createElement(module.App, { probe: STUB_PROBE, authProbe: STUB_AUTH_PROBE, theme: STUB_THEME, toasts: STUB_TOASTS }));
 }
 
 void describe("app shell localization", () => {

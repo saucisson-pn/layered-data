@@ -28,5 +28,11 @@
       "dark": "Sombre",
       "system": "Système"
     }
+  },
+  "auth": {
+    "panel": {
+      "sign-in": "Se connecter",
+      "sign-out": "Se déconnecter"
+    }
   }
 }

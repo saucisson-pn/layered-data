@@ -3,6 +3,9 @@ import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
+import { observeAuth } from "./services/auth.ts";
+import type { AuthProbe } from "./services/auth.ts";
+import type { AuthState } from "./models/auth.ts";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
@@ -26,6 +29,7 @@ import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 /** Props of the app shell root. */
 export interface AppProps {
   readonly probe: HealthProbe;
+  readonly authProbe: AuthProbe;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -34,7 +38,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -42,6 +46,7 @@ export function App(props: AppProps): ReactElement {
 /** Props of the shell body under the toast provider. */
 interface AppShellProps {
   readonly probe: HealthProbe;
+  readonly authProbe: AuthProbe;
   readonly theme: ThemeController;
 }
 
@@ -49,6 +54,7 @@ interface AppShellProps {
 function AppShell(props: AppShellProps): ReactElement {
   const toasts = useToastService();
   const [health, setHealth] = useState<HealthStatus | undefined>(undefined);
+  const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
   const { t } = useAppTranslation();
   const [resolved, setResolved] = useState<ResolvedTheme>(props.theme.getResolved());
   // SSR-safe initializer: the static harness render has no window.
@@ -79,6 +85,17 @@ function AppShell(props: AppShellProps): ReactElement {
       }),
     [props.probe, toasts],
   );
+  useEffect(
+    () =>
+      observeAuth({
+        probe: props.authProbe,
+        onState: setAuth,
+        onProbeError: (error) => {
+          logEvent({ level: "ERROR", event: "auth.probe.failed", fields: { cause: String(error) } });
+        },
+      }),
+    [props.authProbe],
+  );
   const route = matchRoute(currentPath);
   useEffect(() => {
     logEvent({ level: "DEBUG", event: "route.matched", fields: { kind: route.kind, pathname: currentPath } });
@@ -92,7 +109,7 @@ function AppShell(props: AppShellProps): ReactElement {
   return (
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
-      <PageShell resolved={resolved} theme={props.theme}>
+      <PageShell resolved={resolved} theme={props.theme} auth={auth}>
         {health === undefined ? <LoadingState /> : route.kind === "landing" ? <LandingPage /> : <NotFoundPage />}
       </PageShell>
     </div>
