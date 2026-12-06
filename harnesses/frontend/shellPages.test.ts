@@ -38,18 +38,24 @@ const STUB_THEME: ThemeController = {
 
 type ComponentModule = Record<string, (props: Record<string, never>) => ReactElement>;
 
-async function loadComponent(server: ViteDevServer, path: string, name: string): Promise<(props: Record<string, never>) => ReactElement> {
-  const module = (await server.ssrLoadModule(resolve(path))) as ComponentModule;
-  return module[name] as (props: Record<string, never>) => ReactElement;
+interface LoadComponentOptions {
+  readonly server: ViteDevServer;
+  readonly path: string;
+  readonly name: string;
+}
+
+async function loadComponent(options: LoadComponentOptions): Promise<(props: Record<string, never>) => ReactElement> {
+  const module = (await options.server.ssrLoadModule(resolve(options.path))) as ComponentModule;
+  return module[options.name] as (props: Record<string, never>) => ReactElement;
 }
 
 void describe("shell pages and chrome", () => {
   void it("renders the landing page with a real h1, the 404 page, and the loading state", async () => {
     const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
     try {
-      const landing = await loadComponent(server, "src/presentation/pages/LandingPage.tsx", "LandingPage");
-      const notFound = await loadComponent(server, "src/presentation/pages/NotFoundPage.tsx", "NotFoundPage");
-      const loading = await loadComponent(server, "src/presentation/LoadingState.tsx", "LoadingState");
+      const landing = await loadComponent({ server, path: "src/presentation/pages/LandingPage.tsx", name: "LandingPage" });
+      const notFound = await loadComponent({ server, path: "src/presentation/pages/NotFoundPage.tsx", name: "NotFoundPage" });
+      const loading = await loadComponent({ server, path: "src/presentation/LoadingState.tsx", name: "LoadingState" });
       const landingMarkup = renderToStaticMarkup(createElement(landing, {}));
       assert.match(landingMarkup, /<h1>Layered Data<\/h1>/);
       const notFoundMarkup = renderToStaticMarkup(createElement(notFound, {}));

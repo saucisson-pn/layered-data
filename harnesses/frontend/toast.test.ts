@@ -13,6 +13,12 @@ import { createToastService } from "../../src/services/toast.ts";
 // each assertion fails if the guarded behavior regresses.
 
 void describe("toast domain model", () => {
+  void it("rejects unknown or empty toast codes at the boundary", () => {
+    assert.equal(toastCode("probe-failed"), "probe-failed");
+    assert.throws(() => toastCode(""), /unknown toast code/);
+    assert.throws(() => toastCode("saved"), /unknown toast code/);
+  });
+
   void it("accepts exactly the closed set of variants", () => {
     for (const variant of TOAST_VARIANTS) assert.equal(isToastVariant(variant), true);
     assert.equal(isToastVariant("critical"), false);

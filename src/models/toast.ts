@@ -24,12 +24,17 @@ export const TOAST_MESSAGE_CODES = ["probe-failed"] as const;
 /** A stable toast message code, a member of the closed set. */
 export type ToastCode = (typeof TOAST_MESSAGE_CODES)[number];
 
+/** Type guard narrowing a string to the closed ToastCode set. */
+export function isToastCode(value: string): value is ToastCode {
+  return (TOAST_MESSAGE_CODES as readonly string[]).includes(value);
+}
+
 /** Validates a string into a ToastCode, throwing on an unknown code. */
 export function toastCode(value: string): ToastCode {
-  if (!TOAST_MESSAGE_CODES.includes(value as ToastCode)) {
+  if (!isToastCode(value)) {
     throw new Error(`unknown toast code: ${value}`);
   }
-  return value as ToastCode;
+  return value;
 }
 
 /** One toast: a variant and a stable message code. */

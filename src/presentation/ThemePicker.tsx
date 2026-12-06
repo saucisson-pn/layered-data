@@ -11,8 +11,17 @@ import type { TFunction } from "i18next";
 // copy resolves through the i18n layer; the t() keys are string
 // literals so the extraction gate sees them.
 
+/** Fields of choiceLabel. */
+interface ChoiceLabelOptions {
+  readonly translate: TFunction;
+  readonly choice: ThemeChoice;
+}
+
 /** The localized label of one theme choice: exhaustive over the closed set. */
-function choiceLabel(t: TFunction, choice: ThemeChoice): string {
+function choiceLabel(options: ChoiceLabelOptions): string {
+  const { translate, choice } = options;
+  // Local alias so the i18n extraction gate sees the literal key calls.
+  const t = translate;
   switch (choice) {
     case "light":
       return t("theme.choice.light");
@@ -54,7 +63,7 @@ export function ThemePicker(props: ThemePickerProps): ReactElement {
           data-theme-choice={option}
           onClick={() => props.theme.setChoice(option)}
         >
-          {choiceLabel(t, option)}
+          {choiceLabel({ translate: t, choice: option })}
         </button>
       ))}
     </div>

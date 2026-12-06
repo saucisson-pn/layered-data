@@ -13,6 +13,7 @@
   --accent-foreground: #ffffff;
   --focus-ring: #14532d;
   --border: #cbd5e1;
+  --error: #dc2626;
 }
 
 :root[data-theme="dark"] {
@@ -134,7 +135,7 @@ body {
 }
 
 .toast--error {
-  border-left-color: #dc2626;
+  border-left-color: var(--error);
 }
 
 .toast__dismiss {

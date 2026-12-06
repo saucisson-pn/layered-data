@@ -48,8 +48,17 @@ interface ToastItemProps {
   readonly service: ToastService;
 }
 
+/** Fields of toastMessage. */
+interface ToastMessageOptions {
+  readonly translate: TFunction;
+  readonly code: ToastCode;
+}
+
 /** The localized message of a toast code: an exhaustive match over the closed set. */
-function toastMessage(t: TFunction, code: ToastCode): string {
+function toastMessage(options: ToastMessageOptions): string {
+  const { translate, code } = options;
+  // Local alias so the i18n extraction gate sees the literal key calls.
+  const t = translate;
   switch (code) {
     case "probe-failed":
       return t("messages.probe-failed");
@@ -72,7 +81,7 @@ function ToastItem(props: ToastItemProps): ReactElement {
   }, [toast.id, service]);
   return (
     <div className={`toast toast--${toast.variant}`} role={toast.variant === "error" ? "alert" : "status"}>
-      <code data-toast-code={toast.code}>{toastMessage(t, toast.code)}</code>
+      <code data-toast-code={toast.code}>{toastMessage({ translate: t, code: toast.code })}</code>
       <button
         type="button"
         className="toast__dismiss"
