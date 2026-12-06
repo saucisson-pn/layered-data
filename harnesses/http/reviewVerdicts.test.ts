@@ -246,22 +246,30 @@ void describe("review verdicts API", () => {
   });
 
   void it("keeps the verdict readable from a fresh server over the same store (restart)", async () => {
-    // The acceptance scenario's last step: stop the server, boot a new
-    // one over the same store - what a restart over the durable store of
-    // issue 06 sees - and read the verdict again.
-    await stopServer(first);
-    restarted = await bootServer({ store, dailyReviewEnabled: true });
+    // The acceptance scenario's last step, self-contained in its own
+    // store: record one verdict, stop the server, boot a new one over
+    // the same store - what a restart over the durable store of
+    // issue 06 sees - and read the exact page back.
+    const restartStore = createMemoryStore();
+    const before = await bootServer({ store: restartStore, dailyReviewEnabled: true });
+    const posted = await probe({
+      port: before.port,
+      path: VERDICTS_PATH,
+      method: "POST",
+      body: JSON.stringify({ test_id: "pr-210-1", pull_request: 210, verdict: "accepted" }),
+    });
+    assert.equal(posted.status, 201);
+    await stopServer(before);
+    restarted = await bootServer({ store: restartStore, dailyReviewEnabled: true });
     const result = await probe({ port: restarted.port, path: `${VERDICTS_PATH}?limit=1` });
     assert.equal(result.status, 200);
     const payload: unknown = JSON.parse(result.body);
     const page = payload as { verdicts: Record<string, unknown>[]; total: number; limit: number };
-    assert.ok(page.total >= 1);
+    assert.equal(page.total, 1);
     assert.equal(page.limit, 1);
-    const verdicts = page.verdicts;
-    assert.equal(verdicts.length, 1);
-    assert.equal(verdicts[0]?.test_id, "pr-110-1");
-    assert.equal(verdicts[0]?.verdict, "refused");
-    assert.equal(verdicts[0]?.reason, "the copy reads wrong on the deployed daily");
+    assert.equal(page.verdicts.length, 1);
+    assert.equal(page.verdicts[0]?.test_id, "pr-210-1");
+    assert.equal(page.verdicts[0]?.verdict, "accepted");
   });
 
   void it("leaves the verdict endpoints inert when the flag is off", async () => {

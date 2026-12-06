@@ -32,9 +32,15 @@ const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** The state-store namespace holding every verdict record. */
 export const REVIEW_VERDICTS_NAMESPACE: StoreNamespace = storeNamespaceOf("review-verdicts");
 
+/** Fields of reject. */
+interface RejectOptions {
+  readonly payload: unknown;
+  readonly violation: string;
+}
+
 /** Throws the typed contract error; every validator funnels through here. */
-function reject(payload: unknown, violation: string): never {
-  throw new InvalidReviewVerdictError({ payload, violation });
+function reject(options: RejectOptions): never {
+  throw new InvalidReviewVerdictError({ payload: options.payload, violation: options.violation });
 }
 
 /**
@@ -43,7 +49,7 @@ function reject(payload: unknown, violation: string): never {
  */
 export function dailyTestId(value: string): DailyTestId {
   if (!DAILY_TEST_ID_PATTERN.test(value)) {
-    reject(value, "test_id must match pr-<pull request number>-<index>");
+    reject({ payload: value, violation: "test_id must match pr-<pull request number>-<index>" });
   }
   // Justification: the pattern above guarantees the brand is sound.
   return value as DailyTestId;
@@ -55,7 +61,7 @@ export function dailyTestId(value: string): DailyTestId {
  */
 export function pullRequestNumber(value: number): PullRequestNumber {
   if (!Number.isInteger(value) || value <= 0) {
-    reject(value, "pull_request must be a positive integer");
+    reject({ payload: value, violation: "pull_request must be a positive integer" });
   }
   // Justification: the checks above guarantee the brand is sound.
   return value as PullRequestNumber;
@@ -67,7 +73,7 @@ export function pullRequestNumber(value: number): PullRequestNumber {
  */
 export function isoTimestamp(value: string): IsoTimestamp {
   if (!ISO_TIMESTAMP_PATTERN.test(value) || Number.isNaN(Date.parse(value))) {
-    reject(value, "decided_at must be an ISO 8601 UTC timestamp");
+    reject({ payload: value, violation: "decided_at must be an ISO 8601 UTC timestamp" });
   }
   // Justification: the pattern and parse check above guarantee the brand is sound.
   return value as IsoTimestamp;
@@ -92,8 +98,13 @@ export interface ReviewVerdict {
 }
 
 /** Fields of one object-field read on an untrusted payload. */
-function readField(record: Record<string, unknown>, field: string): unknown {
-  return record[field];
+interface ReadFieldOptions {
+  readonly record: Record<string, unknown>;
+  readonly field: string;
+}
+
+function readField(options: ReadFieldOptions): unknown {
+  return options.record[options.field];
 }
 
 /**
@@ -103,28 +114,28 @@ function readField(record: Record<string, unknown>, field: string): unknown {
  */
 export function parseReviewVerdictInput(payload: unknown): ReviewVerdictInput {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    reject(payload, "payload must be a JSON object");
+    reject({ payload: payload, violation: "payload must be a JSON object" });
   }
   // Justification: typeof and the null/array checks narrow to a record.
   const record = payload as Record<string, unknown>;
-  const rawTestId = readField(record, "test_id");
+  const rawTestId = readField({ record: record, field: "test_id" });
   if (typeof rawTestId !== "string") {
-    reject(payload, "test_id must be a string");
+    reject({ payload: payload, violation: "test_id must be a string" });
   }
-  const rawPullRequest = readField(record, "pull_request");
+  const rawPullRequest = readField({ record: record, field: "pull_request" });
   if (typeof rawPullRequest !== "number") {
-    reject(payload, "pull_request must be a number");
+    reject({ payload: payload, violation: "pull_request must be a number" });
   }
-  const rawVerdict = readField(record, "verdict");
+  const rawVerdict = readField({ record: record, field: "verdict" });
   if (rawVerdict !== "accepted" && rawVerdict !== "refused") {
-    reject(payload, "verdict must be accepted or refused");
+    reject({ payload: payload, violation: "verdict must be accepted or refused" });
   }
-  const rawReason = readField(record, "reason");
+  const rawReason = readField({ record: record, field: "reason" });
   if (rawReason !== undefined && rawReason !== null && typeof rawReason !== "string") {
-    reject(payload, "reason must be a string or null");
+    reject({ payload: payload, violation: "reason must be a string or null" });
   }
   if (rawVerdict === "refused" && (typeof rawReason !== "string" || rawReason.trim() === "")) {
-    reject(payload, "a refused verdict must carry a non-empty reason");
+    reject({ payload: payload, violation: "a refused verdict must carry a non-empty reason" });
   }
   return {
     testId: dailyTestId(rawTestId),
@@ -141,31 +152,31 @@ export function parseReviewVerdictInput(payload: unknown): ReviewVerdictInput {
  */
 export function parseReviewVerdictRecord(value: JsonValue): ReviewVerdict {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    reject(value, "record must be a JSON object");
+    reject({ payload: value, violation: "record must be a JSON object" });
   }
-  const schemaVersion = readField(value, "schema_version");
+  const schemaVersion = readField({ record: value, field: "schema_version" });
   if (schemaVersion !== REVIEW_VERDICT_SCHEMA_VERSION) {
-    reject(value, `unsupported schema_version: ${JSON.stringify(schemaVersion)}`);
+    reject({ payload: value, violation: `unsupported schema_version: ${JSON.stringify(schemaVersion)}` });
   }
-  const rawTestId = readField(value, "test_id");
+  const rawTestId = readField({ record: value, field: "test_id" });
   if (typeof rawTestId !== "string") {
-    reject(value, "test_id must be a string");
+    reject({ payload: value, violation: "test_id must be a string" });
   }
-  const rawPullRequest = readField(value, "pull_request");
+  const rawPullRequest = readField({ record: value, field: "pull_request" });
   if (typeof rawPullRequest !== "number") {
-    reject(value, "pull_request must be a number");
+    reject({ payload: value, violation: "pull_request must be a number" });
   }
-  const rawVerdict = readField(value, "verdict");
+  const rawVerdict = readField({ record: value, field: "verdict" });
   if (rawVerdict !== "accepted" && rawVerdict !== "refused") {
-    reject(value, "verdict must be accepted or refused");
+    reject({ payload: value, violation: "verdict must be accepted or refused" });
   }
-  const rawReason = readField(value, "reason");
+  const rawReason = readField({ record: value, field: "reason" });
   if (rawReason !== null && typeof rawReason !== "string") {
-    reject(value, "reason must be a string or null");
+    reject({ payload: value, violation: "reason must be a string or null" });
   }
-  const rawDecidedAt = readField(value, "decided_at");
+  const rawDecidedAt = readField({ record: value, field: "decided_at" });
   if (typeof rawDecidedAt !== "string") {
-    reject(value, "decided_at must be a string");
+    reject({ payload: value, violation: "decided_at must be a string" });
   }
   return {
     schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
