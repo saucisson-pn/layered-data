@@ -8,9 +8,9 @@ export interface ServerMessage {
 
 
 
-// The raw socket of one connection, with message framing on top (issue
-// 06): one type byte, int32 length, payload. Extracted from the client
-// so each module stays under the per-commit size budget.
+// Message framing over the raw socket (issue 06), extracted from the
+// client so each protocol module stays under the per-commit size
+// budget.
 
 /** Layout of a typed message header: type byte, then int32 length (which counts itself), then payload. */
 const TYPE_OFFSET = 0;
@@ -100,6 +100,7 @@ export class WireConnection {
     this.socket?.write(payload);
   }
 
+  /** Closes the underlying socket; used on boot failure and at shutdown. */
   destroy(): void {
     this.socket?.destroy();
   }
