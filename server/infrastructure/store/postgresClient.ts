@@ -3,6 +3,7 @@ import { connect as connectTcp } from "node:net";
 import type { Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 import { PostgresError, StoreUnavailableError } from "../../models/errors.ts";
+import { WireConnection } from "./postgresWire.ts";
 import {
   md5PasswordResponse,
   scramClientProof,
@@ -53,12 +54,6 @@ export interface PostgresClient {
   end(): Promise<void>;
 }
 
-/** One message of the server-to-client stream. */
-interface ServerMessage {
-  readonly type: string;
-  readonly payload: Buffer;
-}
-
 /** Reads one NUL-terminated string at offset; returns it and the next offset. */
 function readCString(options: { readonly buffer: Buffer; readonly offset: number }): [string, number] {
   const { buffer, offset } = options;
@@ -86,153 +81,6 @@ function parseErrorResponse(payload: Buffer): PostgresError {
     if (fieldType === "D") detail = value;
   }
   return new PostgresError({ severity, code, message: detail === "" ? message : `${message}: ${detail}` });
-}
-
-/** The raw socket of one connection, with message framing on top. */
-class WireConnection {
-  private socket: Socket | null = null;
-  private buffer = Buffer.alloc(0);
-  private waiter: ((message: ServerMessage) => void) | null = null;
-  private rejecter: ((error: Error) => void) | null = null;
-  private readonly pending: ServerMessage[] = [];
-  private fatal: Error | null = null;
-
-  /** Attaches the framing to a connected (possibly TLS) socket. */
-  attach(socket: Socket): void {
-    this.socket = socket;
-    socket.on("data", (chunk: Buffer) => this.handleData(chunk));
-    socket.on("error", (error: Error) => this.fail(error));
-    socket.on("close", () => this.fail(new Error("connection closed")));
-  }
-
-  private handleData(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    for (;;) {
-      if (this.buffer.length < 5) return;
-      // The int32 length counts itself, so a typed message is
-      // 1 (type) + length bytes and its payload starts at offset 5.
-      const length = this.buffer.readInt32BE(1);
-      if (this.buffer.length < 1 + length) return;
-      const type = String.fromCharCode(this.buffer[0] ?? 0);
-      const payload = this.buffer.subarray(5, 1 + length);
-      this.buffer = this.buffer.subarray(1 + length);
-      const message: ServerMessage = { type, payload };
-      if (this.waiter !== null) {
-        const waiter = this.waiter;
-        this.waiter = null;
-        this.rejecter = null;
-        waiter(message);
-      } else {
-        this.pending.push(message);
-      }
-    }
-  }
-
-  private fail(error: Error): void {
-    if (this.fatal === null) {
-      this.fatal = error;
-      if (this.rejecter !== null) {
-        const rejecter = this.rejecter;
-        this.waiter = null;
-        this.rejecter = null;
-        rejecter(error);
-      }
-    }
-  }
-
-  /** The next server message; rejects on a connection failure. */
-  next(): Promise<ServerMessage> {
-    if (this.fatal !== null) return Promise.reject(this.fatal);
-    const queued = this.pending.shift();
-    if (queued !== undefined) return Promise.resolve(queued);
-    return new Promise((resolve, reject) => {
-      this.waiter = resolve;
-      this.rejecter = reject;
-    });
-  }
-
-  /** Sends one typed message: type byte, int32 length, payload. */
-  send(options: { readonly type: string; readonly payload: Buffer }): void {
-    const { type, payload } = options;
-    const message = Buffer.alloc(5 + payload.length);
-    message.write(type, 0, "latin1");
-    message.writeInt32BE(payload.length + 4, 1);
-    payload.copy(message, 5);
-    this.socket?.write(message);
-  }
-
-  /** Sends one untyped message (startup, SSLRequest). */
-  sendRaw(payload: Buffer): void {
-    this.socket?.write(payload);
-  }
-
-  destroy(): void {
-    this.socket?.destroy();
-  }
-}
-
-/** Opens the TCP connection with a connect timeout. */
-function openSocket(databaseUrl: ParsedDatabaseUrl): Promise<Socket> {
-  return new Promise((resolve, reject) => {
-    const socket = connectTcp({ host: databaseUrl.host, port: databaseUrl.port });
-    const cleanup = (): void => {
-      socket.removeListener("connect", onConnect);
-      socket.removeListener("error", onError);
-      socket.removeListener("timeout", onTimeout);
-    };
-    const onConnect = (): void => {
-      cleanup();
-      socket.setTimeout(0);
-      resolve(socket);
-    };
-    const onError = (error: Error): void => {
-      cleanup();
-      reject(error);
-    };
-    const onTimeout = (): void => {
-      cleanup();
-      socket.destroy();
-      reject(new Error(`connect timeout after ${CONNECT_TIMEOUT_MS}ms`));
-    };
-    socket.setTimeout(CONNECT_TIMEOUT_MS);
-    socket.once("connect", onConnect);
-    socket.once("error", onError);
-    socket.once("timeout", onTimeout);
-  });
-}
-
-/** Sends the SSLRequest and reports whether the server accepts TLS. */
-function requestSsl(socket: Socket): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const request = Buffer.alloc(8);
-    request.writeInt32BE(8, 0);
-    request.writeInt32BE(SSL_REQUEST_CODE, 4);
-    const cleanup = (): void => {
-      socket.removeListener("data", onData);
-      socket.removeListener("error", onError);
-    };
-    const onData = (chunk: Buffer): void => {
-      cleanup();
-      resolve(chunk.length > 0 && chunk[0] === "S".charCodeAt(0));
-    };
-    const onError = (error: Error): void => {
-      cleanup();
-      reject(error);
-    };
-    socket.once("data", onData);
-    socket.once("error", onError);
-    socket.write(request);
-  });
-}
-
-/** Upgrades the socket to TLS, with certificate verification on. */
-function upgradeTls(options: { readonly socket: Socket; readonly databaseUrl: ParsedDatabaseUrl }): Promise<Socket> {
-  const { socket, databaseUrl } = options;
-  return new Promise((resolve, reject) => {
-    const tlsSocket = connectTls({ socket, servername: databaseUrl.host, rejectUnauthorized: true });
-    tlsSocket.once("secureConnect", () => resolve(tlsSocket));
-    tlsSocket.once("error", reject);
-  });
 }
 
 /** Sends the startup message (protocol 3.0, user/database/encoding). */
@@ -515,6 +363,71 @@ function int32(value: number): Buffer {
   buffer.writeInt32BE(value, 0);
   return buffer;
 }
+
+/** Opens the TCP connection with a connect timeout. */
+function openSocket(databaseUrl: ParsedDatabaseUrl): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = connectTcp({ host: databaseUrl.host, port: databaseUrl.port });
+    const cleanup = (): void => {
+      socket.removeListener("connect", onConnect);
+      socket.removeListener("error", onError);
+      socket.removeListener("timeout", onTimeout);
+    };
+    const onConnect = (): void => {
+      cleanup();
+      socket.setTimeout(0);
+      resolve(socket);
+    };
+    const onError = (error: Error): void => {
+      cleanup();
+      reject(error);
+    };
+    const onTimeout = (): void => {
+      cleanup();
+      socket.destroy();
+      reject(new Error(`connect timeout after ${CONNECT_TIMEOUT_MS}ms`));
+    };
+    socket.setTimeout(CONNECT_TIMEOUT_MS);
+    socket.once("connect", onConnect);
+    socket.once("error", onError);
+    socket.once("timeout", onTimeout);
+  });
+}
+
+/** Sends the SSLRequest and reports whether the server accepts TLS. */
+function requestSsl(socket: Socket): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const request = Buffer.alloc(8);
+    request.writeInt32BE(8, 0);
+    request.writeInt32BE(SSL_REQUEST_CODE, 4);
+    const cleanup = (): void => {
+      socket.removeListener("data", onData);
+      socket.removeListener("error", onError);
+    };
+    const onData = (chunk: Buffer): void => {
+      cleanup();
+      resolve(chunk.length > 0 && chunk[0] === "S".charCodeAt(0));
+    };
+    const onError = (error: Error): void => {
+      cleanup();
+      reject(error);
+    };
+    socket.once("data", onData);
+    socket.once("error", onError);
+    socket.write(request);
+  });
+}
+
+/** Upgrades the socket to TLS, with certificate verification on. */
+function upgradeTls(options: { readonly socket: Socket; readonly databaseUrl: ParsedDatabaseUrl }): Promise<Socket> {
+  const { socket, databaseUrl } = options;
+  return new Promise((resolve, reject) => {
+    const tlsSocket = connectTls({ socket, servername: databaseUrl.host, rejectUnauthorized: true });
+    tlsSocket.once("secureConnect", () => resolve(tlsSocket));
+    tlsSocket.once("error", reject);
+  });
+}
+
 
 /**
  * Connects to PostgreSQL and authenticates: plain TCP, or TLS with
