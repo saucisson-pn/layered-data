@@ -18,13 +18,16 @@ export const MAX_VISIBLE_TOASTS = 5;
 /** The stable code of the per-toast dismiss action. */
 export const TOAST_DISMISS_CODE = "toast.dismiss";
 
-/** A stable toast message code, produced by toastCode only. */
-export type ToastCode = string & { readonly __toastCode: "ToastCode" };
+/** The closed set of toast message codes (each has a locale entry in en and fr). */
+export const TOAST_MESSAGE_CODES = ["probe-failed"] as const;
 
-/** Brands a non-empty string as a ToastCode. */
+/** A stable toast message code, a member of the closed set. */
+export type ToastCode = (typeof TOAST_MESSAGE_CODES)[number];
+
+/** Validates a string into a ToastCode, throwing on an unknown code. */
 export function toastCode(value: string): ToastCode {
-  if (value === "") {
-    throw new Error("toast code must be non-empty");
+  if (!TOAST_MESSAGE_CODES.includes(value as ToastCode)) {
+    throw new Error(`unknown toast code: ${value}`);
   }
   return value as ToastCode;
 }
