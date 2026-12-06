@@ -39,6 +39,57 @@ export function requestPathname(request: IncomingMessage): string {
   }
 }
 
+/** Default page size of list endpoints when the client passes no limit. */
+export const DEFAULT_LIST_LIMIT = 50;
+/** Maximum page size of list endpoints (unbounded responses are a finding). */
+export const MAX_LIST_LIMIT = 200;
+
+/** The parsed limit/offset pagination of one list request. */
+export interface ListPagination {
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/** Fields of parseListPagination. */
+export interface ParseListPaginationOptions {
+  readonly request: IncomingMessage;
+}
+
+/**
+ * Parses the ?limit=&offset= pagination of a list request. Both default
+ * sensibly (50 / 0); limit is capped at MAX_LIST_LIMIT. A malformed or
+ * out-of-range value is a truthful 400 invalid-pagination, not a 500.
+ */
+export function parseListPagination(options: ParseListPaginationOptions): ListPagination {
+  const { request } = options;
+  const query = (request.url ?? "/").split("?")[1] ?? "";
+  const parameters = new URLSearchParams(query);
+  const parsePageValue = (raw: string | null, name: string): number | undefined => {
+    if (raw === null) {
+      return undefined;
+    }
+    if (!/^\d+$/.test(raw)) {
+      throw new HttpError({
+        status: HTTP_STATUS_BAD_REQUEST,
+        code: "invalid-pagination",
+        message: `${name} must be a non-negative integer`,
+      });
+    }
+    return Number.parseInt(raw, 10);
+  };
+  const rawLimit = parsePageValue(parameters.get("limit"), "limit");
+  const rawOffset = parsePageValue(parameters.get("offset"), "offset");
+  const limit = rawLimit ?? DEFAULT_LIST_LIMIT;
+  if (limit <= 0 || limit > MAX_LIST_LIMIT) {
+    throw new HttpError({
+      status: HTTP_STATUS_BAD_REQUEST,
+      code: "invalid-pagination",
+      message: `limit must be between 1 and ${MAX_LIST_LIMIT}`,
+    });
+  }
+  return { limit, offset: rawOffset ?? 0 };
+}
+
 /** Fields of a JSON response. */
 export interface JsonResponse {
   readonly response: ServerResponse;

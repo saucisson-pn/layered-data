@@ -35,21 +35,52 @@ paths:
                 $ref: "#/components/schemas/ErrorPayload"
   /api/review-verdicts:
     get:
-      summary: List every recorded daily-review verdict, sorted by test id
+      summary: List the recorded daily-review verdicts, sorted by test id, paginated
       operationId: listReviewVerdicts
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1-200 (default 50)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          description: Number of records to skip (default 0)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
-          description: The recorded verdicts (empty when none)
+          description: One page of the recorded verdicts (empty page when none)
           content:
             application/json:
               schema:
                 type: object
-                required: [verdicts]
+                required: [verdicts, total, limit, offset]
                 properties:
                   verdicts:
                     type: array
                     items:
                       $ref: "#/components/schemas/ReviewVerdictRecord"
+                  total:
+                    type: integer
+                    description: Total recorded verdicts across all pages
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        "400":
+          description: The pagination parameters are malformed or out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -106,7 +137,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, internal)
             message:
               type: string
     ReviewVerdictInput:
@@ -151,4 +182,4 @@ components:
         decided_at:
           type: string
           description: ISO 8601 UTC timestamp stamped by the server
-          pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'

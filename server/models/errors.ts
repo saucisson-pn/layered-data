@@ -13,6 +13,7 @@ export type HttpErrorCode =
   | "forbidden"
   | "invalid-verdict"
   | "verdict-already-recorded"
+  | "invalid-pagination"
   | "internal";
 
 /** Fields of an HttpError. */

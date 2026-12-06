@@ -16,7 +16,14 @@ import { DEFAULT_REVIEW_SYNC_BASE_URL, fetchServedVerdicts, reviewSyncBaseUrl } 
 // end-to-end run against a real booted server - the served GET read, the
 // planned issues, the injected gh.
 
-function verdict(testId: string, kind: "accepted" | "refused", reason: string | null): ReviewVerdict {
+interface VerdictSpec {
+  readonly testId: string;
+  readonly kind: "accepted" | "refused";
+  readonly reason: string | null;
+}
+
+function verdict(spec: VerdictSpec): ReviewVerdict {
+  const { testId, kind, reason } = spec;
   const input = parseReviewVerdictInput({
     test_id: testId,
     pull_request: Number.parseInt(testId.split("-")[1] ?? "0", 10),
@@ -33,9 +40,9 @@ function verdict(testId: string, kind: "accepted" | "refused", reason: string | 
   };
 }
 
-const REFUSED_1 = verdict("pr-100-1", "refused", "the copy reads wrong");
-const REFUSED_2 = verdict("pr-100-2", "refused", "the panel is unreachable");
-const ACCEPTED_3 = verdict("pr-100-3", "accepted", null);
+const REFUSED_1 = verdict({ testId: "pr-100-1", kind: "refused", reason: "the copy reads wrong" });
+const REFUSED_2 = verdict({ testId: "pr-100-2", kind: "refused", reason: "the panel is unreachable" });
+const ACCEPTED_3 = verdict({ testId: "pr-100-3", kind: "accepted", reason: null });
 
 void describe("review sync planner", () => {
   void it("builds the stable correction title", () => {

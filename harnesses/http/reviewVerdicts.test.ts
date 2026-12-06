@@ -194,14 +194,44 @@ void describe("review verdicts API", () => {
     assert.equal(result.allow, "GET, POST");
   });
 
-  void it("lists the recorded verdicts for the agent read path", async () => {
+  void it("lists the recorded verdicts for the agent read path, paginated", async () => {
     const result = await probe({ port: first.port, path: VERDICTS_PATH });
     assert.equal(result.status, 200);
     const payload: unknown = JSON.parse(result.body);
-    const verdicts = (payload as { verdicts: Record<string, unknown>[] }).verdicts;
-    assert.equal(verdicts.length, 1);
-    assert.equal(verdicts[0]?.test_id, "pr-110-1");
-    assert.equal(verdicts[0]?.verdict, "refused");
+    const page = payload as { verdicts: Record<string, unknown>[]; total: number; limit: number; offset: number };
+    assert.equal(page.total, 1);
+    assert.equal(page.limit, 50);
+    assert.equal(page.offset, 0);
+    assert.equal(page.verdicts.length, 1);
+    assert.equal(page.verdicts[0]?.test_id, "pr-110-1");
+    assert.equal(page.verdicts[0]?.verdict, "refused");
+  });
+
+  void it("honours limit and offset and rejects malformed pagination with 400", async () => {
+    for (const testId of ["pr-110-2", "pr-110-3"]) {
+      const posted = await probe({
+        port: first.port,
+        path: VERDICTS_PATH,
+        method: "POST",
+        body: JSON.stringify({ test_id: testId, pull_request: 110, verdict: "accepted" }),
+      });
+      assert.equal(posted.status, 201);
+    }
+    const page = await probe({ port: first.port, path: `${VERDICTS_PATH}?limit=1&offset=1` });
+    assert.equal(page.status, 200);
+    const payload: unknown = JSON.parse(page.body);
+    const slice = payload as { verdicts: Record<string, unknown>[]; total: number; limit: number; offset: number };
+    assert.equal(slice.total, 3);
+    assert.equal(slice.limit, 1);
+    assert.equal(slice.offset, 1);
+    assert.deepEqual(slice.verdicts.map((verdict) => verdict.test_id), ["pr-110-2"]);
+    for (const bad of ["?limit=0", "?limit=201", "?limit=abc", "?offset=-1"]) {
+      const rejected = await probe({ port: first.port, path: `${VERDICTS_PATH}${bad}` });
+      assert.equal(rejected.status, 400);
+      assert.deepEqual(JSON.parse(rejected.body), {
+        error: { code: "invalid-pagination", message: bad.includes("limit=abc") || bad.includes("offset=-1") ? `${bad.includes("limit") ? "limit" : "offset"} must be a non-negative integer` : "limit must be between 1 and 200" },
+      });
+    }
   });
 
   void it("pins the narration events of record and list", () => {
@@ -212,7 +242,7 @@ void describe("review verdicts API", () => {
     const listed = events.find((call) => call.event === "review.verdicts.listed");
     assert.notEqual(listed, undefined);
     assert.equal(listed?.level, "DEBUG");
-    assert.deepEqual(listed?.fields, { count: 1 });
+    assert.deepEqual(listed?.fields, { count: 1, total: 1, limit: 50, offset: 0 });
   });
 
   void it("keeps the verdict readable from a fresh server over the same store (restart)", async () => {
@@ -221,10 +251,13 @@ void describe("review verdicts API", () => {
     // issue 06 sees - and read the verdict again.
     await stopServer(first);
     restarted = await bootServer({ store, dailyReviewEnabled: true });
-    const result = await probe({ port: restarted.port, path: VERDICTS_PATH });
+    const result = await probe({ port: restarted.port, path: `${VERDICTS_PATH}?limit=1` });
     assert.equal(result.status, 200);
     const payload: unknown = JSON.parse(result.body);
-    const verdicts = (payload as { verdicts: Record<string, unknown>[] }).verdicts;
+    const page = payload as { verdicts: Record<string, unknown>[]; total: number; limit: number };
+    assert.equal(page.total, 3);
+    assert.equal(page.limit, 1);
+    const verdicts = page.verdicts;
     assert.equal(verdicts.length, 1);
     assert.equal(verdicts[0]?.test_id, "pr-110-1");
     assert.equal(verdicts[0]?.verdict, "refused");

@@ -7,6 +7,7 @@ import {
   HTTP_STATUS_CREATED,
   HTTP_STATUS_OK,
   MAX_BODY_BYTES,
+  parseListPagination,
   readJsonBody,
   sendJson,
 } from "../http.ts";
@@ -20,11 +21,21 @@ import type { RouteHandler } from "../router.ts";
 // schema version and decision time. Errors are truthful typed codes:
 // 400 invalid-verdict, 409 verdict-already-recorded.
 
-/** Handles GET /api/review-verdicts: the recorded verdicts, sorted by test id. */
-export const listReviewVerdictsHandler: RouteHandler = async ({ response, context }) => {
-  const verdicts = await listVerdicts({ store: context.store });
-  logEvent({ level: "DEBUG", event: "review.verdicts.listed", fields: { count: verdicts.length } });
-  sendJson({ response, status: HTTP_STATUS_OK, payload: { verdicts: verdicts.map(reviewVerdictToJson) } });
+/** Handles GET /api/review-verdicts: one page of the verdicts, sorted by test id. */
+export const listReviewVerdictsHandler: RouteHandler = async ({ request, response, context }) => {
+  const { limit, offset } = parseListPagination({ request });
+  const all = await listVerdicts({ store: context.store });
+  const verdicts = all.slice(offset, offset + limit);
+  logEvent({
+    level: "DEBUG",
+    event: "review.verdicts.listed",
+    fields: { count: verdicts.length, total: all.length, limit, offset },
+  });
+  sendJson({
+    response,
+    status: HTTP_STATUS_OK,
+    payload: { verdicts: verdicts.map(reviewVerdictToJson), total: all.length, limit, offset },
+  });
 };
 
 /** Handles POST /api/review-verdicts: records one verdict, 201 on success. */
