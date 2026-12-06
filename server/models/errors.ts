@@ -65,3 +65,77 @@ export class InvalidConfigError extends Error {
     this.name = "InvalidConfigError";
   }
 }
+
+/** Fields of a MissingConfigError. */
+export interface MissingConfigFields {
+  readonly name: string;
+  readonly requirement: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a required setting is absent (fail fast, never a fallback). */
+export class MissingConfigError extends Error {
+  /** @param fields named fields: the missing setting and why it is required */
+  constructor(fields: MissingConfigFields) {
+    super(`${fields.name} is required: ${fields.requirement}`, { cause: fields.cause });
+    this.name = "MissingConfigError";
+  }
+}
+
+/** Fields of a StoreUnavailableError. */
+export interface StoreUnavailableFields {
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  readonly cause?: unknown;
+}
+
+/**
+ * Thrown when the durable store cannot serve at boot. The password is
+ * never part of the fields - secrets are never logged or carried in
+ * errors.
+ */
+export class StoreUnavailableError extends Error {
+  /** @param fields named fields: the unreachable database, optional cause */
+  constructor(fields: StoreUnavailableFields) {
+    super(`store unavailable at ${fields.host}:${fields.port}/${fields.database}`, { cause: fields.cause });
+    this.name = "StoreUnavailableError";
+  }
+}
+
+/** Fields of a PostgresError: one ErrorResponse of the wire protocol. */
+export interface PostgresErrorFields {
+  readonly severity: string;
+  readonly code: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}
+
+/** A typed error reported by the PostgreSQL server (ErrorResponse). */
+export class PostgresError extends Error {
+  readonly severity: string;
+  readonly code: string;
+
+  /** @param fields named fields: severity, sqlstate code, message, optional cause */
+  constructor(fields: PostgresErrorFields) {
+    super(fields.message, { cause: fields.cause });
+    this.name = "PostgresError";
+    this.severity = fields.severity;
+    this.code = fields.code;
+  }
+}
+
+/** Fields of a MigrationError. */
+export interface MigrationErrorFields {
+  readonly migration: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when one schema migration fails; the boot stops (fail fast). */
+export class MigrationError extends Error {
+  /** @param fields named fields: the failed migration name, optional cause */
+  constructor(fields: MigrationErrorFields) {
+    super(`migration failed: ${fields.migration}`, { cause: fields.cause });
+    this.name = "MigrationError";
+  }
+}

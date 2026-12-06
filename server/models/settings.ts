@@ -1,4 +1,6 @@
-import { InvalidConfigError } from "./errors.ts";
+import { InvalidConfigError, MissingConfigError } from "./errors.ts";
+import type { ParsedDatabaseUrl } from "./database.ts";
+import { parseDatabaseUrl } from "./database.ts";
 
 // Server defaults: loopback-bound, as the deployment contract requires
 // (issue 05). Environment variables override both locally. This module
@@ -12,6 +14,10 @@ export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 4173;
 /** Highest valid TCP port, used to validate the PORT override. */
 export const MAX_TCP_PORT = 65535;
+/** The NODE_ENV value that marks the deployed daily (issue 06 guard). */
+export const PRODUCTION_ENV = "production";
+/** The NODE_ENV value used when the variable is unset. */
+export const DEFAULT_NODE_ENV = "development";
 
 /** A validated bind host, produced by hostAddress only. */
 export type Host = string & { readonly __host: "Host" };
@@ -33,6 +39,7 @@ export interface ServerConfig {
   readonly host: Host;
   readonly port: number;
   readonly staticRoot: string;
+  readonly databaseUrl: ParsedDatabaseUrl | undefined;
 }
 
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
@@ -44,8 +51,12 @@ export interface LoadConfigOptions {
 /**
  * Validates environment overrides into a ServerConfig. Pure and single
  * named-parameters: the caller supplies the default static root, so
- * this layer stays free of Node platform access. An invalid PORT or
- * HOST is an expected input failure and throws InvalidConfigError.
+ * this layer stays free of Node platform access. An invalid PORT,
+ * HOST or DATABASE_URL is an expected input failure and throws
+ * InvalidConfigError; DATABASE_URL is optional locally but required
+ * when NODE_ENV=production - the deployed daily always runs on the
+ * durable store (rebuild plan, issue 06), so that combination throws
+ * MissingConfigError and the boot fails fast.
  */
 export function loadConfig(options: LoadConfigOptions): ServerConfig {
   const { env, defaults } = options;
@@ -59,9 +70,20 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
   if (port <= 0 || port > MAX_TCP_PORT) {
     throw new InvalidConfigError({ name: "PORT", value: env.PORT ?? "" });
   }
+  const rawDatabaseUrl = env.DATABASE_URL;
+  const databaseUrl =
+    rawDatabaseUrl === undefined || rawDatabaseUrl === "" ? undefined : parseDatabaseUrl(rawDatabaseUrl);
+  const nodeEnv = env.NODE_ENV ?? DEFAULT_NODE_ENV;
+  if (nodeEnv === PRODUCTION_ENV && databaseUrl === undefined) {
+    throw new MissingConfigError({
+      name: "DATABASE_URL",
+      requirement: `NODE_ENV=${PRODUCTION_ENV} runs on the durable PostgreSQL store (issue 06)`,
+    });
+  }
   return {
     host: hostAddress(env.HOST ?? DEFAULT_HOST),
     port,
     staticRoot: env.STATIC_ROOT ?? defaults.staticRoot,
+    databaseUrl,
   };
 }

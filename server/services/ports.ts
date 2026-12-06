@@ -4,9 +4,11 @@ import type { StoreKey, StoreKind, StoreNamespace } from "../models/store.ts";
 // The one state-store contract of the server: every server-side state
 // (review verdicts from this milestone, rate-limit counters, editor
 // sessions, shared layers) implements this interface forever. The
-// in-memory implementation (infrastructure/store/memory.ts) is the
-// permanent local-dev fallback; the PostgreSQL implementation is
-// issue 06. Multi-field operations take a single named-parameters
+// operations are asynchronous from the first commit: the PostgreSQL
+// implementation (issue 06) crosses the network, so a synchronous
+// contract could never host it. The in-memory implementation
+// (infrastructure/store/memory.ts) is the permanent local-dev
+// fallback. Multi-field operations take a single named-parameters
 // object.
 
 /** Entry written by StateStore.set. */
@@ -18,8 +20,8 @@ export interface StoreEntry {
 /** The state-store contract every server-side state implements. */
 export interface StateStore {
   readonly kind: StoreKind;
-  get(key: StoreKey): JsonValue | undefined;
-  set(entry: StoreEntry): void;
-  delete(key: StoreKey): boolean;
-  keys(namespace: StoreNamespace): StoreKey[];
+  get(key: StoreKey): Promise<JsonValue | undefined>;
+  set(entry: StoreEntry): Promise<void>;
+  delete(key: StoreKey): Promise<boolean>;
+  keys(namespace: StoreNamespace): Promise<StoreKey[]>;
 }

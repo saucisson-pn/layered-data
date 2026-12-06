@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InvalidStoreKeyError } from "../../server/models/errors.ts";
-import { namespaceOf, storeKey, storeNamespaceOf } from "../../server/models/store.ts";
+import { identifierOf, namespaceOf, storeKey, storeNamespaceOf } from "../../server/models/store.ts";
 import type { StoreKind } from "../../server/models/store.ts";
 import type { StateStore } from "../../server/services/ports.ts";
 
 // The StateStore contract suite. Every implementation of the contract
-// runs it: the in-memory fallback today (memory.test.ts), the
-// PostgreSQL implementation of issue 06 tomorrow. Each assertion fails
-// on a behavior regression, not on a structure change.
+// runs it: the in-memory fallback (memory.test.ts) and the PostgreSQL
+// implementation (postgresql.test.ts, skipped with a documented reason
+// when no DATABASE_URL is set). The factory may be async: the
+// PostgreSQL implementation connects and migrates before it can
+// serve. Each assertion fails on a behavior regression, not on a
+// structure change.
 
 // Deterministic pseudo-random generator (LCG), so the properties are reproducible.
 const LCG_MULTIPLIER = 1103515245;
@@ -39,48 +42,48 @@ function randomSegment(random: () => number): string {
 
 /** Registers the contract suite for one StateStore implementation. */
 export function registerStoreContractTests(options: {
-  readonly factory: () => StateStore;
+  readonly factory: () => StateStore | Promise<StateStore>;
   readonly expectedKind: StoreKind;
 }): void {
   const { factory, expectedKind } = options;
   void describe("StateStore contract", () => {
-    void it("reports its implementation kind", () => {
-      assert.equal(factory().kind, expectedKind);
+    void it("reports its implementation kind", async () => {
+      assert.equal((await factory()).kind, expectedKind);
     });
 
-    void it("round-trips a structured value", () => {
-      const store = factory();
-      store.set({ key: storeKey("review-verdicts/42"), value: { verdict: "accepted", by: "human" } });
-      assert.deepEqual(store.get(storeKey("review-verdicts/42")), {
+    void it("round-trips a structured value", async () => {
+      const store = await factory();
+      await store.set({ key: storeKey("review-verdicts/42"), value: { verdict: "accepted", by: "human" } });
+      assert.deepEqual(await store.get(storeKey("review-verdicts/42")), {
         verdict: "accepted",
         by: "human",
       });
     });
 
-    void it("returns undefined for a missing key", () => {
-      assert.equal(factory().get(storeKey("missing/1")), undefined);
+    void it("returns undefined for a missing key", async () => {
+      assert.equal(await (await factory()).get(storeKey("missing/1")), undefined);
     });
 
-    void it("overwrites an existing key", () => {
-      const store = factory();
-      store.set({ key: storeKey("rate-limits/client-1"), value: 1 });
-      store.set({ key: storeKey("rate-limits/client-1"), value: 2 });
-      assert.equal(store.get(storeKey("rate-limits/client-1")), 2);
+    void it("overwrites an existing key", async () => {
+      const store = await factory();
+      await store.set({ key: storeKey("rate-limits/client-1"), value: 1 });
+      await store.set({ key: storeKey("rate-limits/client-1"), value: 2 });
+      assert.equal(await store.get(storeKey("rate-limits/client-1")), 2);
     });
 
-    void it("deletes a key and reports whether it existed", () => {
-      const store = factory();
-      store.set({ key: storeKey("editor-sessions/abc"), value: { open: true } });
-      assert.equal(store.delete(storeKey("editor-sessions/abc")), true);
-      assert.equal(store.delete(storeKey("editor-sessions/abc")), false);
+    void it("deletes a key and reports whether it existed", async () => {
+      const store = await factory();
+      await store.set({ key: storeKey("editor-sessions/abc"), value: { open: true } });
+      assert.equal(await store.delete(storeKey("editor-sessions/abc")), true);
+      assert.equal(await store.delete(storeKey("editor-sessions/abc")), false);
     });
 
-    void it("lists keys of one namespace only, sorted", () => {
-      const store = factory();
-      store.set({ key: storeKey("layers/bottom"), value: 1 });
-      store.set({ key: storeKey("layers/top"), value: 2 });
-      store.set({ key: storeKey("verdicts/x"), value: 3 });
-      assert.deepEqual(store.keys(storeNamespaceOf("layers")), [
+    void it("lists keys of one namespace only, sorted", async () => {
+      const store = await factory();
+      await store.set({ key: storeKey("layers/bottom"), value: 1 });
+      await store.set({ key: storeKey("layers/top"), value: 2 });
+      await store.set({ key: storeKey("verdicts/x"), value: 3 });
+      assert.deepEqual(await store.keys(storeNamespaceOf("layers")), [
         storeKey("layers/bottom"),
         storeKey("layers/top"),
       ]);
@@ -94,14 +97,15 @@ export function registerStoreContractTests(options: {
       assert.throws(() => storeNamespaceOf("has/slash"), InvalidStoreKeyError);
     });
 
-    void it("property: namespaceOf(storeKey(k)) round-trips for generated keys", () => {
+    void it("property: namespaceOf/identifierOf round-trip for generated keys", () => {
       const random = makeRandom(99);
       for (let index = 0; index < PROPERTY_ITERATIONS; index += 1) {
         const namespace = randomSegment(random);
         const identifier = randomSegment(random);
         const key = storeKey(`${namespace}/${identifier}`);
         assert.equal(namespaceOf(key), namespace);
-        assert.equal(storeKey(`${namespaceOf(key)}/${identifier}`), key);
+        assert.equal(identifierOf(key), identifier);
+        assert.equal(storeKey(`${namespaceOf(key)}/${identifierOf(key)}`), key);
       }
     });
   });
