@@ -26,6 +26,17 @@ export const DEFAULT_NODE_ENV = "development";
 export const DAILY_REVIEW_FLAG_OFF = "0";
 export const DAILY_REVIEW_FLAG_ON = "1";
 
+// The authentication block (issue 18/19, ADR-0103 draft): AUTH_DISABLED=1
+// bypasses every credential check for local development only - the boot
+// refuses AUTH_DISABLED=1 with NODE_ENV=production. Otherwise AUTH_ISSUER
+// plus the Web client credentials are required; the API client credentials
+// serve PAT introspection. No endpoint URL is hardcoded: everything is
+// discovered from AUTH_ISSUER + /.well-known/openid-configuration.
+export const AUTH_FLAG_OFF = "0";
+export const AUTH_FLAG_ON = "1";
+/** Default session inactivity TTL, in seconds (24 h). */
+export const DEFAULT_SESSION_TTL_SECONDS = 86400;
+
 /** A validated bind host, produced by hostAddress only. */
 export type Host = string & { readonly __host: "Host" };
 
@@ -41,6 +52,25 @@ export function hostAddress(value: string): Host {
   return value as Host;
 }
 
+/** The resolved authentication configuration (issue 18/19). */
+export interface AuthConfig {
+  /** True when AUTH_DISABLED=1 (local development only, never production). */
+  readonly disabled: boolean;
+  /** The OIDC issuer base URL, undefined when auth is disabled. */
+  readonly issuer: string | undefined;
+  readonly clientId: string | undefined;
+  readonly clientSecret: string | undefined;
+  readonly apiClientId: string | undefined;
+  readonly apiClientSecret: string | undefined;
+  /** The accepted audiences for Bearer JWTs (default: both client ids). */
+  readonly allowedAudiences: readonly string[];
+  /** The public base URL of the app, undefined to derive per request. */
+  readonly publicBaseUrl: string | undefined;
+  /** Whether the session cookie carries the Secure attribute. */
+  readonly cookieSecure: boolean;
+  readonly sessionTtlSeconds: number;
+}
+
 /** Resolved server configuration. */
 export interface ServerConfig {
   readonly host: Host;
@@ -48,6 +78,7 @@ export interface ServerConfig {
   readonly staticRoot: string;
   readonly databaseUrl: ParsedDatabaseUrl | undefined;
   readonly dailyReviewEnabled: boolean;
+  readonly auth: AuthConfig;
 }
 
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
@@ -92,11 +123,118 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
   if (rawDailyReview !== DAILY_REVIEW_FLAG_OFF && rawDailyReview !== DAILY_REVIEW_FLAG_ON) {
     throw new InvalidConfigError({ name: "DAILY_REVIEW_ENABLED", value: env.DAILY_REVIEW_ENABLED ?? "" });
   }
+  const auth = parseAuthConfig({ env, nodeEnv });
   return {
     host: hostAddress(env.HOST ?? DEFAULT_HOST),
     port,
     staticRoot: env.STATIC_ROOT ?? defaults.staticRoot,
     databaseUrl,
     dailyReviewEnabled: rawDailyReview === DAILY_REVIEW_FLAG_ON,
+    auth,
   };
+}
+
+/** Fields of parseAuthConfig. */
+interface ParseAuthConfigOptions {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly nodeEnv: string;
+}
+
+/**
+ * Parses the AUTH_* overrides (issue 18/19). AUTH_DISABLED=1 is a local
+ * development bypass and is refused outright in production; otherwise
+ * AUTH_ISSUER and the Web client credentials are required, and the API
+ * client credentials are required for PAT introspection. The issuer
+ * must be an https URL; the secret values are never logged.
+ */
+function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
+  const { env, nodeEnv } = options;
+  const rawDisabled = env.AUTH_DISABLED ?? AUTH_FLAG_OFF;
+  if (rawDisabled !== AUTH_FLAG_OFF && rawDisabled !== AUTH_FLAG_ON) {
+    throw new InvalidConfigError({ name: "AUTH_DISABLED", value: env.AUTH_DISABLED ?? "" });
+  }
+  const disabled = rawDisabled === AUTH_FLAG_ON;
+  if (disabled && nodeEnv === PRODUCTION_ENV) {
+    throw new MissingConfigError({
+      name: "AUTH_DISABLED",
+      requirement: `NODE_ENV=${PRODUCTION_ENV} must never run with authentication disabled (issue 19)`,
+    });
+  }
+  const optional = (name: string): string | undefined => {
+    const value = env[name];
+    return value === undefined || value === "" ? undefined : value;
+  };
+  if (disabled) {
+    return {
+      disabled: true,
+      issuer: undefined,
+      clientId: undefined,
+      clientSecret: undefined,
+      apiClientId: undefined,
+      apiClientSecret: undefined,
+      allowedAudiences: [],
+      publicBaseUrl: undefined,
+      cookieSecure: env.AUTH_COOKIE_SECURE === "1" || nodeEnv === PRODUCTION_ENV,
+      sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
+    };
+  }
+  const issuer = optional("AUTH_ISSUER");
+  if (issuer === undefined) {
+    throw new MissingConfigError({ name: "AUTH_ISSUER", requirement: "required when AUTH_DISABLED is not 1" });
+  }
+  if (!/^https:\/\/[^/]+$/.test(issuer)) {
+    throw new InvalidConfigError({ name: "AUTH_ISSUER", value: issuer });
+  }
+  const clientId = optional("AUTH_CLIENT_ID");
+  const clientSecret = optional("AUTH_CLIENT_SECRET");
+  const apiClientId = optional("AUTH_API_CLIENT_ID");
+  const apiClientSecret = optional("AUTH_API_CLIENT_SECRET");
+  if (clientId === undefined || clientSecret === undefined) {
+    throw new MissingConfigError({
+      name: "AUTH_CLIENT_ID/AUTH_CLIENT_SECRET",
+      requirement: "the Web OIDC client credentials are required when AUTH_DISABLED is not 1 (issue 18)",
+    });
+  }
+  if (apiClientId === undefined || apiClientSecret === undefined) {
+    throw new MissingConfigError({
+      name: "AUTH_API_CLIENT_ID/AUTH_API_CLIENT_SECRET",
+      requirement: "the API client credentials are required for PAT introspection (issue 19)",
+    });
+  }
+  const rawAudiences = optional("AUTH_ALLOWED_AUDIENCES");
+  const allowedAudiences = rawAudiences === undefined ? [clientId, apiClientId] : rawAudiences.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+  if (allowedAudiences.length === 0) {
+    throw new InvalidConfigError({ name: "AUTH_ALLOWED_AUDIENCES", value: env.AUTH_ALLOWED_AUDIENCES ?? "" });
+  }
+  const publicBaseUrl = optional("AUTH_PUBLIC_BASE_URL");
+  if (publicBaseUrl !== undefined && !/^https?:\/\/.+/.test(publicBaseUrl)) {
+    throw new InvalidConfigError({ name: "AUTH_PUBLIC_BASE_URL", value: publicBaseUrl });
+  }
+  return {
+    disabled: false,
+    issuer,
+    clientId,
+    clientSecret,
+    apiClientId,
+    apiClientSecret,
+    allowedAudiences,
+    publicBaseUrl,
+    cookieSecure: env.AUTH_COOKIE_SECURE === undefined ? nodeEnv === PRODUCTION_ENV : env.AUTH_COOKIE_SECURE === "1",
+    sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
+  };
+}
+
+/** Parses the optional session TTL override, defaulting to 24 h. */
+function parseSessionTtl(raw: string | undefined): number {
+  if (raw === undefined || raw === "") {
+    return DEFAULT_SESSION_TTL_SECONDS;
+  }
+  if (!/^\d+$/.test(raw)) {
+    throw new InvalidConfigError({ name: "AUTH_SESSION_TTL_SECONDS", value: raw });
+  }
+  const ttl = Number.parseInt(raw, 10);
+  if (ttl <= 0) {
+    throw new InvalidConfigError({ name: "AUTH_SESSION_TTL_SECONDS", value: raw });
+  }
+  return ttl;
 }

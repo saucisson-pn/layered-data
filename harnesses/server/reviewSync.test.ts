@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { testAuthDeps } from "./authStubs.ts";
 import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import { dailyTestId, isoTimestamp, parseReviewVerdictInput, pullRequestNumber } from "../../server/models/dailyReview.ts";
@@ -117,7 +118,7 @@ void describe("review sync against a real served store", () => {
   before(async () => {
     const store = createMemoryStore();
     server = createAppServer({
-      routes: buildRouteTable({ dailyReviewEnabled: true }),
+      routes: buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: true }),
       context: { store },
       staticRoot: ".",
     });

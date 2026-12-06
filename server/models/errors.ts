@@ -14,6 +14,7 @@ export type HttpErrorCode =
   | "invalid-verdict"
   | "verdict-already-recorded"
   | "invalid-pagination"
+  | "unauthorized"
   | "internal";
 
 /** Fields of an HttpError. */
@@ -140,6 +141,24 @@ export class MigrationError extends Error {
   constructor(fields: MigrationErrorFields) {
     super(`migration failed: ${fields.migration}`, { cause: fields.cause });
     this.name = "MigrationError";
+  }
+}
+
+/** Fields of an InvalidAuthTokenError. */
+export interface InvalidAuthTokenFields {
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a presented token fails decoding, signature or claim validation. */
+export class InvalidAuthTokenError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the violated rule, optional cause */
+  constructor(fields: InvalidAuthTokenFields) {
+    super(`invalid auth token: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidAuthTokenError";
+    this.violation = fields.violation;
   }
 }
 
