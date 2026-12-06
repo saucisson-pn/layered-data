@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { testAuthDeps } from "../server/authStubs.ts";
 import { after, before, describe, it } from "node:test";
 import { request } from "node:http";
 import type { IncomingMessage } from "node:http";
@@ -7,8 +8,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CALLBACK_ROUTE_KEY,
   HEALTH_ROUTE_KEY,
   LIST_REVIEW_VERDICTS_ROUTE_KEY,
+  LOGIN_ROUTE_KEY,
+  LOGOUT_ROUTE_KEY,
+  ME_ROUTE_KEY,
   RECORD_REVIEW_VERDICTS_ROUTE_KEY,
   buildRouteTable,
 } from "../../server/infrastructure/routes/table.ts";
@@ -74,7 +79,7 @@ function bootServer(options: {
 }): Promise<BootedServer> {
   const staticRoot = mkdtempSync(join(tmpdir(), "static-root-"));
   const server = createAppServer({
-    routes: buildRouteTable({ dailyReviewEnabled: options.dailyReviewEnabled }),
+    routes: buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: options.dailyReviewEnabled }),
     context: { store: options.store },
     staticRoot,
   });
@@ -129,11 +134,13 @@ void describe("review verdicts API", () => {
   });
 
   void it("builds the route table behind the flag", () => {
-    const off = buildRouteTable({ dailyReviewEnabled: false });
-    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY]);
-    const on = buildRouteTable({ dailyReviewEnabled: true });
+    const authKeys = [LOGIN_ROUTE_KEY, CALLBACK_ROUTE_KEY, ME_ROUTE_KEY, LOGOUT_ROUTE_KEY];
+    const off = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: false });
+    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY, ...authKeys]);
+    const on = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: true });
     assert.deepEqual([...on.keys()], [
       HEALTH_ROUTE_KEY,
+      ...authKeys,
       LIST_REVIEW_VERDICTS_ROUTE_KEY,
       RECORD_REVIEW_VERDICTS_ROUTE_KEY,
     ]);
