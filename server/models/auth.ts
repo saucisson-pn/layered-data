@@ -131,8 +131,17 @@ export function decodeJwtSegments(token: string): DecodedJwt {
     throw new InvalidAuthTokenError({ violation: "a compact JWT has exactly three segments" });
   }
   const [headerPart, claimsPart, signaturePart] = parts as [string, string, string];
-  const header = JSON.parse(decodeBase64UrlText(headerPart)) as unknown;
-  const claimsPayload = JSON.parse(decodeBase64UrlText(claimsPart)) as unknown;
+  let header: unknown;
+  let claimsPayload: unknown;
+  try {
+    header = JSON.parse(decodeBase64UrlText(headerPart)) as unknown;
+    claimsPayload = JSON.parse(decodeBase64UrlText(claimsPart)) as unknown;
+  } catch (error) {
+    throw new InvalidAuthTokenError({
+      violation: "JWT header and claims are not valid base64url-encoded JSON",
+      cause: error,
+    });
+  }
   if (typeof header !== "object" || header === null || typeof claimsPayload !== "object" || claimsPayload === null) {
     throw new InvalidAuthTokenError({ violation: "JWT header and claims must be JSON objects" });
   }
