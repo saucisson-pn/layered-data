@@ -12,6 +12,15 @@ export interface ServerMessage {
 // 06): one type byte, int32 length, payload. Extracted from the client
 // so each module stays under the per-commit size budget.
 
+/** Layout of a typed message header: type byte, then int32 length (which counts itself), then payload. */
+const TYPE_OFFSET = 0;
+const LENGTH_OFFSET = 1;
+const PAYLOAD_OFFSET = 5;
+/** A typed header is 1 type byte + 4 length bytes. */
+const HEADER_LENGTH = 5;
+/** The type byte is one byte, so a typed message occupies TYPE_BYTES + length on the wire. */
+const TYPE_BYTES = 1;
+
 /** The raw socket of one connection, with message framing on top. */
 export class WireConnection {
   private socket: Socket | null = null;
@@ -32,14 +41,15 @@ export class WireConnection {
   private handleData(chunk: Buffer): void {
     this.buffer = Buffer.concat([this.buffer, chunk]);
     for (;;) {
-      if (this.buffer.length < 5) return;
+      if (this.buffer.length < HEADER_LENGTH) return;
       // The int32 length counts itself, so a typed message is
-      // 1 (type) + length bytes and its payload starts at offset 5.
-      const length = this.buffer.readInt32BE(1);
-      if (this.buffer.length < 1 + length) return;
-      const type = String.fromCharCode(this.buffer[0] ?? 0);
-      const payload = this.buffer.subarray(5, 1 + length);
-      this.buffer = this.buffer.subarray(1 + length);
+      // HEADER_LENGTH + (length - 4) payload bytes.
+      const length = this.buffer.readInt32BE(LENGTH_OFFSET);
+      const messageSize = TYPE_BYTES + length;
+      if (this.buffer.length < messageSize) return;
+      const type = String.fromCharCode(this.buffer[TYPE_OFFSET] ?? 0);
+      const payload = this.buffer.subarray(PAYLOAD_OFFSET, messageSize);
+      this.buffer = this.buffer.subarray(messageSize);
       const message: ServerMessage = { type, payload };
       if (this.waiter !== null) {
         const waiter = this.waiter;
@@ -78,10 +88,10 @@ export class WireConnection {
   /** Sends one typed message: type byte, int32 length, payload. */
   send(options: { readonly type: string; readonly payload: Buffer }): void {
     const { type, payload } = options;
-    const message = Buffer.alloc(5 + payload.length);
-    message.write(type, 0, "latin1");
-    message.writeInt32BE(payload.length + 4, 1);
-    payload.copy(message, 5);
+    const message = Buffer.alloc(HEADER_LENGTH + payload.length);
+    message.write(type, TYPE_OFFSET, "latin1");
+    message.writeInt32BE(payload.length + 4, LENGTH_OFFSET);
+    payload.copy(message, PAYLOAD_OFFSET);
     this.socket?.write(message);
   }
 
