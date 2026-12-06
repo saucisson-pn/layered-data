@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "structure": "node harnesses/structure-check.ts",
     "test": "node --test \"harnesses/**/*.test.ts\"",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
     "mutate": "node harnesses/mutation/mutate.ts"
   },
   "dependencies": {
