@@ -26,14 +26,14 @@ export interface RecordVerdictOptions {
  * Records one verdict for a proposed test, throwing
  * VerdictAlreadyRecordedError when the test already has its record.
  */
-export function recordVerdict(options: RecordVerdictOptions): ReviewVerdict {
+export async function recordVerdict(options: RecordVerdictOptions): Promise<ReviewVerdict> {
   const { store, input, decidedAt } = options;
   const key = verdictStoreKey(input.testId);
-  if (store.get(key) !== undefined) {
+  if ((await store.get(key)) !== undefined) {
     throw new VerdictAlreadyRecordedError({ testId: input.testId });
   }
   const verdict = buildReviewVerdict({ input, decidedAt });
-  store.set({ key, value: reviewVerdictToJson(verdict) });
+  await store.set({ key, value: reviewVerdictToJson(verdict) });
   return verdict;
 }
 
@@ -44,8 +44,8 @@ export interface GetVerdictOptions {
 }
 
 /** Reads one proposed test's verdict, undefined when none is recorded. */
-export function getVerdict(options: GetVerdictOptions): ReviewVerdict | undefined {
-  const raw = options.store.get(verdictStoreKey(options.testId));
+export async function getVerdict(options: GetVerdictOptions): Promise<ReviewVerdict | undefined> {
+  const raw = await options.store.get(verdictStoreKey(options.testId));
   if (raw === undefined) {
     return undefined;
   }
@@ -62,13 +62,16 @@ export interface ListVerdictsOptions {
  * keys() order). A corrupt stored record is rejected loudly by the
  * contract parser, never skipped silently.
  */
-export function listVerdicts(options: ListVerdictsOptions): ReviewVerdict[] {
+export async function listVerdicts(options: ListVerdictsOptions): Promise<ReviewVerdict[]> {
   const { store } = options;
-  return store.keys(REVIEW_VERDICTS_NAMESPACE).map((key) => {
-    const raw = store.get(key);
+  const keys = await store.keys(REVIEW_VERDICTS_NAMESPACE);
+  const verdicts: ReviewVerdict[] = [];
+  for (const key of keys) {
+    const raw = await store.get(key);
     if (raw === undefined) {
       throw new InvalidReviewVerdictError({ payload: key, violation: "listed verdict record is missing" });
     }
-    return reviewVerdictFromJson(raw);
-  });
+    verdicts.push(reviewVerdictFromJson(raw));
+  }
+  return verdicts;
 }

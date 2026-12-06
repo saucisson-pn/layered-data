@@ -21,8 +21,8 @@ import type { RouteHandler } from "../router.ts";
 // 400 invalid-verdict, 409 verdict-already-recorded.
 
 /** Handles GET /api/review-verdicts: the recorded verdicts, sorted by test id. */
-export const listReviewVerdictsHandler: RouteHandler = ({ response, context }) => {
-  const verdicts = listVerdicts({ store: context.store });
+export const listReviewVerdictsHandler: RouteHandler = async ({ response, context }) => {
+  const verdicts = await listVerdicts({ store: context.store });
   logEvent({ level: "DEBUG", event: "review.verdicts.listed", fields: { count: verdicts.length } });
   sendJson({ response, status: HTTP_STATUS_OK, payload: { verdicts: verdicts.map(reviewVerdictToJson) } });
 };
@@ -46,7 +46,7 @@ export const recordReviewVerdictHandler: RouteHandler = async ({ request, respon
   }
   let verdict;
   try {
-    verdict = recordVerdict({
+    verdict = await recordVerdict({
       store: context.store,
       input,
       decidedAt: isoTimestamp(new Date().toISOString()),

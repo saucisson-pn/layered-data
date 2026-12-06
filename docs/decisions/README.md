@@ -68,3 +68,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0018](adr-0018-published-tooling-package.md) | The published tooling package: sync-by-bump instances, the single CLI `gabarit`, semver, tag-only trusted publishing |
 | [0100](adr-0100-instance-adaptation.md) | Instance adaptation: the TypeScript product over the gabarit tooling |
 | [0101](adr-0101-named-connection-points.md) | Named connection points: study, typed end collections, view-level geometry, no kernel change |
+| [0102](adr-0102-daily-review-protocol.md) | Daily review protocol: verdict records in the state store, flag-gated HTTP contract, correction-issue feedback loop |

@@ -80,6 +80,7 @@ void describe("server settings", () => {
       defaults: { staticRoot: "/dist" },
     });
     assert.equal(config.databaseUrl?.database, "db");
+  });
 
   void it("defaults the daily-review flag off and parses the strict 0/1 override", () => {
     assert.equal(loadConfig({ env: {}, defaults: { staticRoot: "/dist" } }).dailyReviewEnabled, false);

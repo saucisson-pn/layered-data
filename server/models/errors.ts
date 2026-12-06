@@ -139,6 +139,8 @@ export class MigrationError extends Error {
   constructor(fields: MigrationErrorFields) {
     super(`migration failed: ${fields.migration}`, { cause: fields.cause });
     this.name = "MigrationError";
+  }
+}
 
 /** Fields of an InvalidReviewVerdictError. */
 export interface InvalidReviewVerdictFields {

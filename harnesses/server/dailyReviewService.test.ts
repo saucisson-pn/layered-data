@@ -23,27 +23,27 @@ function refusedInput(testId: string) {
 }
 
 void describe("daily review verdict service", () => {
-  void it("records and reads back one verdict through the store", () => {
+  void it("records and reads back one verdict through the store", async () => {
     const store = createMemoryStore();
     const input = refusedInput("pr-110-1");
-    const verdict = recordVerdict({ store, input, decidedAt: DECIDED_AT });
+    const verdict = await recordVerdict({ store, input, decidedAt: DECIDED_AT });
     assert.equal(verdict.testId, "pr-110-1");
     assert.equal(verdict.verdict, "refused");
-    assert.deepEqual(getVerdict({ store, testId: dailyTestId("pr-110-1") }), verdict);
-    assert.equal(getVerdict({ store, testId: dailyTestId("pr-110-2") }), undefined);
+    assert.deepEqual(await getVerdict({ store, testId: dailyTestId("pr-110-1") }), verdict);
+    assert.equal(await getVerdict({ store, testId: dailyTestId("pr-110-2") }), undefined);
   });
 
-  void it("stores the record under the review-verdicts namespace only", () => {
+  void it("stores the record under the review-verdicts namespace only", async () => {
     const store = createMemoryStore();
-    recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
-    store.set({ key: storeKey("layers/bottom"), value: 1 });
-    assert.deepEqual(listVerdicts({ store }).map((verdict) => verdict.testId), ["pr-110-1"]);
+    await recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
+    await store.set({ key: storeKey("layers/bottom"), value: 1 });
+    assert.deepEqual((await listVerdicts({ store })).map((verdict) => verdict.testId), ["pr-110-1"]);
   });
 
-  void it("rejects a second verdict for the same proposed test (append-only)", () => {
+  void it("rejects a second verdict for the same proposed test (append-only)", async () => {
     const store = createMemoryStore();
-    recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
-    assert.throws(
+    await recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
+    await assert.rejects(
       () =>
         recordVerdict({
           store,
@@ -57,35 +57,35 @@ void describe("daily review verdict service", () => {
       VerdictAlreadyRecordedError,
     );
     // The first record is untouched.
-    assert.equal(getVerdict({ store, testId: dailyTestId("pr-110-1") })?.verdict, "refused");
+    assert.equal((await getVerdict({ store, testId: dailyTestId("pr-110-1") }))?.verdict, "refused");
   });
 
-  void it("lists verdicts sorted by store key", () => {
+  void it("lists verdicts sorted by store key", async () => {
     const store = createMemoryStore();
-    recordVerdict({ store, input: refusedInput("pr-110-2"), decidedAt: DECIDED_AT });
-    recordVerdict({
+    await recordVerdict({ store, input: refusedInput("pr-110-2"), decidedAt: DECIDED_AT });
+    await recordVerdict({
       store,
       input: parseReviewVerdictInput({ test_id: "pr-110-1", pull_request: 110, verdict: "accepted" }),
       decidedAt: DECIDED_AT,
     });
     assert.deepEqual(
-      listVerdicts({ store }).map((verdict) => verdict.testId),
+      (await listVerdicts({ store })).map((verdict) => verdict.testId),
       ["pr-110-1", "pr-110-2"],
     );
   });
 
-  void it("fails loudly on a corrupt stored record instead of skipping it", () => {
+  void it("fails loudly on a corrupt stored record instead of skipping it", async () => {
     const store = createMemoryStore();
-    recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
-    store.set({ key: storeKey("review-verdicts/pr-110-9"), value: { schema_version: 99 } });
-    assert.throws(() => listVerdicts({ store }), InvalidReviewVerdictError);
+    await recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
+    await store.set({ key: storeKey("review-verdicts/pr-110-9"), value: { schema_version: 99 } });
+    await assert.rejects(() => listVerdicts({ store }), InvalidReviewVerdictError);
   });
 
-  void it("stores the serialized record in the store itself, not in service state", () => {
+  void it("stores the serialized record in the store itself, not in service state", async () => {
     const store = createMemoryStore();
-    recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
+    await recordVerdict({ store, input: refusedInput("pr-110-1"), decidedAt: DECIDED_AT });
     // A restart over a durable store (issue 06) reads exactly this entry.
-    assert.deepEqual(store.get(storeKey("review-verdicts/pr-110-1")), {
+    assert.deepEqual(await store.get(storeKey("review-verdicts/pr-110-1")), {
       schema_version: 1,
       test_id: "pr-110-1",
       pull_request: 110,
