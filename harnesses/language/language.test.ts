@@ -8,7 +8,7 @@ import * as path from "node:path";
 // stdout and exits nonzero on failure - so the runner spawns it with
 // the merged corpus and judges its report.
 
-test("the .ld language harness passes over its dedicated sources and the merged corpus", () => {
+void test("the .ld language harness passes over its dedicated sources and the merged corpus", () => {
   const rootDirectory = path.resolve(import.meta.dirname, "..", "..");
   const harnessPath = path.join(rootDirectory, "harnesses", "language", "harness.ts");
   const corpusDirectory = path.join(rootDirectory, "formalisms");
