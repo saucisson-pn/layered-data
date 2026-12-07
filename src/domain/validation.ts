@@ -132,6 +132,7 @@ export function readMatchesExpectation(read: unknown, expectation: RawValue): bo
  * address tuple form, quoted strings, bracketed lists. */
 export function formatExpectation(value: unknown): string {
   if (value === null) return "null";
+  if (value === undefined) return "undefined";
   if (value instanceof AddressView) {
     return "@" + value.layer + (value.path.length ? "/" + value.path.join("/") : "");
   }
@@ -141,7 +142,15 @@ export function formatExpectation(value: unknown): string {
   }
   if (typeof value === "string") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(formatExpectation).join(", ") + "]";
-  return String(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  // A dictionary read: its keyed entries, the bracketed list's mirror -
+  // never the Object default stringification, which says nothing.
+  if (isDictionary(value)) {
+    return "{" + Object.keys(value).map((key) => key + ": " + formatExpectation(value[key])).join(", ") + "}";
+  }
+  // Whatever the reader never produces (a bigint, a symbol): JSON's
+  // rendering, not the default one.
+  return JSON.stringify(value) ?? "unreadable";
 }
 
 // ---- the validation -------------------------------------------------
