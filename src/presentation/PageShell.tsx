@@ -12,6 +12,9 @@ import { ThemePicker } from "./ThemePicker.tsx";
 // picker, and a main container with the one uniform page width shared
 // by every page - the common background comes from the theme variables
 // on <html data-theme>, so every page (NotFound included) sits on it.
+// The footer carries the build version (issue 24), injected at build
+// time by vite.config.ts from the package manifest; like the brand
+// name it is product identity, not translatable copy.
 
 /** Props of the PageShell component. */
 export interface PageShellProps {
@@ -35,6 +38,9 @@ export function PageShell(props: PageShellProps): ReactElement {
       <main className="page-shell__main" style={{ maxWidth: PAGE_CONTAINER_MAX_WIDTH_PX }}>
         {props.children}
       </main>
+      <footer className="page-shell__footer" data-testid="page-shell-footer">
+        {BRAND_NAME} v{__APP_VERSION__}
+      </footer>
     </div>
   );
 }
