@@ -100,12 +100,12 @@ void describe("parametric routing", () => {
   const firstPattern: RouteHandler = () => {};
   const secondPattern: RouteHandler = () => {};
   const routes = new Map<RouteKey, RouteHandler>([
-    ["GET /api/layers" as RouteKey, listLayers],
-    ["GET /api/layers/special" as RouteKey, special],
-    ["GET /api/layers/:name" as RouteKey, byName],
-    ["DELETE /api/layers/:name" as RouteKey, deleteLayer],
-    ["GET /a/:x" as RouteKey, firstPattern],
-    ["GET /:y/b" as RouteKey, secondPattern],
+    ["GET /api/layers", listLayers],
+    ["GET /api/layers/special", special],
+    ["GET /api/layers/:name", byName],
+    ["DELETE /api/layers/:name", deleteLayer],
+    ["GET /a/:x", firstPattern],
+    ["GET /:y/b", secondPattern],
   ]);
 
   void it("answers an exact key before a parametric one", () => {

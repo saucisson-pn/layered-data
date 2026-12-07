@@ -163,16 +163,16 @@ void describe("layer API over real HTTP", () => {
     for (const path of ["/api/layers/not%20a%20name", "/api/layers/1abc", "/api/layers/%25"]) {
       const result = await probe({ port: devPort, path });
       assert.equal(result.status, 400, path);
-      const payload = JSON.parse(result.body) as { error: { code: string } };
-      assert.equal(payload.error.code, "invalid-layer-name");
+      const payload: unknown = JSON.parse(result.body);
+      assert.equal((payload as { error: { code: string } }).error.code, "invalid-layer-name");
     }
   });
 
   void it("answers a well-formed but absent layer with a truthful 404", async () => {
     const result = await probe({ port: devPort, path: "/api/layers/unknown-layer" });
     assert.equal(result.status, 404);
-    const payload = JSON.parse(result.body) as { error: { code: string } };
-    assert.equal(payload.error.code, "unknown-layer");
+    const payload: unknown = JSON.parse(result.body);
+    assert.equal((payload as { error: { code: string } }).error.code, "unknown-layer");
   });
 
   void it("answers a wrong verb with a pattern-aware 405 and the allow header", async () => {
@@ -185,8 +185,8 @@ void describe("layer API over real HTTP", () => {
     for (const path of ["/api/whoami", "/api/layers", "/api/layers/alpha"]) {
       const result = await probe({ port: authPort, path });
       assert.equal(result.status, 401, path);
-      const payload = JSON.parse(result.body) as { error: { code: string } };
-      assert.equal(payload.error.code, "unauthorized");
+      const payload: unknown = JSON.parse(result.body);
+      assert.equal((payload as { error: { code: string } }).error.code, "unauthorized");
     }
   });
 });
