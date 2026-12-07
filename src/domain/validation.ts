@@ -27,14 +27,12 @@ import {
   LayerReference,
   PathReference,
   type Address,
-  type RawTree,
   type RawValue,
   isDictionary,
 } from "./addresses.ts";
 import type { LayerName, LayerPath } from "./identifiers.ts";
 import { Space } from "./space.ts";
 import {
-  type CheckContract,
   canonicalCoupleOf,
   carriedLabelsOf,
   checkCoupleOfRecord,

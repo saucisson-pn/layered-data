@@ -29,11 +29,10 @@
 // first-winner per slot across the closure. An unbound slot is
 // never guessed - the check withdraws and records its vacancy.
 
-import { type LayerName, type LayerPath, asPathSegment } from "./identifiers.ts";
+import { asLayerName, type LayerName, type LayerPath, asPathSegment } from "./identifiers.ts";
 import {
   type Address,
   AddressView,
-  type RawTree,
   type RawValue,
   addressesEqual,
   isDictionary,
@@ -716,7 +715,7 @@ export interface CheckContract {
  * carries the checks' contracts, written in the language itself
  * (`formalisms/kernel/check-registry.ld`). The name is kernel
  * behavior - like the special keys, like the label strings. */
-export const REGISTRY_LAYER_NAME = "check-registry";
+export const REGISTRY_LAYER_NAME: LayerName = asLayerName("check-registry");
 
 /** One slot-levels record of a contract - required, optional, or a
  * conditional branch. The note keys stay out (they are data too);

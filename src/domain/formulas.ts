@@ -91,7 +91,7 @@ function tokenizeFormula(source: string): FormulaToken[] {
     }
     if (IDENTIFIER.test(character)) {
       let end = index;
-      while (end < source.length && IDENTIFIER.test(source[end])) end++;
+      while (end < source.length && IDENTIFIER.test(source[end] ?? "")) end++;
       tokens.push({ text: source.slice(index, end) });
       index = end;
       continue;
