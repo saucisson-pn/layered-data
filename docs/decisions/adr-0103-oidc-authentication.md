@@ -48,9 +48,14 @@ stores (never logged, never in errors), truthful HTTP codes.
 - **Credential model** (issue 19): the `/api/*` middleware (health
   excepted, it is the deploy canary) accepts exactly the sid cookie, a
   Bearer JWT, or a Bearer PAT; anything else is a truthful 401. No
-  static access token exists. `AUTH_DISABLED=1` is the local-dev
-  bypass, and the server refuses to boot with `AUTH_DISABLED=1` and
-  `NODE_ENV=production` (pinned by test).
+  static access token exists. A PAT identity binds to the introspected
+  token owner (`sub`), not to the API client. `AUTH_DISABLED=1` is the
+  local-dev bypass, and the server refuses to boot with
+  `AUTH_DISABLED=1` and `NODE_ENV=production` (pinned by test).
+- **Login-state hygiene**: the pending-login map behind `/auth/login`
+  (unauthenticated) is bounded (`MAX_PENDING_LOGINS`, FIFO eviction) and
+  entries expire after 10 minutes; the sid cookie value is an opaque
+  256-bit random hex string, never a token.
 - **Configuration**: all endpoint URLs are discovered from
   `AUTH_ISSUER` + `/.well-known/openid-configuration`; nothing is
   hardcoded. Client secrets come from env/secret stores only.
