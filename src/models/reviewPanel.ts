@@ -91,7 +91,10 @@ function isVerdictRecordWire(value: unknown): value is VerdictRecordWire {
   const record = value as Record<string, unknown>;
   return (
     typeof record.test_id === "string" &&
+    PROPOSED_TEST_ID_PATTERN.test(record.test_id) &&
     typeof record.pull_request === "number" &&
+    Number.isInteger(record.pull_request) &&
+    record.pull_request > 0 &&
     (record.verdict === "accepted" || record.verdict === "refused") &&
     (typeof record.reason === "string" || record.reason === null) &&
     typeof record.decided_at === "string"
