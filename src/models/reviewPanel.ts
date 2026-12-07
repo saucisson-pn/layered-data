@@ -47,33 +47,48 @@ export function extractProposedTests(options: ExtractProposedTestsOptions): Prop
   return tests.sort((left, right) => left.testId.localeCompare(right.testId));
 }
 
-/** Type guard narrowing an unknown value to the verdicts page payload. */
-export function isVerdictsPage(payload: unknown): payload is { verdicts: VerdictRecordView[] } {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    return false;
-  }
-  const verdicts = (payload as Record<string, unknown>).verdicts;
-  if (!Array.isArray(verdicts)) {
-    return false;
-  }
-  return verdicts.every((entry) => {
-    if (typeof entry !== "object" || entry === null) {
-      return false;
-    }
-    const record = entry as Record<string, unknown>;
-    return (
-      typeof record.test_id === "string" &&
-      typeof record.pull_request === "number" &&
-      (record.verdict === "accepted" || record.verdict === "refused") &&
-      (typeof record.reason === "string" || record.reason === null) &&
-      typeof record.decided_at === "string"
-    );
-  });
+/** The raw wire shape of one verdict record (snake_case, N8.4). */
+interface VerdictRecordWire {
+  readonly test_id: string;
+  readonly pull_request: number;
+  readonly verdict: "accepted" | "refused";
+  readonly reason: string | null;
+  readonly decided_at: string;
 }
 
-/** Narrows a validated verdicts page to view records. */
-export function verdictRecordsOf(page: { verdicts: VerdictRecordView[] }): VerdictRecordView[] {
-  return page.verdicts;
+/** Type guard for one raw verdict record. */
+function isVerdictRecordWire(value: unknown): value is VerdictRecordWire {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.test_id === "string" &&
+    typeof record.pull_request === "number" &&
+    (record.verdict === "accepted" || record.verdict === "refused") &&
+    (typeof record.reason === "string" || record.reason === null) &&
+    typeof record.decided_at === "string"
+  );
+}
+
+/**
+ * Validates the GET /api/review-verdicts page at the boundary and maps
+ * the wire records to view records; undefined when malformed.
+ */
+export function parseVerdictsPage(payload: unknown): VerdictRecordView[] | undefined {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return undefined;
+  }
+  const verdicts = (payload as Record<string, unknown>).verdicts;
+  if (!Array.isArray(verdicts) || !verdicts.every(isVerdictRecordWire)) {
+    return undefined;
+  }
+  return verdicts.map((record) => ({
+    testId: record.test_id,
+    verdict: record.verdict,
+    reason: record.reason,
+    decidedAt: record.decided_at,
+  }));
 }
 
 /**

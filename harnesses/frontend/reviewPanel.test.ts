@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { extractProposedTests, isVerdictsPage, pendingProposedTests } from "../../src/models/reviewPanel.ts";
+import { extractProposedTests, parseVerdictsPage, pendingProposedTests } from "../../src/models/reviewPanel.ts";
 
 // Anchor tests of the review panel domain (issue 21): proposed tests
 // are extracted from PR bodies, verdict pages are validated at the
@@ -18,17 +18,17 @@ void describe("review panel domain", () => {
     ]);
   });
 
-  void it("validates the verdicts page payload at the boundary", () => {
-    assert.equal(isVerdictsPage({ verdicts: [] }), true);
-    assert.equal(
-      isVerdictsPage({
+  void it("validates the verdicts page payload at the boundary and maps wire to view", () => {
+    assert.deepEqual(parseVerdictsPage({ verdicts: [] }), []);
+    assert.deepEqual(
+      parseVerdictsPage({
         verdicts: [{ test_id: "pr-90-1", pull_request: 90, verdict: "refused", reason: "flaky", decided_at: "2026-12-06T10:00:00.000Z" }],
       }),
-      true,
+      [{ testId: "pr-90-1", verdict: "refused", reason: "flaky", decidedAt: "2026-12-06T10:00:00.000Z" }],
     );
-    assert.equal(isVerdictsPage({ verdicts: [{ test_id: "pr-90-1", verdict: "maybe" }] }), false);
-    assert.equal(isVerdictsPage({}), false);
-    assert.equal(isVerdictsPage(null), false);
+    assert.equal(parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", verdict: "maybe" }] }), undefined);
+    assert.equal(parseVerdictsPage({}), undefined);
+    assert.equal(parseVerdictsPage(null), undefined);
   });
 
   void it("computes pending as proposed minus decided", () => {
@@ -42,5 +42,155 @@ void describe("review panel domain", () => {
       { testId: "pr-90-2", pullRequest: 90 },
       { testId: "pr-91-1", pullRequest: 91 },
     ]);
+  });
+});
+
+// UI harness (issue 21): the real ReviewPanelView is loaded through
+// Vite SSR and rendered statically in each state - anonymous gets the
+// sign-in prompt, authenticated gets the pending list with accept and
+// refuse controls and the recorded verdicts - in English and French.
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createElement } from "react";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import type { ViteDevServer } from "vite";
+import { initI18n } from "../../src/infrastructure/i18n.ts";
+import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
+import { loadPendingTests } from "../../src/services/reviewPanel.ts";
+import type { PullRequestsSource, VerdictsPort } from "../../src/services/reviewPanel.ts";
+import type { AuthState } from "../../src/models/auth.ts";
+import type { ProposedTest, VerdictRecordView } from "../../src/models/reviewPanel.ts";
+
+interface ReviewPanelViewPropsShape {
+  readonly auth: AuthState;
+  readonly status: "loading" | "error" | "ready";
+  readonly pending: readonly ProposedTest[];
+  readonly recorded: readonly VerdictRecordView[];
+  readonly onAccept: (test: ProposedTest) => void;
+  readonly onRefuse: (test: ProposedTest, reason: string) => void;
+}
+
+type ReviewPanelViewComponent = (props: ReviewPanelViewPropsShape) => ReactElement;
+
+function createDiskResourceLoader(): ResourceLoader {
+  return {
+    loadResource(options) {
+      const path = `src/public${options.path}`;
+      return Promise.resolve(JSON.parse(readFileSync(path, "utf8")) as unknown);
+    },
+  };
+}
+
+const PENDING: readonly ProposedTest[] = [
+  { testId: "pr-91-1", pullRequest: 91 },
+  { testId: "pr-91-2", pullRequest: 91 },
+];
+const RECORDED: readonly VerdictRecordView[] = [
+  { testId: "pr-90-1", verdict: "accepted", reason: null, decidedAt: "2026-12-06T10:00:00.000Z" },
+];
+const AUTHENTICATED: AuthState = { kind: "authenticated", subject: "reviewer", name: "Reviewer" };
+const NOOP_ACCEPT = (): void => {};
+const NOOP_REFUSE = (): void => {};
+
+async function renderView(server: ViteDevServer, props: ReviewPanelViewPropsShape): Promise<string> {
+  const module = (await server.ssrLoadModule(resolve("src/presentation/ReviewPanelView.tsx"))) as {
+    ReviewPanelView: ReviewPanelViewComponent;
+  };
+  return renderToStaticMarkup(createElement(module.ReviewPanelView, props));
+}
+
+void describe("review panel view (UI)", () => {
+  void it("hides the panel from anonymous visitors and lists pending tests when authenticated, in en and fr", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const anonymous = await renderView(server, {
+        auth: { kind: "anonymous" },
+        status: "loading",
+        pending: [],
+        recorded: [],
+        onAccept: NOOP_ACCEPT,
+        onRefuse: NOOP_REFUSE,
+      });
+      assert.match(anonymous, /data-review-status="sign-in-required"/);
+      assert.match(anonymous, /Sign in/);
+      assert.doesNotMatch(anonymous, /review-pending-list/);
+
+      const ready = await renderView(server, {
+        auth: AUTHENTICATED,
+        status: "ready",
+        pending: PENDING,
+        recorded: RECORDED,
+        onAccept: NOOP_ACCEPT,
+        onRefuse: NOOP_REFUSE,
+      });
+      assert.match(ready, /data-review-status="ready"/);
+      assert.match(ready, /pr-91-1 \(PR #91\)/);
+      assert.match(ready, /data-testid="review-accept-pr-91-1"/);
+      assert.match(ready, /data-testid="review-refuse-pr-91-2"/);
+      assert.match(ready, />Accept</);
+      assert.match(ready, /data-testid="review-verdict-pr-90-1"/);
+
+      await instance.changeLanguage("fr");
+      const readyFr = await renderView(server, {
+        auth: AUTHENTICATED,
+        status: "ready",
+        pending: PENDING,
+        recorded: [],
+        onAccept: NOOP_ACCEPT,
+        onRefuse: NOOP_REFUSE,
+      });
+      assert.match(readyFr, /Accepter/);
+      assert.match(readyFr, /Refuser/);
+      const anonymousFr = await renderView(server, {
+        auth: { kind: "anonymous" },
+        status: "loading",
+        pending: [],
+        recorded: [],
+        onAccept: NOOP_ACCEPT,
+        onRefuse: NOOP_REFUSE,
+      });
+      assert.match(anonymousFr, /Se connecter/);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+void describe("loadPendingTests service", () => {
+  void it("loads open PRs, validates the verdicts page and computes pending", async () => {
+    const source: PullRequestsSource = {
+      listOpen: () =>
+        Promise.resolve([
+          { number: 91, body: "- pr-91-1: one\n- pr-91-2: two" },
+          { number: 92, body: "- pr-92-1: three" },
+        ]),
+    };
+    const verdicts: VerdictsPort = {
+      listVerdicts: () =>
+        Promise.resolve({
+          verdicts: [{ test_id: "pr-91-1", pull_request: 91, verdict: "refused", reason: "flaky", decided_at: "2026-12-06T10:00:00.000Z" }],
+          total: 1,
+          limit: 200,
+          offset: 0,
+        }),
+      recordVerdict: () => Promise.resolve({}),
+    };
+    const loaded = await loadPendingTests({ source, verdicts });
+    assert.deepEqual(loaded.pending, [
+      { testId: "pr-91-2", pullRequest: 91 },
+      { testId: "pr-92-1", pullRequest: 92 },
+    ]);
+    assert.equal(loaded.recorded.length, 1);
+  });
+
+  void it("rejects a malformed verdicts payload with the typed error", async () => {
+    const source: PullRequestsSource = { listOpen: () => Promise.resolve([]) };
+    const verdicts: VerdictsPort = { listVerdicts: () => Promise.resolve({ nope: true }), recordVerdict: () => Promise.resolve({}) };
+    await assert.rejects(loadPendingTests({ source, verdicts }), /does not match the domain type/);
   });
 });
