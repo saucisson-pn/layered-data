@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { extractProposedTests, parseVerdictsPage, pendingProposedTests } from "../../src/models/reviewPanel.ts";
+import { extractProposedTests, parseVerdictsPage, pendingProposedTests, proposedTestId, pullRequestNumber } from "../../src/models/reviewPanel.ts";
 
 // Anchor tests of the review panel domain (issue 21): proposed tests
 // are extracted from PR bodies, verdict pages are validated at the
@@ -13,8 +13,8 @@ void describe("review panel domain", () => {
       body: "## Proposed daily tests\n\n- pr-90-2: signed-in header\n- pr-90-1: anonymous 401\n- pr-90-1 again\nnot a test: pr-0-1 or pr-90-0",
     });
     assert.deepEqual(tests, [
-      { testId: "pr-90-1", pullRequest: 90 },
-      { testId: "pr-90-2", pullRequest: 90 },
+      { testId: proposedTestId("pr-90-1"), pullRequest: pullRequestNumber(90) },
+      { testId: proposedTestId("pr-90-2"), pullRequest: pullRequestNumber(90) },
     ]);
   });
 
@@ -33,14 +33,14 @@ void describe("review panel domain", () => {
 
   void it("computes pending as proposed minus decided", () => {
     const proposed = [
-      { testId: "pr-90-1", pullRequest: 90 },
-      { testId: "pr-90-2", pullRequest: 90 },
-      { testId: "pr-91-1", pullRequest: 91 },
+      { testId: proposedTestId("pr-90-1"), pullRequest: pullRequestNumber(90) },
+      { testId: proposedTestId("pr-90-2"), pullRequest: pullRequestNumber(90) },
+      { testId: proposedTestId("pr-91-1"), pullRequest: pullRequestNumber(91) },
     ];
-    const verdicts = [{ testId: "pr-90-1", verdict: "accepted" as const, reason: null, decidedAt: "2026-12-06T10:00:00.000Z" }];
+    const verdicts = [{ testId: proposedTestId("pr-90-1"), verdict: "accepted" as const, reason: null, decidedAt: "2026-12-06T10:00:00.000Z" }];
     assert.deepEqual(pendingProposedTests(proposed, verdicts), [
-      { testId: "pr-90-2", pullRequest: 90 },
-      { testId: "pr-91-1", pullRequest: 91 },
+      { testId: proposedTestId("pr-90-2"), pullRequest: pullRequestNumber(90) },
+      { testId: proposedTestId("pr-91-1"), pullRequest: pullRequestNumber(91) },
     ]);
   });
 });
@@ -85,11 +85,11 @@ function createDiskResourceLoader(): ResourceLoader {
 }
 
 const PENDING: readonly ProposedTest[] = [
-  { testId: "pr-91-1", pullRequest: 91 },
-  { testId: "pr-91-2", pullRequest: 91 },
+  { testId: proposedTestId("pr-91-1"), pullRequest: pullRequestNumber(91) },
+  { testId: proposedTestId("pr-91-2"), pullRequest: pullRequestNumber(91) },
 ];
 const RECORDED: readonly VerdictRecordView[] = [
-  { testId: "pr-90-1", verdict: "accepted", reason: null, decidedAt: "2026-12-06T10:00:00.000Z" },
+  { testId: proposedTestId("pr-90-1"), verdict: "accepted", reason: null, decidedAt: "2026-12-06T10:00:00.000Z" },
 ];
 const AUTHENTICATED: AuthState = { kind: "authenticated", subject: "reviewer", name: "Reviewer" };
 const NOOP_ACCEPT = (): void => {};
@@ -182,8 +182,8 @@ void describe("loadPendingTests service", () => {
     };
     const loaded = await loadPendingTests({ source, verdicts });
     assert.deepEqual(loaded.pending, [
-      { testId: "pr-91-2", pullRequest: 91 },
-      { testId: "pr-92-1", pullRequest: 92 },
+      { testId: proposedTestId("pr-91-2"), pullRequest: pullRequestNumber(91) },
+      { testId: proposedTestId("pr-92-1"), pullRequest: pullRequestNumber(92) },
     ]);
     assert.equal(loaded.recorded.length, 1);
   });

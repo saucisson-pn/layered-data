@@ -3,15 +3,42 @@
 // that decide which of them are still pending. Pure: no fetch, no
 // React, no server imports.
 
+/** A proposed daily test identifier, produced by proposedTestId only. */
+export type ProposedTestId = string & { readonly __proposedTestId: "ProposedTestId" };
+
+/** A pull request number, produced by pullRequestNumber only. */
+export type PullRequestNumber = number & { readonly __pullRequestNumber: "PullRequestNumber" };
+
+/**
+ * Validates a raw string into the branded ProposedTestId; throws on a
+ * malformed shape.
+ */
+export function proposedTestId(value: string): ProposedTestId {
+  if (!PROPOSED_TEST_ID_PATTERN.test(value)) {
+    throw new Error(`proposed test id must match pr-<pull request number>-<index>: ${value}`);
+  }
+  // Justification: the pattern above guarantees the brand is sound.
+  return value as ProposedTestId;
+}
+
+/** Validates a raw number into the branded PullRequestNumber. */
+export function pullRequestNumber(value: number): PullRequestNumber {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`pull request number must be a positive integer: ${value}`);
+  }
+  // Justification: the check above guarantees the brand is sound.
+  return value as PullRequestNumber;
+}
+
 /** One proposed daily test, parsed from a pull request body. */
 export interface ProposedTest {
-  readonly testId: string;
-  readonly pullRequest: number;
+  readonly testId: ProposedTestId;
+  readonly pullRequest: PullRequestNumber;
 }
 
 /** One recorded verdict as served by GET /api/review-verdicts. */
 export interface VerdictRecordView {
-  readonly testId: string;
+  readonly testId: ProposedTestId;
   readonly verdict: "accepted" | "refused";
   readonly reason: string | null;
   readonly decidedAt: string;
@@ -42,7 +69,7 @@ export function extractProposedTests(options: ExtractProposedTestsOptions): Prop
       continue;
     }
     seen.add(testId);
-    tests.push({ testId, pullRequest });
+    tests.push({ testId: proposedTestId(testId), pullRequest: pullRequestNumber(pullRequest) });
   }
   return tests.sort((left, right) => left.testId.localeCompare(right.testId));
 }
@@ -84,7 +111,7 @@ export function parseVerdictsPage(payload: unknown): VerdictRecordView[] | undef
     return undefined;
   }
   return verdicts.map((record) => ({
-    testId: record.test_id,
+    testId: proposedTestId(record.test_id),
     verdict: record.verdict,
     reason: record.reason,
     decidedAt: record.decided_at,
