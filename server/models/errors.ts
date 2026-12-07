@@ -14,6 +14,8 @@ export type HttpErrorCode =
   | "invalid-verdict"
   | "verdict-already-recorded"
   | "invalid-pagination"
+  | "invalid-layer-name"
+  | "unknown-layer"
   | "unauthorized"
   | "internal";
 

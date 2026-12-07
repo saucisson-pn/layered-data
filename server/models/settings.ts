@@ -76,6 +76,8 @@ export interface ServerConfig {
   readonly host: Host;
   readonly port: number;
   readonly staticRoot: string;
+  /** The corpus directory the read-only layer API serves (issue 23). */
+  readonly corpusRoot: string;
   readonly databaseUrl: ParsedDatabaseUrl | undefined;
   readonly dailyReviewEnabled: boolean;
   readonly auth: AuthConfig;
@@ -84,7 +86,7 @@ export interface ServerConfig {
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
 export interface LoadConfigOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly defaults: { readonly staticRoot: string };
+  readonly defaults: { readonly staticRoot: string; readonly corpusRoot: string };
 }
 
 /**
@@ -128,6 +130,7 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
     host: hostAddress(env.HOST ?? DEFAULT_HOST),
     port,
     staticRoot: env.STATIC_ROOT ?? defaults.staticRoot,
+    corpusRoot: env.CORPUS_ROOT ?? defaults.corpusRoot,
     databaseUrl,
     dailyReviewEnabled: rawDailyReview === DAILY_REVIEW_FLAG_ON,
     auth,

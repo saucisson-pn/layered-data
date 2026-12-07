@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { SESSION_COOKIE_NAME, sessionId } from "../../models/auth.ts";
+import { authIdentityToJson, SESSION_COOKIE_NAME, sessionId } from "../../models/auth.ts";
 import { HttpError } from "../../models/errors.ts";
 import type { AuthConfig } from "../../models/settings.ts";
 import { HTTP_STATUS_FOUND, HTTP_STATUS_OK, HTTP_STATUS_UNAUTHORIZED, sendJson } from "../http.ts";
@@ -169,11 +169,7 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
       return;
     }
     const identity = auth.identity;
-    sendJson({
-      response,
-      status: HTTP_STATUS_OK,
-      payload: { subject: identity.subject, name: identity.name ?? null, email: identity.email ?? null, via: identity.via },
-    });
+    sendJson({ response, status: HTTP_STATUS_OK, payload: authIdentityToJson(identity) });
   };
 
   const logout: RouteHandler = async ({ request, response, auth }) => {
