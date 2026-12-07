@@ -22,7 +22,7 @@
 // registry and validation (15), the display guards (16), the trace
 // collector of the workshop panels.
 
-import { type LayerName, type LayerPath, asLayerName, asPathSegment } from "./identifiers.ts";
+import { type LayerName, type LayerPath, asLayerName, asPathSegment, encodeKeySegment, flatAddressKey } from "./identifiers.ts";
 import { type Address, AddressView, PathReference, LayerReference, type RawTree, type RawValue, isDictionary } from "./addresses.ts";
 import { fact, type MessageFact } from "./messages.ts";
 import { SPECIAL_KEYS } from "./specialKeys.ts";
@@ -94,18 +94,21 @@ interface TouchEvent {
 // A dependency is "layer \u0001 seg \u0001 ... \u0002" - the terminator makes
 // the prefix test exact at segment boundaries; an event is the same
 // without the terminator. An empty path (the whole layer) is the
-// layer prefix alone.
+// layer prefix alone. Every segment is escaped (encodeKeySegment):
+// a quoted key containing a separator can never alias another
+// address - the flat-key twin of the trie interning of the original
+// kernel.
 
 function addressKey(layer: LayerName, path: LayerPath): string {
-  return layer + "|" + path.join("/");
+  return flatAddressKey({ layer, path });
 }
 
 function dependencyKey(layer: LayerName, path: LayerPath): string {
-  return layer + "\u0001" + path.join("\u0001") + "\u0002";
+  return flatAddressKey({ layer, path }) + "\u0002";
 }
 
 function eventKey(layer: LayerName, path: LayerPath): TouchEvent {
-  return { key: layer + "\u0001" + path.join("\u0001"), pathLength: path.length };
+  return { key: flatAddressKey({ layer, path }), pathLength: path.length };
 }
 
 /** Does the event cover the dependency? Same layer, and the event's
@@ -236,7 +239,7 @@ export class Space {
       this.recordDiagnostic({
         kind: "cycle-guard",
         address: [layer, path],
-        fact: fact("cycle-guard"),
+        fact: fact({ code: "cycle-guard" }),
       });
       return [];
     }
@@ -348,7 +351,7 @@ export class Space {
           this.recordDiagnostic({
             kind: "entry-ignored",
             address: view,
-            fact: fact("no-concrete-target"),
+            fact: fact({ code: "no-concrete-target" }),
           });
           continue;
         }
@@ -372,7 +375,7 @@ export class Space {
         this.recordDiagnostic({
           kind: "entry-ignored",
           address: currentAddress,
-          fact: fact("no-concrete-target"),
+          fact: fact({ code: "no-concrete-target" }),
         });
         continue;
       }
@@ -408,7 +411,7 @@ export class Space {
         this.recordDiagnostic({
           kind: "entry-ignored",
           address: holder,
-          fact: fact("ref-not-found", { ref: referenceText }),
+          fact: fact({ code: "ref-not-found", params: { ref: referenceText } }),
         });
         return null;
       }
@@ -418,14 +421,14 @@ export class Space {
       this.recordDiagnostic({
         kind: "entry-ignored",
         address: holder,
-        fact: fact("ref-scalar", { ref: referenceText }),
+        fact: fact({ code: "ref-scalar", params: { ref: referenceText } }),
       });
       return null;
     }
     this.recordDiagnostic({
       kind: "entry-ignored",
       address: holder,
-      fact: fact("entry-not-designating", { entry: JSON.stringify(entry) }),
+      fact: fact({ code: "entry-not-designating", params: { entry: JSON.stringify(entry) } }),
     });
     return null;
   }
@@ -622,9 +625,8 @@ export class Space {
     address: Address;
     fact: MessageFact;
   }): void {
-    const factKey = fact.code + "\u0001" + (fact.params === undefined ? "" : JSON.stringify(fact.params));
-    const deduplicationKey =
-      kind + "\u0001" + address[0] + "\u0001" + address[1].join("\u0001") + "\u0001" + factKey;
+    const factKey = fact.code + "\u0001" + (fact.params === undefined ? "" : encodeKeySegment(JSON.stringify(fact.params)));
+    const deduplicationKey = flatAddressKey({ layer: address[0], path: address[1] }) + "\u0001" + factKey;
     if (this.seenDiagnostics.has(deduplicationKey)) return;
     this.seenDiagnostics.add(deduplicationKey);
     this.diagnostics.push({ kind, address: [address[0], [...address[1]]], fact });

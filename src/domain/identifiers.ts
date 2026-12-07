@@ -35,3 +35,20 @@ export function asPathSegment(value: string): PathSegment {
 export function asLayerPath(segments: readonly string[]): LayerPath {
   return segments.map(asPathSegment);
 }
+
+/** Escape one identifier for use inside a joined composite key: the
+ * encoding never contains the separator characters the flat keys of
+ * the kernel use (| / \u0001 \u0002), so a quoted key cannot alias
+ * another address - the flat-key twin of the trie interning of the
+ * original kernel. */
+export function encodeKeySegment(segment: string): string {
+  return encodeURIComponent(segment);
+}
+
+/** The collision-free flat key of an address: separator-escaped
+ * segments joined by \u0001. The space kernel appends \u0002 for its
+ * dependency keys; the checks and the validation use it as the
+ * deduplication key of an address. */
+export function flatAddressKey({ layer, path }: { layer: string; path: readonly string[] }): string {
+  return encodeKeySegment(layer) + "\u0001" + path.map(encodeKeySegment).join("\u0001");
+}

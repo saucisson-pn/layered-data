@@ -15,7 +15,7 @@
 //     at the margin, the member acts and the special keys deeper).
 
 import { asLayerName, asLayerPath, type LayerName, type LayerPath } from "../identifiers.ts";
-import { SPECIAL_KEYS } from "../specialKeys.ts";
+import { SPECIAL_KEYS, NOTE_KEY_PREFIX } from "../specialKeys.ts";
 
 /** The read service completion needs from the assembled space: its
  * keys at an address. A narrow structural contract - the space kernel
@@ -56,7 +56,7 @@ const BLOCK_ACTS: readonly string[] = ["extend", "override", "abstract", "bind",
 /** A note key (`__note:key`) is internal data of the compilation -
  * never proposed as a completion. */
 const visibleKeys = ({ keys }: { keys: readonly string[] }): string[] =>
-  keys.filter((key) => !key.startsWith("__note:"));
+  keys.filter((key) => !key.startsWith(NOTE_KEY_PREFIX));
 
 /** Layer declarations are read by a line scan, not by the parser: the
  * cursor usually sits on a half-written line the parser would refuse,
