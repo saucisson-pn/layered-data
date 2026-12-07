@@ -1870,7 +1870,7 @@ if (censusLine !== "census: SKIPPED") console.log(censusLine);
 if (theoremsLine !== "theorems: SKIPPED") console.log(theoremsLine);
 if (failures.length > 0) {
   console.log("failures:");
-  for (const failure of failures) console.log("  - " + failure.replace(/\n  /g, "\n    "));
+  for (const failure of failures) console.log("  - " + failure.replace(/\n {2}/g, "\n    "));
 }
 console.log("passed: " + passed + ", failed: " + failed);
 if (failed > 0 || corpusSkipped) process.exitCode = 1;

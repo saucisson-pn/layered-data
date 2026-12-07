@@ -95,7 +95,7 @@ export const desugarLayer = (space: Space, layer: LayerName): void => {
         if (entries.length > 0) {
           for (const [, child] of children) {
             if (!Array.isArray(child["refines"])) child["refines"] = [];
-            const refinements = child["refines"] as RawValue[];
+            const refinements = child["refines"];
             for (const entry of entries) {
               if (!refinements.some((existing) => entriesEqual(existing, entry))) {
                 refinements.push(entry);
