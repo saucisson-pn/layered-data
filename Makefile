@@ -11,7 +11,7 @@ DAY_TAG := daily-$(shell date +%F)
 .PHONY: help install lint format typecheck imports test check security build \
         english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review merge-pr \
         sync-main verify-protection probe-merge night day clean \
-        node-typecheck node-lint node-structure node-test node-coverage node-build check-node node-mutate
+        node-typecheck node-lint node-structure node-test node-coverage node-bench node-build check-node node-mutate
 
 help: ## List available targets with their description.
 	@grep --extended-regexp '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -78,8 +78,11 @@ node-structure: ## Run the structure checker (issue 03).
 node-test: ## Run the product harness runner (issue 03).
 	npm test
 
-node-coverage: ## Harness runner with the 85% line floor on domain and application (issue 03).
+node-coverage: ## Harness runner with the 85% line floor on the kernel and the app layers (issues 03 and 17).
 	npm run coverage
+
+node-bench: ## Kernel benchmarks under an exposed collector (issue 17).
+	npm run bench
 
 node-build: ## Build the frontend (issue 03).
 	npm run build
@@ -87,7 +90,7 @@ node-build: ## Build the frontend (issue 03).
 node-mutate: ## Real mutation run of the product (issue 03).
 	npm run mutate
 
-check-node: node-typecheck node-structure node-lint node-test node-coverage node-build ## Full Node verification chain (issue 03).
+check-node: node-typecheck node-structure node-lint node-test node-coverage node-bench node-build ## Full Node verification chain (issues 03 and 17).
 
 notify: ## Notify the owner: make notify severity=... message=... [issue-identifier=...]
 	$(CONSOLE_SCRIPT) send \
