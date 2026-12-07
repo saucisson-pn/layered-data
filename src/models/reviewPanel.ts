@@ -46,7 +46,7 @@ export interface VerdictRecordView {
 
 /** The pattern of a proposed test id inside a PR body: pr-<N>-<k>. */
 const PROPOSED_TEST_ID_PATTERN = /^pr-[1-9][0-9]*-[1-9][0-9]*$/;
-const PROPOSED_TEST_ID_GLOBAL = /pr-[1-9][0-9]*-[1-9][0-9]*/g;
+const PROPOSED_TEST_ID_GLOBAL = /\bpr-[1-9][0-9]*-[1-9][0-9]*\b/g;
 
 /** Fields of extractProposedTests. */
 export interface ExtractProposedTestsOptions {
@@ -63,9 +63,11 @@ export function extractProposedTests(options: ExtractProposedTestsOptions): Prop
   const { pullRequest, body } = options;
   const seen = new Set<string>();
   const tests: ProposedTest[] = [];
+  const expectedPrefix = `pr-${pullRequest}-`;
   for (const match of body.matchAll(PROPOSED_TEST_ID_GLOBAL)) {
     const testId = match[0];
-    if (!PROPOSED_TEST_ID_PATTERN.test(testId) || seen.has(testId)) {
+    // Only the tests this PR proposes: the id's PR number must match.
+    if (!testId.startsWith(expectedPrefix) || !PROPOSED_TEST_ID_PATTERN.test(testId) || seen.has(testId)) {
       continue;
     }
     seen.add(testId);

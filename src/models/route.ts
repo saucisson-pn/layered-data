@@ -1,6 +1,6 @@
 // Domain model of the client-side route (issue 09): the shell routes
 // are a closed set matched purely from the pathname. No router library:
-// the shell has two routes and the matcher is exhaustive on them.
+// the shell has three routes and the matcher is exhaustive on them.
 
 /** The routes of the app shell. */
 export type Route = { readonly kind: "landing" } | { readonly kind: "review" } | { readonly kind: "not-found" };

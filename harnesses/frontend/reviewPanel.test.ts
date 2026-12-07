@@ -50,6 +50,46 @@ void describe("review panel domain", () => {
     assert.equal(parseVerdictsPage(null), undefined);
   });
 
+  void it("pins the throwing brand validators", () => {
+    assert.throws(() => proposedTestId("bogus"), /must match/);
+    assert.throws(() => proposedTestId("pr-0-1"), /must match/);
+    assert.equal(proposedTestId("pr-91-2"), "pr-91-2");
+    assert.throws(() => pullRequestNumber(0), /positive integer/);
+    assert.throws(() => pullRequestNumber(1.5), /positive integer/);
+    assert.equal(pullRequestNumber(91), 91);
+  });
+
+  void it("property: only this PR's well-formed ids are extracted, whatever the body", () => {
+    // Round-trip property over generated bodies: for any pull request
+    // number and any body mixing well-formed and malformed ids of this
+    // and other PRs, every extracted test id matches pr-<N>-<k> of this
+    // PR and the result is deduplicated.
+    let seed = 42;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let index = 0; index < 100; index += 1) {
+      const pr = 1 + Math.floor(random() * 500);
+      const parts: string[] = [];
+      const count = Math.floor(random() * 8);
+      for (let position = 0; position < count; position += 1) {
+        const which = Math.floor(random() * 4);
+        if (which === 0) parts.push(`pr-${pr}-${1 + Math.floor(random() * 5)}`);
+        else if (which === 1) parts.push(`pr-${pr + 1}-${1 + Math.floor(random() * 5)}`);
+        else if (which === 2) parts.push(`apr-${pr}-1`);
+        else parts.push(`pr-0-${1 + Math.floor(random() * 5)}`);
+      }
+      const tests = extractProposedTests({ pullRequest: pr, body: parts.join(" ") });
+      const seen = new Set<string>();
+      for (const test of tests) {
+        assert.match(test.testId, new RegExp(`^pr-${pr}-[1-9]`));
+        assert.equal(seen.has(test.testId), false);
+        seen.add(test.testId);
+      }
+    }
+  });
+
   void it("computes pending as proposed minus decided", () => {
     const proposed = [
       { testId: proposedTestId("pr-90-1"), pullRequest: pullRequestNumber(90) },
