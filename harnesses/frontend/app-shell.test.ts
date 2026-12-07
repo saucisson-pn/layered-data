@@ -96,10 +96,15 @@ void describe("app shell localization", () => {
       const englishMarkup = await renderShell(server);
       assert.match(englishMarkup, /data-testid="app-health-label"/);
       assert.ok(englishMarkup.includes("Loading…"), `expected the English loading label, got: ${englishMarkup}`);
+      // The footer carries the build version (issue 24), injected by
+      // the vite.config.ts define from the package manifest.
+      assert.match(englishMarkup, /data-testid="page-shell-footer"/);
+      assert.ok(englishMarkup.includes("Layered Data v0.0.0"), `expected the version footer, got: ${englishMarkup}`);
 
       await instance.changeLanguage("fr");
       const frenchMarkup = await renderShell(server);
       assert.ok(frenchMarkup.includes("Chargement…"), `expected the French loading label, got: ${frenchMarkup}`);
+      assert.match(frenchMarkup, /data-testid="page-shell-footer"/);
       await instance.changeLanguage("en");
     } finally {
       await server.close();
