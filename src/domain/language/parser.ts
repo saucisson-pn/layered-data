@@ -157,13 +157,10 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
   let displayDepth = 0;
   const peek = (): LanguageToken | undefined => tokens[position];
   const peekAt = (offset: number): LanguageToken | undefined => tokens[position + offset];
-  const interrupt = (diagnostic: MessageFact): never => {
-    throw new InterruptSignal(diagnostic);
-  };
   const eat = (expectedKind: string): LanguageToken => {
     const token = tokens[position];
     if (token === undefined || token.kind !== expectedKind) {
-      interrupt(
+      throw new InterruptSignal(
         fact("token-expected", {
           line: token?.line ?? 0,
           expected: expectedKind,
@@ -177,7 +174,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
   const eatKey = (): string => {
     const token = tokens[position];
     if (token === undefined || (token.kind !== "id" && token.kind !== "str")) {
-      interrupt(
+      throw new InterruptSignal(
         fact("name-expected", { line: token?.line ?? 0, got: token?.text ?? "end" }),
       );
     }
@@ -188,7 +185,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     eat("=");
     const value = parseValue();
     if (value.kind !== "literal" || typeof value.value !== "string") {
-      interrupt(fact("definition-string-expected", { line, field }));
+      throw new InterruptSignal(fact("definition-string-expected", { line, field }));
     }
     return value.value;
   };
@@ -232,7 +229,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     if (token === undefined) {
       // A one-line empty layer can end the text: the end is spoken, it
       // does not break.
-      interrupt(fact("value-expected", { line: 0, got: "end" }));
+      throw new InterruptSignal(fact("value-expected", { line: 0, got: "end" }));
     }
     if (token.kind === "str") {
       position++;
@@ -272,7 +269,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     // there is no other code slot.
     if (token.kind === "id" && token.text === "fn" && peekAt(1)?.kind === "(") {
       if (displayDepth === 0) {
-        interrupt(fact("fn-outside-display", { line: token.line }));
+        throw new InterruptSignal(fact("fn-outside-display", { line: token.line }));
       }
       position++;
       eat("(");
@@ -291,7 +288,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       const code = eat("code");
       return { kind: "fn", params, code: code.text };
     }
-    interrupt(fact("value-expected", { line: token.line, got: token.text }));
+    throw new InterruptSignal(fact("value-expected", { line: token.line, got: token.text }));
   };
 
   // ---- a display guard
@@ -306,7 +303,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       }
       const operatorToken = peek();
       if (operatorToken === undefined || !isComparisonOperator(operatorToken.kind)) {
-        interrupt(
+        throw new InterruptSignal(
           fact("comparison-operator-expected", {
             line: operatorToken?.line ?? 0,
             got: operatorToken?.text ?? "end",
@@ -455,7 +452,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
         // (`check simple`) and defines (`check simple { ... }`).
         if (peek()?.kind === "{") {
           if (labels.length !== 1) {
-            interrupt(fact("check-definition-single-name", { line: token.line }));
+            throw new InterruptSignal(fact("check-definition-single-name", { line: token.line }));
           }
           position++;
           let level = "root";
@@ -481,13 +478,13 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
                 } else if (inner.text === "message") {
                   message = readStringField({ field: inner.text, line: token.line });
                 } else {
-                  interrupt(fact("judgment-field-unknown", { line: token.line, field: inner.text }));
+                  throw new InterruptSignal(fact("judgment-field-unknown", { line: token.line, field: inner.text }));
                 }
               }
               eat("}");
               judgments.push({ when, formula, message });
             } else {
-              interrupt(fact("definition-field-unknown", { line: token.line, field: field.text }));
+              throw new InterruptSignal(fact("definition-field-unknown", { line: token.line, field: field.text }));
             }
           }
           eat("}");
@@ -513,7 +510,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       // | [mode] key = value | key alone (an empty block)
       const keyToken = peek();
       if (keyToken === undefined || (keyToken.kind !== "id" && keyToken.kind !== "str")) {
-        interrupt(fact("act-expected", { line: token.line, got: token.text }));
+        throw new InterruptSignal(fact("act-expected", { line: token.line, got: token.text }));
       }
       position++;
       let refines: LanguageValue[] | null = null;
@@ -596,7 +593,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       if (position >= tokens.length) break;
       const token = eat("id");
       if (token.text !== "layer") {
-        interrupt(fact("layer-expected", { line: token.line, got: token.text }));
+        throw new InterruptSignal(fact("layer-expected", { line: token.line, got: token.text }));
       }
       const name = eat("id").text;
       let refines: LanguageValue[] | null = null;
