@@ -1,0 +1,51 @@
+{
+  "app": {
+    "health": {
+      "loading": "Chargement…",
+      "ok": "Service disponible",
+      "error": "Service indisponible"
+    }
+  },
+  "messages": {
+    "provides": "La couche {{layer}} fournit {{key}}.",
+    "expectation-violated": "Attente non satisfaite : attendu {{expected}}, obtenu {{actual}}.",
+    "built-in-occupied": "{{name}} est une couche native et ne peut pas être remplacée.",
+    "built-in-edited": "{{name}} est une couche native et ne peut pas être modifiée.",
+    "probe-failed": "Échec de la sonde de santé"
+  },
+  "toast": {
+    "dismiss": "Fermer"
+  },
+  "error-boundary": {
+    "reload": "Recharger"
+  },
+  "theme": {
+    "picker": {
+      "label": "Thème"
+    },
+    "choice": {
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    }
+  },
+  "auth": {
+    "panel": {
+      "sign-in": "Se connecter",
+      "sign-out": "Se déconnecter"
+    }
+  },
+  "review": {
+    "page": {
+      "title": "Revue quotidienne",
+      "sign-in-required": "Connectez-vous pour passer en revue les tests proposés en attente.",
+      "loading": "Chargement…",
+      "error": "Le panneau de revue n'a pas pu être chargé.",
+      "empty": "Aucun test proposé en attente.",
+      "accept": "Accepter",
+      "refuse": "Refuser",
+      "reason-placeholder": "Motif (obligatoire en cas de refus)",
+      "recorded-title": "Verdicts enregistrés"
+    }
+  }
+}

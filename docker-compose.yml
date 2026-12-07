@@ -1,0 +1,56 @@
+# Local deployment of the Layered Data workshop (issue 05): the app
+# image plus PostgreSQL. The app publishes on host loopback only
+# (127.0.0.1:4173) - a reverse proxy on the host is the intended public
+# listener (docs/deployment.md).
+#
+# Run:  docker compose up --build
+# Needs a `.env` with POSTGRES_PASSWORD (copy .env.example).
+name: layered-data
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the container the server binds all interfaces on purpose:
+      # the published port routes through the container interface, and the
+      # host-side mapping below is loopback-only, so nothing is reachable
+      # off-host. Bare-metal runs keep the 127.0.0.1 code default.
+      HOST: 0.0.0.0
+      PORT: "4173"
+      NODE_ENV: production
+      # Consumed by the PostgreSQL store implementation from issue 06;
+      # until then the server serves from the in-memory store.
+      DATABASE_URL: postgresql://layered_data:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}@postgres:5432/layered_data
+    ports:
+      - "127.0.0.1:4173:4173"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: layered_data
+      POSTGRES_USER: layered_data
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # First-start schema initialization: the postgres image runs every
+      # *.sql file here once, in name order, on an empty data volume.
+      # Later milestones grow the schema by adding numbered files here.
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username layered_data --dbname layered_data"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

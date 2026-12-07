@@ -1,0 +1,152 @@
+/* Theme variables and base styles of the app shell (issue 09). The
+ * resolved theme lands on <html data-theme="...">; every color is a
+ * variable so both themes share one layout. Contrast pairs are chosen
+ * for WCAG AA (>= 4.5:1 for text) in both themes. */
+
+:root {
+  color-scheme: light;
+  --page-background: #f8fafc;
+  --page-foreground: #0f172a;
+  --surface-background: #ffffff;
+  --surface-foreground: #0f172a;
+  --accent: #15803d;
+  --accent-foreground: #ffffff;
+  --focus-ring: #14532d;
+  --border: #cbd5e1;
+  --error: #dc2626;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page-background: #0f172a;
+  --page-foreground: #f1f5f9;
+  --surface-background: #1e293b;
+  --surface-foreground: #f1f5f9;
+  --accent: #4ade80;
+  --accent-foreground: #052e16;
+  --focus-ring: #86efac;
+  --border: #475569;
+}
+
+body {
+  margin: 0;
+  background-color: var(--page-background);
+  color: var(--page-foreground);
+  font-family: system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-shell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--surface-background);
+  color: var(--surface-foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+.page-shell__main {
+  flex: 1;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+.theme-picker {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.theme-picker__option {
+  border: 1px solid var(--border);
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+.theme-picker__option[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--accent);
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+}
+
+.loading-state__spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: loading-state-spin 0.8s linear infinite;
+}
+
+@keyframes loading-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-state__spinner {
+    animation: none;
+  }
+}
+
+.toast-region {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 1;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+}
+
+.toast--error {
+  border-left-color: var(--error);
+}
+
+.toast__dismiss {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.25rem;
+  font: inherit;
+}
+
+.error-fallback {
+  padding: 2rem 1rem;
+}

@@ -1,0 +1,51 @@
+{
+  "app": {
+    "health": {
+      "loading": "Loading…",
+      "ok": "Service available",
+      "error": "Service unavailable"
+    }
+  },
+  "messages": {
+    "provides": "Layer {{layer}} provides {{key}}.",
+    "expectation-violated": "Expectation violated: expected {{expected}}, got {{actual}}.",
+    "built-in-occupied": "{{name}} is a built-in layer and cannot be overwritten.",
+    "built-in-edited": "{{name}} is a built-in layer and cannot be edited.",
+    "probe-failed": "The health probe failed"
+  },
+  "toast": {
+    "dismiss": "Dismiss"
+  },
+  "error-boundary": {
+    "reload": "Reload"
+  },
+  "theme": {
+    "picker": {
+      "label": "Theme"
+    },
+    "choice": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    }
+  },
+  "auth": {
+    "panel": {
+      "sign-in": "Sign in",
+      "sign-out": "Sign out"
+    }
+  },
+  "review": {
+    "page": {
+      "title": "Daily review",
+      "sign-in-required": "Sign in to review the pending proposed daily tests.",
+      "loading": "Loading…",
+      "error": "The review panel failed to load.",
+      "empty": "No pending proposed test.",
+      "accept": "Accept",
+      "refuse": "Refuse",
+      "reason-placeholder": "Reason (required on refusal)",
+      "recorded-title": "Recorded verdicts"
+    }
+  }
+}

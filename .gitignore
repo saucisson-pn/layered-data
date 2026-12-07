@@ -7,6 +7,10 @@ build/
 dist/
 wheels/
 
+# Node (npm scaffold of issue 02): the lockfile is COMMITTED, the
+# installed tree is not.
+node_modules/
+
 # Environments
 .venv/
 .env
@@ -39,3 +43,6 @@ htmlcov/
 # Windows NTFS alternate-data-stream artifacts, never tracked
 # (zone identifiers ride along file copies from Windows checkouts).
 *Zone.Identifier
+
+# Local smoke-test leftovers (issue 02)
+.server-smoke.log

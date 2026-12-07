@@ -1,0 +1,18 @@
+id: v-74
+pull_request: 74
+issue: 7
+summary: >-
+  Adds the daily deployment pipeline: merging this PR to daily fires the
+  first real deployment, which replaces the legacy app on
+  layered-data.linard.fr with the current daily build (loopback-only app
+  container behind the existing nginx/TLS proxy).
+steps:
+  - Merge PR #74 into daily; the deploy-daily workflow runs on the push.
+  - Open https://layered-data.linard.fr/ and confirm the daily build is served (HTTP 200).
+  - Call https://layered-data.linard.fr/api/health and confirm the JSON payload reports status ok.
+  - On the VPS, confirm the app container runs on loopback only: docker ps shows 127.0.0.1:8791->8791 for layered-data-pn-app.
+deep_link: https://layered-data.linard.fr/api/health
+oracles:
+  - CI quality gate and security gates green on the PR head.
+  - Canary SSH check (deploy user, openssh-format key) executed green in the workflow.
+  - Rollback path: docker start repo-atelier-1 restores the legacy deployment.

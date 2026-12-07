@@ -2,6 +2,7 @@
 # CI compares the tracked root against this list and fails on any
 # entry present below but absent here. Comments start with #.
 # A new top-level entry is an ADR-worthy decision (ADR-0001).
+.dockerignore
 .editorconfig
 .env.example
 .github
@@ -10,10 +11,14 @@
 .python-version
 .vibe
 AGENTS.md
+Dockerfile
 LICENSE
 Makefile
 README.md
 allowed-root.txt
+docker
+docker-compose.dev.yml
+docker-compose.yml
 docs
 # The corpus of item 10 (formalisms/), listed from its issue
 # contract so the root-inventory gate stays green on its first commit.
@@ -32,3 +37,9 @@ package.json
 tsconfig.json
 tsconfig.node.json
 vite.config.ts
+# Product directories of the issue 02 scaffold (ADR-0100): src/ is the
+# Vite + React frontend in onion layers, server/ the dependency-free
+# Node server, harnesses/ the product test and check harnesses.
+src
+server
+harnesses
