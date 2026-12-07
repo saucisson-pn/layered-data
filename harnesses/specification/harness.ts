@@ -1826,10 +1826,17 @@ const obligations: Obligation[] = [
           { kind: "algorithm-without-contract", tag: "arbre" },
         ],
       });
-      // A contract without an algorithm: the ghost label.
+      // A contract without an algorithm: the ghost label. The spread
+      // base is the registry's own specification - a RawValue at the
+      // type level, a dictionary at runtime; the guard spells the
+      // narrowing the checker demands.
+      const contractsBase = registryTrees()["check-registry"]?.["specification"];
       const ghost = domain.makeSpace({
         "check-registry": {
-          specification: { ...registryTrees()["check-registry"]?.["specification"], ghost: registryContractOf("root") },
+          specification: {
+            ...(isDictionary(contractsBase) ? contractsBase : {}),
+            ghost: registryContractOf("root"),
+          },
         },
         sb: {},
       });
