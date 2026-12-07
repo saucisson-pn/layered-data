@@ -164,22 +164,6 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
     en: () =>
       "cycle guard: the closure re-entered itself and returned an empty list",
   },
-  "no-concrete-target": {
-    en: () =>
-      "a refinement entry designates no concrete target - its address has no raw node and its closure is empty",
-  },
-  "ref-not-found": {
-    en: (parameters) =>
-      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to nothing",
-  },
-  "ref-scalar": {
-    en: (parameters) =>
-      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to a scalar, not an address",
-  },
-  "entry-not-designating": {
-    en: (parameters) =>
-      "a refinement entry is not a designation: " + text({ parameters, key: "entry" }),
-  },
   // ---- checks and validation (rebuild plan item 15) ----
   "label-unknown": {
     en: (parameters) =>
@@ -360,6 +344,22 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
       text({ parameters, key: "expected" }) +
       ", lu " +
       text({ parameters, key: "read" }),
+  },
+  "no-concrete-target": {
+    en: () =>
+      "a refinement entry designates no concrete target - its address has no raw node and its closure is empty",
+  },
+  "ref-not-found": {
+    en: (parameters) =>
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to nothing",
+  },
+  "ref-scalar": {
+    en: (parameters) =>
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to a scalar, not an address",
+  },
+  "entry-not-designating": {
+    en: (parameters) =>
+      "a refinement entry is not a designation: " + text({ parameters, key: "entry" }),
   },
 };
 
