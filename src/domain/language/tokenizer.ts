@@ -95,7 +95,7 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
     let margin = 0;
     while (margin < rawLine.length && rawLine[margin] === " ") margin++;
     if (rawLine[margin] === "\t") {
-      return { tokens, diagnostic: fact("tab-in-indentation", { line: lineNumber }) };
+      return { tokens, diagnostic: fact({ code: "tab-in-indentation", params: { line: lineNumber } }) };
     }
     const topMargin = (): number => margins[margins.length - 1] ?? 0;
     const body = rawLine.slice(margin);
@@ -137,10 +137,10 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
       if (topMargin() !== margin) {
         return {
           tokens,
-          diagnostic: fact("inconsistent-indentation", {
+          diagnostic: fact({ code: "inconsistent-indentation", params: {
             line: lineNumber,
             margin,
-          }),
+          } }),
         };
       }
     }
@@ -157,14 +157,14 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
       // comment travels as a note.
       if (character === "/" && body[cursor + 1] === "/") break;
       if (character === "{" || character === "}") {
-        return { tokens, diagnostic: fact("brace-in-source", { line: lineNumber }) };
+        return { tokens, diagnostic: fact({ code: "brace-in-source", params: { line: lineNumber } }) };
       }
       // ---- a string: no escapes, the quote closes on the same line
       if (character === '"') {
         let end = cursor + 1;
         while (body[end] !== '"') {
           if (body[end] === undefined) {
-            return { tokens, diagnostic: fact("unterminated-string", { line: lineNumber }) };
+            return { tokens, diagnostic: fact({ code: "unterminated-string", params: { line: lineNumber } }) };
           }
           end++;
         }
@@ -184,7 +184,7 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
       if (character === "[" && body[cursor + 1] === "[") {
         const close = body.indexOf("]]", cursor + 2);
         if (close === -1) {
-          return { tokens, diagnostic: fact("unterminated-code", { line: lineNumber }) };
+          return { tokens, diagnostic: fact({ code: "unterminated-code", params: { line: lineNumber } }) };
         }
         tokens.push({ kind: "code", text: body.slice(cursor + 2, close), line: lineNumber });
         cursor = close + 2;
@@ -239,7 +239,7 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
       }
       return {
         tokens,
-        diagnostic: fact("unexpected-character", { line: lineNumber, character }),
+        diagnostic: fact({ code: "unexpected-character", params: { line: lineNumber, character } }),
       };
     }
   }

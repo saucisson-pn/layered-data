@@ -28,6 +28,7 @@ import {
   type LanguageLayer,
   type LanguageValue,
 } from "./parser.ts";
+import { NOTE_KEY_PREFIX, GUARD_KEY_PREFIX } from "../specialKeys.ts";
 import { expandCitations } from "./citations.ts";
 
 /** One declared act of the language, indexed for the shadow
@@ -122,7 +123,7 @@ const emit = ({
   declarations: Declaration[];
 }): void => {
   for (const act of acts) {
-    if (act.notes !== undefined) output["__note:" + noteKeyOfAct(act)] = makeNote(act.notes);
+    if (act.notes !== undefined) output[NOTE_KEY_PREFIX + noteKeyOfAct(act)] = makeNote(act.notes);
     // ---- the bind: the slot takes the place of its first act
     if (act.kind === "bind") {
       if (!isDictionary(output.bindings)) output.bindings = {};
@@ -173,7 +174,7 @@ const emit = ({
     }
     // ---- the member: the declaration table first, then the value
     declarations.push({ layer, path, key: act.key, mode: act.mode });
-    if (act.guard !== null) output["__when:" + act.key] = guardToRaw(act.guard);
+    if (act.guard !== null) output[GUARD_KEY_PREFIX + act.key] = guardToRaw(act.guard);
     if (act.block !== null) {
       const childNode: RawTree = {};
       if (act.refines !== null) {

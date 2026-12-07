@@ -26,8 +26,8 @@ export interface MessageFact {
   params?: MessageParams;
 }
 
-/** Build a fact: fact("tab-in-indentation", { line: 3 }). */
-export function fact(code: string, params?: MessageParams): MessageFact {
+/** Build a fact: fact({ code: "tab-in-indentation", params: { line: 3 } }). */
+export function fact({ code, params }: { code: string; params?: MessageParams }): MessageFact {
   if (params === undefined) return { code };
   return { code, params };
 }
@@ -42,8 +42,8 @@ export type MessageTemplate = {
 
 /** Parameter access - a missing parameter renders as the empty string
  * rather than crashing a dump. */
-function text(params: MessageParams, key: string): string {
-  const value = params[key];
+function text({ parameters, key }: { parameters: MessageParams; key: string }): string {
+  const value = parameters[key];
   return value === undefined ? "" : String(value);
 }
 
@@ -56,92 +56,108 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
   // ---- tokenizer diagnostics (the .ld language, item 14) ----
   "tab-in-indentation": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": tab refused - indentation counts in spaces",
+      "l." + text({ parameters, key: "line" }) + ": tab refused - indentation counts in spaces",
   },
   "inconsistent-indentation": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": inconsistent indentation - no block opens at " +
-      text(parameters, "margin") +
+      text({ parameters, key: "margin" }) +
       " space(s)",
   },
   "brace-in-source": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": brace refused - the language lives on indentation",
+      "l." + text({ parameters, key: "line" }) + ": brace refused - the language lives on indentation",
   },
   "unterminated-string": {
-    en: (parameters) => "l." + text(parameters, "line") + ": unterminated string",
+    en: (parameters) => "l." + text({ parameters, key: "line" }) + ": unterminated string",
   },
   "unterminated-code": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": unterminated display body - it closes with ]] on the same line",
   },
   "unexpected-character": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": unexpected character '" + text(parameters, "character") + "'",
+      "l." + text({ parameters, key: "line" }) + ": unexpected character '" + text({ parameters, key: "character" }) + "'",
   },
   // ---- parser diagnostics (the .ld language, item 14) ----
   "token-expected": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": expected '" +
-      text(parameters, "expected") +
+      text({ parameters, key: "expected" }) +
       "', got '" +
-      text(parameters, "got") +
+      text({ parameters, key: "got" }) +
       "'",
   },
   "name-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": name expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": name expected, got '" + text({ parameters, key: "got" }) + "'",
   },
   "value-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": value expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": value expected, got '" + text({ parameters, key: "got" }) + "'",
+  },
+  "malformed-number": {
+    en: (parameters) =>
+      "l." +
+      text({ parameters, key: "line" }) +
+      ": malformed number '" +
+      text({ parameters, key: "literal" }) +
+      "' - one decimal point at most",
+  },
+  "major-pin-integer-expected": {
+    en: (parameters) =>
+      "l." +
+      text({ parameters, key: "line" }) +
+      ": a major pin is a non-negative integer - '" +
+      text({ parameters, key: "got" }) +
+      "' pins nothing",
   },
   "fn-outside-display": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": a display function is legal only inside a display block of a view - no code slot here",
   },
   "comparison-operator-expected": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": comparison operator expected, got '" +
-      text(parameters, "got") +
+      text({ parameters, key: "got" }) +
       "'",
   },
   "check-definition-single-name": {
-    en: (parameters) => "l." + text(parameters, "line") + ": a check definition names ONE check",
+    en: (parameters) => "l." + text({ parameters, key: "line" }) + ": a check definition names ONE check",
   },
   "definition-string-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": '" + text(parameters, "field") + "' expects a string",
+      "l." + text({ parameters, key: "line" }) + ": '" + text({ parameters, key: "field" }) + "' expects a string",
   },
   "definition-field-unknown": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": unknown definition field '" +
-      text(parameters, "field") +
+      text({ parameters, key: "field" }) +
       "'",
   },
   "judgment-field-unknown": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": unknown judgment field '" + text(parameters, "field") + "'",
+      "l." + text({ parameters, key: "line" }) + ": unknown judgment field '" + text({ parameters, key: "field" }) + "'",
   },
   "layer-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": expected 'layer', got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": expected 'layer', got '" + text({ parameters, key: "got" }) + "'",
   },
   "act-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": act expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": act expected, got '" + text({ parameters, key: "got" }) + "'",
   },
 };
 
