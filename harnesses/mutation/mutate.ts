@@ -32,7 +32,12 @@ const COPIED_ENTRIES = ["src", "server", "harnesses", "formalisms", "package.jso
 
 // The kernel threshold, measured before it was written: 84 of 92
 // mutants killed (91.3%) over the whole src/domain tree at the
-// establishing head of issue 17. Five survivors are equivalent:
+// establishing head of issue 17, and measured again at the fix
+// head of the introducing pull request once the review hardened
+// the judge (the baseline gate below, the string mutant leaving
+// the import specifiers alone): the same 84 of 92, every kill
+// now a behavior the assertions caught, none a load failure.
+// Five survivors are equivalent:
 // they mutate digits inside comments, brand strings inside type
 // annotations (both erased at run time), or the citation pass
 // reset (the expansion is idempotent, the extra passes answer
@@ -51,14 +56,20 @@ interface Mutation {
   readonly to: string;
 }
 
-// One replacement per mutant, applied at every match.
+// One replacement per mutant, applied at every match. The
+// string-literal mutant leaves the module specifiers alone
+// (review of PR #100): every specifier in the domain follows the
+// `from "..."` form (measured - no bare imports, no dynamic
+// imports with literal specifiers), and a mutated import is a
+// load failure, not a behavior - it kills the file for free and
+// inflates the score with kills no assertion ever made.
 const MUTATIONS: readonly Mutation[] = [
   { name: "equality-flip", from: /===/g, to: "!==" },
   { name: "and-or-swap", from: /&&/g, to: "||" },
   { name: "or-and-swap", from: /\|\|/g, to: "&&" },
   { name: "true-flip", from: /\btrue\b/g, to: "false" },
   { name: "false-flip", from: /\bfalse\b/g, to: "true" },
-  { name: "string-literal", from: /"([^"]*)"/g, to: '"mutated"' },
+  { name: "string-literal", from: /(?<!from )"([^"]*)"/g, to: '"mutated"' },
   { name: "numeric-increment", from: /\b(\d+)\b/g, to: "$1$1" },
   { name: "return-null", from: /return /g, to: "return undefined as never; void " },
 ];
@@ -157,6 +168,19 @@ interface GroupScore {
 }
 
 async function judgeGroup(group: TargetGroup, workspace: string): Promise<GroupScore> {
+  // The judge must be sound before it judges: the suite runs once
+  // on the unmutated sources, and a failure here aborts the group
+  // loudly - a judge that cannot pass on the real kernel kills
+  // every mutant for free and the score would be a vacuous 100%
+  // (review of PR #100). The workspace is pristine here: no mutant
+  // has been written yet.
+  const baseline = await runSuite(group, workspace);
+  if (!baseline) {
+    throw new Error(
+      "mutation(" + group.name + "): the judging suite does not pass on the unmutated sources - " +
+        "every mutant would die for free and the score would be vacuous, the gate refuses to measure a broken judge",
+    );
+  }
   const mutants = buildMutants(group);
   if (mutants.length === 0) {
     throw new Error("mutation(" + group.name + "): no mutants produced - the harness is placebo, failing");
@@ -224,3 +248,4 @@ async function main(): Promise<void> {
 }
 
 void main();
+
