@@ -143,6 +143,27 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
     en: (parameters) =>
       "l." + text(parameters, "line") + ": act expected, got '" + text(parameters, "got") + "'",
   },
+  // ---- space kernel diagnostics (rebuild plan item 13) ----
+  "cycle-guard": {
+    en: () =>
+      "cycle guard: the closure re-entered itself and returned an empty list",
+  },
+  "no-concrete-target": {
+    en: () =>
+      "a refinement entry designates no concrete target - its address has no raw node and its closure is empty",
+  },
+  "ref-not-found": {
+    en: (parameters) =>
+      "the refinement entry '" + text(parameters, "ref") + "' resolves to nothing",
+  },
+  "ref-scalar": {
+    en: (parameters) =>
+      "the refinement entry '" + text(parameters, "ref") + "' resolves to a scalar, not an address",
+  },
+  "entry-not-designating": {
+    en: (parameters) =>
+      "a refinement entry is not a designation: " + text(parameters, "entry"),
+  },
 };
 
 /** Render a fact into a language. An unknown code renders as the code

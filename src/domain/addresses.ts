@@ -37,6 +37,25 @@ export class LayerReference {
   }
 }
 
+/** An address: a layer and a path within it - the pair every read,
+ * closure and anchor of the space kernel walks (rebuild plan item
+ * 13; specification section 2). */
+export type Address = [LayerName, LayerPath];
+
+/** An address view: the internal product of a read - the sub-address
+ * or the designated node a key opened, always re-rooted in the
+ * reading layer (specification section 1: AddrView; section 6). It
+ * is never posited in data, only ever returned. */
+export class AddressView {
+  readonly layer: LayerName;
+  readonly path: LayerPath;
+
+  constructor(layer: LayerName, path: LayerPath) {
+    this.layer = layer;
+    this.path = path;
+  }
+}
+
 /** The raw tree of one layer, as the compiler emits it. */
 export type RawTree = { [key: string]: RawValue };
 
