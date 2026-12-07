@@ -22,6 +22,7 @@ function makeRandom(seed: number): () => number {
 void describe("matchRoute", () => {
   void it("routes the root to the landing page", () => {
     assert.deepEqual(matchRoute(pathname("/")), { kind: "landing" });
+    assert.deepEqual(matchRoute(pathname("/review")), { kind: "review" });
   });
 
   void it("routes every other path to NotFound", () => {
@@ -40,7 +41,7 @@ void describe("matchRoute", () => {
         path += alphabet[Math.floor(random() * alphabet.length)] ?? "a";
       }
       const route = matchRoute(pathname(path));
-      assert.equal(route.kind, path === "/" ? "landing" : "not-found");
+      assert.equal(route.kind, path === "/" ? "landing" : path === "/review" ? "review" : "not-found");
     }
   });
 });

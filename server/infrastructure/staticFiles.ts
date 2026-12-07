@@ -25,8 +25,10 @@ export interface ServeStaticOptions {
 }
 
 // Serves the built frontend from staticRoot. The resolved path must
-// stay inside staticRoot (path traversal guard); a missing file is a
-// truthful 404, not a fallback to index.html.
+// stay inside staticRoot (path traversal guard). A missing file is a
+// truthful 404, except for the SPA fallback (issue 21): a document
+// request (Accept: text/html) outside /api/ falls back to index.html so
+// the client-side routes (/review) survive a direct load or refresh.
 
 /**
  * Serves one static file, guarding path traversal (403) and reporting
@@ -51,6 +53,10 @@ export async function serveStatic(options: ServeStaticOptions): Promise<void> {
   try {
     info = await stat(filePath);
   } catch (error) {
+    if (wantsSpaFallback({ request, pathname })) {
+      await serveFile({ response, filePath: resolve(root, "index.html"), contentType: CONTENT_TYPES[".html"] as string });
+      return;
+    }
     throw new HttpError({
       status: HTTP_STATUS_NOT_FOUND,
       code: "not-found",
@@ -66,6 +72,27 @@ export async function serveStatic(options: ServeStaticOptions): Promise<void> {
     });
   }
   const contentType = CONTENT_TYPES[extname(filePath)] ?? "application/octet-stream";
+  await serveFile({ response, filePath, contentType });
+}
+
+/** Whether a missing file is a document request eligible for the SPA fallback. */
+function wantsSpaFallback(options: { readonly request: IncomingMessage; readonly pathname: string }): boolean {
+  const { request, pathname } = options;
+  if (pathname.startsWith("/api/")) {
+    return false;
+  }
+  const accept = request.headers.accept;
+  return typeof accept === "string" && accept.includes("text/html");
+}
+
+/** Streams one file with its content type. */
+async function serveFile(options: {
+  readonly response: ServerResponse;
+  readonly filePath: string;
+  readonly contentType: string;
+}): Promise<void> {
+  const { response, filePath, contentType } = options;
+  const info = await stat(filePath);
   response.writeHead(HTTP_STATUS_OK, { "content-type": contentType, "content-length": info.size });
   createReadStream(filePath).pipe(response);
 }
