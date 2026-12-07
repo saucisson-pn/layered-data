@@ -7,6 +7,7 @@ import { CONSOLE_SINK, logEvent, setLogSink } from "./infrastructure/logging.ts"
 import { createFetchResourceLoader, initI18n } from "./infrastructure/i18n.ts";
 import { createHealthClient } from "./infrastructure/api/healthClient.ts";
 import { createAuthClient } from "./infrastructure/api/authClient.ts";
+import { createPullRequestsSource, createVerdictsClient } from "./infrastructure/api/reviewClient.ts";
 import {
   SYSTEM_DARK_QUERY,
   applyResolvedTheme,
@@ -33,6 +34,8 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     }
     const probe = createHealthClient({ baseUrl });
     const authProbe = createAuthClient({ baseUrl });
+    const reviewSource = createPullRequestsSource();
+    const reviewVerdicts = createVerdictsClient({ baseUrl });
     const toasts = createToastService();
     const theme: ThemeController = createThemeController({
       store: createLocalStorageThemeStore({ storage: window.localStorage }),
@@ -45,7 +48,7 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     createRoot(container).render(
       <StrictMode>
         <ErrorBoundary>
-          <App probe={probe} authProbe={authProbe} theme={theme} toasts={toasts} />
+          <App probe={probe} authProbe={authProbe} reviewSource={reviewSource} reviewVerdicts={reviewVerdicts} theme={theme} toasts={toasts} />
         </ErrorBoundary>
       </StrictMode>,
     );

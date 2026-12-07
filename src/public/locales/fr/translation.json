@@ -34,5 +34,18 @@
       "sign-in": "Se connecter",
       "sign-out": "Se déconnecter"
     }
+  },
+  "review": {
+    "page": {
+      "title": "Revue quotidienne",
+      "sign-in-required": "Connectez-vous pour passer en revue les tests proposés en attente.",
+      "loading": "Chargement…",
+      "error": "Le panneau de revue n'a pas pu être chargé.",
+      "empty": "Aucun test proposé en attente.",
+      "accept": "Accepter",
+      "refuse": "Refuser",
+      "reason-placeholder": "Motif (obligatoire en cas de refus)",
+      "recorded-title": "Verdicts enregistrés"
+    }
   }
 }

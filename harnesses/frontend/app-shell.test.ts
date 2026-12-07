@@ -10,6 +10,7 @@ import { initI18n } from "../../src/infrastructure/i18n.ts";
 import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
 import type { HealthProbe } from "../../src/services/health.ts";
 import type { AuthProbe } from "../../src/services/auth.ts";
+import type { PullRequestsSource, VerdictsPort } from "../../src/services/reviewPanel.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ReactElement } from "react";
@@ -18,6 +19,8 @@ import type { ReactElement } from "react";
 interface AppPropsShape {
   readonly probe: HealthProbe;
   readonly authProbe: AuthProbe;
+  readonly reviewSource: PullRequestsSource;
+  readonly reviewVerdicts: VerdictsPort;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -47,6 +50,13 @@ const STUB_PROBE: HealthProbe = { fetchHealthPayload: () => new Promise(() => {}
 /** An auth probe that never resolves: the login panel stays on loading in a static render. */
 const STUB_AUTH_PROBE: AuthProbe = { fetchMePayload: () => new Promise(() => {}) };
 
+/** Review ports that never resolve: the review page stays on loading in a static render. */
+const STUB_REVIEW_SOURCE: PullRequestsSource = { listOpen: () => new Promise(() => {}) };
+const STUB_REVIEW_VERDICTS: VerdictsPort = {
+  listVerdicts: () => new Promise(() => {}),
+  recordVerdict: () => new Promise(() => {}),
+};
+
 /** A theme controller stub resolving to light; the static render never calls setChoice. */
 const STUB_THEME: ThemeController = {
   getChoice: () => "system",
@@ -67,7 +77,14 @@ const STUB_TOASTS: ToastService = {
 /** Loads the real App component through Vite SSR and renders it statically. */
 async function renderShell(server: ViteDevServer): Promise<string> {
   const module = (await server.ssrLoadModule(resolve("src/App.tsx"))) as { App: AppComponent };
-  return renderToStaticMarkup(createElement(module.App, { probe: STUB_PROBE, authProbe: STUB_AUTH_PROBE, theme: STUB_THEME, toasts: STUB_TOASTS }));
+  return renderToStaticMarkup(createElement(module.App, {
+        probe: STUB_PROBE,
+        authProbe: STUB_AUTH_PROBE,
+        reviewSource: STUB_REVIEW_SOURCE,
+        reviewVerdicts: STUB_REVIEW_VERDICTS,
+        theme: STUB_THEME,
+        toasts: STUB_TOASTS,
+      }));
 }
 
 void describe("app shell localization", () => {

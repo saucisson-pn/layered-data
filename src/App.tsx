@@ -6,6 +6,8 @@ import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
 import type { AuthProbe } from "./services/auth.ts";
 import type { AuthState } from "./models/auth.ts";
+import type { PullRequestsSource, VerdictsPort } from "./services/reviewPanel.ts";
+import { ReviewPage } from "./presentation/pages/ReviewPage.tsx";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
@@ -30,6 +32,8 @@ import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 export interface AppProps {
   readonly probe: HealthProbe;
   readonly authProbe: AuthProbe;
+  readonly reviewSource: PullRequestsSource;
+  readonly reviewVerdicts: VerdictsPort;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -38,7 +42,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -47,6 +51,8 @@ export function App(props: AppProps): ReactElement {
 interface AppShellProps {
   readonly probe: HealthProbe;
   readonly authProbe: AuthProbe;
+  readonly reviewSource: PullRequestsSource;
+  readonly reviewVerdicts: VerdictsPort;
   readonly theme: ThemeController;
 }
 
@@ -110,7 +116,15 @@ function AppShell(props: AppShellProps): ReactElement {
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
       <PageShell resolved={resolved} theme={props.theme} auth={auth}>
-        {health === undefined ? <LoadingState /> : route.kind === "landing" ? <LandingPage /> : <NotFoundPage />}
+        {health === undefined ? (
+          <LoadingState />
+        ) : route.kind === "landing" ? (
+          <LandingPage />
+        ) : route.kind === "review" ? (
+          <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
+        ) : (
+          <NotFoundPage />
+        )}
       </PageShell>
     </div>
   );
