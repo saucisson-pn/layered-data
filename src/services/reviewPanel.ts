@@ -7,7 +7,7 @@ import type { ProposedTest, ProposedTestId, PullRequestNumber, VerdictRecordView
 
 /** One open pull request as the panel needs it. */
 export interface OpenPullRequest {
-  readonly number: number;
+  readonly number: PullRequestNumber;
   readonly body: string;
 }
 

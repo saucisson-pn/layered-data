@@ -166,8 +166,8 @@ void describe("loadPendingTests service", () => {
     const source: PullRequestsSource = {
       listOpen: () =>
         Promise.resolve([
-          { number: 91, body: "- pr-91-1: one\n- pr-91-2: two" },
-          { number: 92, body: "- pr-92-1: three" },
+          { number: pullRequestNumber(91), body: "- pr-91-1: one\n- pr-91-2: two" },
+          { number: pullRequestNumber(92), body: "- pr-92-1: three" },
         ]),
     };
     const verdicts: VerdictsPort = {

@@ -1,6 +1,7 @@
 import type { BaseUrl } from "../../models/url.ts";
 import { ReviewPanelError } from "../../services/reviewPanel.ts";
 import type { PullRequestsSource, VerdictInput, VerdictsPort } from "../../services/reviewPanel.ts";
+import { pullRequestNumber } from "../../models/reviewPanel.ts";
 
 /** Path of the verdicts endpoint, shared with the server route table. */
 export const REVIEW_VERDICTS_ENDPOINT_PATH = "/api/review-verdicts";
@@ -21,13 +22,12 @@ function isOpenPullRequestPayload(value: unknown): value is { number: number; bo
 /**
  * The GitHub-API PullRequestsSource: the repository is public, so the
  * open pull requests and their bodies (which carry the proposed daily
- * tests) are readable without a token. Named parameters only.
+ * tests) are readable without a token.
  */
-export function createPullRequestsSource(options?: { readonly url?: string }): PullRequestsSource {
-  const url = options?.url ?? OPEN_PULL_REQUESTS_URL;
+export function createPullRequestsSource(): PullRequestsSource {
   return {
     async listOpen() {
-      const response = await fetch(url, { headers: { accept: "application/vnd.github+json" } });
+      const response = await fetch(OPEN_PULL_REQUESTS_URL, { headers: { accept: "application/vnd.github+json" } });
       if (!response.ok) {
         throw new ReviewPanelError(`pull requests listing failed with status ${response.status}`, { status: response.status });
       }
@@ -35,7 +35,10 @@ export function createPullRequestsSource(options?: { readonly url?: string }): P
       if (!Array.isArray(payload)) {
         throw new ReviewPanelError("pull requests listing is not an array");
       }
-      return payload.filter(isOpenPullRequestPayload).map((entry) => ({ number: entry.number, body: entry.body ?? "" }));
+      return payload.filter(isOpenPullRequestPayload).map((entry) => ({
+        number: pullRequestNumber(entry.number),
+        body: entry.body ?? "",
+      }));
     },
   };
 }
