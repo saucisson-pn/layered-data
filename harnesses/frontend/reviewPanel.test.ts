@@ -37,6 +37,15 @@ void describe("review panel domain", () => {
       parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", pull_request: -3, verdict: "accepted", reason: null, decided_at: "2026-12-06T10:00:00.000Z" }] }),
       undefined,
     );
+    // ADR-0102: a refusal without a non-empty reason is rejected.
+    assert.equal(
+      parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", pull_request: 90, verdict: "refused", reason: null, decided_at: "2026-12-06T10:00:00.000Z" }] }),
+      undefined,
+    );
+    assert.equal(
+      parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", pull_request: 90, verdict: "refused", reason: "  ", decided_at: "2026-12-06T10:00:00.000Z" }] }),
+      undefined,
+    );
     assert.equal(parseVerdictsPage({}), undefined);
     assert.equal(parseVerdictsPage(null), undefined);
   });

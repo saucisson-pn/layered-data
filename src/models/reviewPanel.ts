@@ -96,7 +96,8 @@ function isVerdictRecordWire(value: unknown): value is VerdictRecordWire {
     Number.isInteger(record.pull_request) &&
     record.pull_request > 0 &&
     (record.verdict === "accepted" || record.verdict === "refused") &&
-    (typeof record.reason === "string" || record.reason === null) &&
+    // ADR-0102 contract: a refusal carries a mandatory non-empty reason.
+    (record.verdict === "refused" ? typeof record.reason === "string" && record.reason.trim() !== "" : typeof record.reason === "string" || record.reason === null) &&
     typeof record.decided_at === "string"
   );
 }
