@@ -4,6 +4,7 @@ import { HttpError } from "../models/errors.ts";
 import { matchRoute } from "./router.ts";
 import type { RouteCall, RouteContext, RouteHandler, RouteKey } from "./router.ts";
 import {
+  applySecurityHeaders,
   HTTP_STATUS_INTERNAL,
   HTTP_STATUS_METHOD_NOT_ALLOWED,
   HTTP_STATUS_NOT_FOUND,
@@ -24,6 +25,10 @@ export interface AppServerOptions {
 // calls, with truthful status codes (400/404/405/500) and the typed
 // error payload on every failure. Each section narrates a structured
 // DEBUG event pinned by the HTTP harness. Static files are GET-only.
+// HEAD is answered as the GET it describes (issue 24): the routing
+// method is the request method with HEAD mapped to GET, so every
+// served path answers HEAD 200 with no body, while the request log
+// keeps the real method. Node suppresses response bodies on HEAD.
 
 /** Creates the node:http server of the application. */
 export function createAppServer(options: AppServerOptions): Server {
@@ -62,15 +67,22 @@ async function handleRequest(call: HandleRequestCall): Promise<void> {
   const { request, response, options } = call;
   const pathname = requestPathname(request);
   const method = request.method ?? "GET";
+  const routingMethod = method === "HEAD" ? "GET" : method;
+  applySecurityHeaders(response);
   logEvent({ level: "DEBUG", event: "http.request", fields: { method, pathname } });
-  const match = matchRoute({ routes: options.routes, method, pathname });
+  const match = matchRoute({ routes: options.routes, method: routingMethod, pathname });
   if (match.kind === "handler") {
     const routeCall: RouteCall = { request, response, context: options.context };
     await match.handler(routeCall);
     return;
   }
   if (match.kind === "method-not-allowed") {
-    response.setHeader("allow", match.allowedMethods.join(", "));
+    // HEAD is served as GET everywhere, so a resource that allows GET
+    // also allows HEAD: the allow header advertises both, truthfully.
+    const allowed = match.allowedMethods.includes("GET")
+      ? [...match.allowedMethods, "HEAD"]
+      : match.allowedMethods;
+    response.setHeader("allow", allowed.join(", "));
     sendError({
       response,
       error: new HttpError({
@@ -93,8 +105,8 @@ async function handleRequest(call: HandleRequestCall): Promise<void> {
       });
       return;
     }
-    if (method !== "GET") {
-      response.setHeader("allow", "GET");
+    if (routingMethod !== "GET") {
+      response.setHeader("allow", "GET, HEAD");
       sendError({
         response,
         error: new HttpError({
