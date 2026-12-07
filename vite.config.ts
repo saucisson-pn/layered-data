@@ -87,8 +87,12 @@ function fillPolygon(target: RasterTarget, polygon: readonly PixelPoint[], color
     const scan = y + 0.5;
     const crossings: number[] = [];
     for (let i = 0; i < polygon.length; i += 1) {
-      const a = polygon[i] ?? [0, 0];
-      const b = polygon[(i + 1) % polygon.length] ?? [0, 0];
+      // Annotated as PixelPoint: without the annotation the fallback
+      // literal infers number[], so every element read below becomes
+      // possibly undefined under noUncheckedIndexedAccess and the
+      // typecheck fails (found by CI round 1).
+      const a: PixelPoint = polygon[i] ?? [0, 0];
+      const b: PixelPoint = polygon[(i + 1) % polygon.length] ?? [0, 0];
       if ((a[1] <= scan && b[1] > scan) || (b[1] <= scan && a[1] > scan)) {
         crossings.push(a[0] + ((scan - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
       }
@@ -131,8 +135,8 @@ function fillCircle(target: RasterTarget, center: PixelPoint, radius: number, co
 function strokePolyline(target: RasterTarget, points: readonly PixelPoint[], width: number, color: readonly [number, number, number]): void {
   const half = width / 2;
   for (let i = 0; i + 1 < points.length; i += 1) {
-    const a = points[i] ?? [0, 0];
-    const b = points[i + 1] ?? [0, 0];
+    const a: PixelPoint = points[i] ?? [0, 0];
+    const b: PixelPoint = points[i + 1] ?? [0, 0];
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const length = Math.hypot(dx, dy);
