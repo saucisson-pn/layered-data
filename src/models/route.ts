@@ -3,7 +3,7 @@
 // the shell has two routes and the matcher is exhaustive on them.
 
 /** The routes of the app shell. */
-export type Route = { readonly kind: "landing" } | { readonly kind: "not-found" };
+export type Route = { readonly kind: "landing" } | { readonly kind: "review" } | { readonly kind: "not-found" };
 
 /** A URL pathname, produced by the pathname validator only. */
 export type Pathname = string & { readonly __pathname: "Pathname" };
@@ -18,8 +18,15 @@ export function pathname(value: string): Pathname {
 
 /**
  * Matches a pathname to its route: the root is the landing shell,
- * every other path is the NotFound page.
+ * /review is the authenticated review panel (issue 21), every other
+ * path is the NotFound page.
  */
 export function matchRoute(path: Pathname): Route {
-  return path === "/" ? { kind: "landing" } : { kind: "not-found" };
+  if (path === "/") {
+    return { kind: "landing" };
+  }
+  if (path === "/review") {
+    return { kind: "review" };
+  }
+  return { kind: "not-found" };
 }
