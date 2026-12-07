@@ -10,6 +10,12 @@ export const REVIEW_VERDICTS_ENDPOINT_PATH = "/api/review-verdicts";
 export const OPEN_PULL_REQUESTS_URL =
   "https://api.github.com/repos/saucisson-pn/layered-data/pulls?state=open&per_page=100";
 
+/** HTTP status of an anonymous answer, named once. */
+export const HTTP_STATUS_UNAUTHORIZED = 401;
+
+/** The verdicts page size requested by the panel (one page, all records). */
+export const VERDICTS_PAGE_LIMIT = 200;
+
 /** Type guard for one open pull request as returned by the GitHub API. */
 function isOpenPullRequestPayload(value: unknown): value is { number: number; body: string | null } {
   if (typeof value !== "object" || value === null) {
@@ -52,11 +58,11 @@ export function createVerdictsClient(options: { readonly baseUrl: BaseUrl }): Ve
   const { baseUrl } = options;
   return {
     async listVerdicts(): Promise<unknown> {
-      const response = await fetch(`${baseUrl}${REVIEW_VERDICTS_ENDPOINT_PATH}?limit=200`, {
+      const response = await fetch(`${baseUrl}${REVIEW_VERDICTS_ENDPOINT_PATH}?limit=${VERDICTS_PAGE_LIMIT}`, {
         headers: { accept: "application/json" },
         credentials: "include",
       });
-      if (response.status === 401) {
+      if (response.status === HTTP_STATUS_UNAUTHORIZED) {
         throw new ReviewPanelError("review-verdicts answered 401: anonymous", { status: 401 });
       }
       if (!response.ok) {
@@ -65,6 +71,12 @@ export function createVerdictsClient(options: { readonly baseUrl: BaseUrl }): Ve
       return response.json();
     },
     async recordVerdict(input: VerdictInput): Promise<unknown> {
+      // ADR-0102: a refusal carries a mandatory non-empty reason - the
+      // client refuses to send a blank one instead of relying on the
+      // server-side 400.
+      if (input.verdict === "refused" && (input.reason === undefined || input.reason.trim() === "")) {
+        throw new ReviewPanelError("a refused verdict requires a non-empty reason");
+      }
       const response = await fetch(`${baseUrl}${REVIEW_VERDICTS_ENDPOINT_PATH}`, {
         method: "POST",
         headers: { accept: "application/json", "content-type": "application/json" },
@@ -73,10 +85,10 @@ export function createVerdictsClient(options: { readonly baseUrl: BaseUrl }): Ve
           test_id: input.testId,
           pull_request: input.pullRequest,
           verdict: input.verdict,
-          reason: input.verdict === "refused" ? (input.reason ?? "") : null,
+          reason: input.verdict === "refused" ? (input.reason as string) : null,
         }),
       });
-      if (response.status === 401) {
+      if (response.status === HTTP_STATUS_UNAUTHORIZED) {
         throw new ReviewPanelError("recording a verdict answered 401: anonymous", { status: 401 });
       }
       if (!response.ok) {

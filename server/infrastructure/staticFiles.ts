@@ -54,7 +54,7 @@ export async function serveStatic(options: ServeStaticOptions): Promise<void> {
     info = await stat(filePath);
   } catch (error) {
     if (wantsSpaFallback({ request, pathname })) {
-      await serveFile({ response, filePath: resolve(root, "index.html"), contentType: CONTENT_TYPES[".html"] as string });
+      await serveFile({ response, filePath: resolve(root, "index.html"), contentType: CONTENT_TYPES[".html"] ?? "text/html; charset=utf-8" });
       return;
     }
     throw new HttpError({
