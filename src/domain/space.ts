@@ -644,7 +644,8 @@ export class Space {
 export function makeSpace(layerTrees: Record<string, RawTree>): Space {
   const layers: Record<string, RawTree> = {};
   for (const name of Object.keys(layerTrees)) {
-    layers[asLayerName(name)] = layerTrees[name];
+    const tree = layerTrees[name];
+    if (tree !== undefined) layers[asLayerName(name)] = tree;
   }
   return new Space(layers);
 }
