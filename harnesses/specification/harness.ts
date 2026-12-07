@@ -161,6 +161,15 @@ const plainTree = (value: unknown): unknown => {
   return value;
 };
 
+/** Narrow a raw child to a tree: the hand-built fixtures chain
+ * dictionary accesses the type checker cannot narrow on the raw
+ * value union. */
+const subTree = (node: RawTree | undefined, key: string): RawTree | undefined => {
+  if (node === undefined) return undefined;
+  const child = node[key];
+  return isDictionary(child) ? child : undefined;
+};
+
 /** A read, normalized to plain data, with its status scan. */
 const readPlain = (
   space: Space,
@@ -711,7 +720,7 @@ const obligations: Obligation[] = [
       domain.desugaring.desugarSpace(space);
       kit.equal({
         name: "O13: the topological pass lands the inherited entry on the grandchild",
-        actual: plainTree(trees["dz-b"]?.mid?.d?.e),
+        actual: plainTree(subTree(subTree(subTree(trees["dz-b"], "mid"), "d"), "e")),
         expected: { refines: [{ ref: ["dz-w", [], null] }] },
       });
       // The order is load-bearing, measured: the same trees driven
@@ -723,7 +732,7 @@ const obligations: Obligation[] = [
       }
       kit.equal({
         name: "O13: the reversed order leaves the grandchild bare - the order is load-bearing",
-        actual: plainTree(wrong["dz-b"]?.mid?.d?.e),
+        actual: plainTree(subTree(subTree(subTree(wrong["dz-b"], "mid"), "d"), "e")),
         expected: {},
       });
     },
@@ -1836,11 +1845,15 @@ for (const mutation of mutations) {
     missed.push(mutation.id + " (load failed: " + String(error) + ")");
   }
 }
-kitMutations.isTrue({
-  name: "mutations: every deliberately wrong kernel is caught",
-  ok: missed.length === 0,
-  detail: missed.length === 0 ? undefined : "missed: " + missed.join(", "),
-});
+kitMutations.isTrue(
+  missed.length === 0
+    ? { name: "mutations: every deliberately wrong kernel is caught", ok: true }
+    : {
+        name: "mutations: every deliberately wrong kernel is caught",
+        ok: false,
+        detail: "missed: " + missed.join(", "),
+      },
+);
 console.log("mutations: " + mutations.length + " wrong kernels, " + caught + " caught, " + missed.length + " missed");
 
 // ---- the report ---------------------------------------------------------------
