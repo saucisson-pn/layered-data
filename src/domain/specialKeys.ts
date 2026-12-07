@@ -49,3 +49,16 @@ export const SPECIAL_KEYS: readonly SpecialKey[] = [
 export function isSpecialKey(key: string): key is SpecialKey {
   return (SPECIAL_KEYS as readonly string[]).includes(key);
 }
+
+
+/** The compiled prefix of a note key: the compiler parks the note
+ * lines of an act beside the act, under this prefix plus the act's
+ * key. Internal data of the compilation, never a designed member. */
+export const NOTE_KEY_PREFIX = "__note:";
+
+/** The compiled prefix of a display guard key: the compiler parks the
+ * `when` guard of a member beside it, under this prefix plus the
+ * member's key. Internal data of the compilation, never a designed
+ * member. Every walk over a compiled tree excludes both prefixes
+ * through these constants - never a repeated literal. */
+export const GUARD_KEY_PREFIX = "__when:";

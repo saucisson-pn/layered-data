@@ -271,6 +271,62 @@ const fullSource = [
     expected: "l.2: a display function is legal only inside a display block of a view - no code slot here",
   });
 }
+{
+  const { layers, diagnostics } = parseLanguage({
+    source: ["layer a", "  bad = 1.2.3", "  pinned refines @base/thing@2.5"].join("\n"),
+  });
+  equal({
+    name: "parser: a malformed number and a fractional pin are spoken, the walk continues",
+    actual: {
+      codes: diagnostics.map((diagnostic) => diagnostic.code),
+      acts: layers[0]?.acts.length ?? 0,
+    },
+    expected: { codes: ["malformed-number", "major-pin-integer-expected"], acts: 2 },
+  });
+  equal({
+    name: "parser: the malformed number renders with its literal",
+    actual: diagnostics[0] === undefined ? "" : renderMessage({ message: diagnostics[0] }),
+    expected: "l.2: malformed number '1.2.3' - one decimal point at most",
+  });
+  equal({
+    name: "parser: the fractional pin renders and pins nothing",
+    actual: diagnostics[1] === undefined ? "" : renderMessage({ message: diagnostics[1] }),
+    expected: "l.3: a major pin is a non-negative integer - '2.5' pins nothing",
+  });
+  equal({
+    name: "parser: a legal decimal stays silent and a fractional pin keeps major null",
+    actual: parseLanguage({ source: ["layer b", "  rate = 1.5", "  pinned refines @base/thing@2.5"].join("\n") }),
+    expected: {
+      layers: [
+        {
+          name: "b",
+          refines: null,
+          acts: [
+            { kind: "member", key: "rate", mode: "new", refines: null, value: { kind: "literal", value: 1.5 }, block: null, guard: null, line: 2 },
+            {
+              kind: "member",
+              key: "pinned",
+              mode: "new",
+              refines: [{ kind: "reference", referenceClass: "R", segments: ["base", "thing"], major: null }],
+              value: null,
+              block: [],
+              guard: null,
+              line: 3,
+            },
+          ],
+          line: 1,
+          notes: [],
+        },
+      ],
+      diagnostics: [
+        {
+          code: "major-pin-integer-expected",
+          params: { line: 3, got: "2.5" },
+        },
+      ],
+    },
+  });
+}
 
 // ---- compiler ---------------------------------------------------------------
 
@@ -398,6 +454,87 @@ const citationSource = [
     name: "citations: the expansion is idempotent",
     actual: { trees: JSON.stringify(trees), declarations: declarations.length },
     expected: { trees: before, declarations: declarationsBefore },
+  });
+}
+{
+  // A cited member whose field references the template internally:
+  // the re-anchored field is declared where it lands - inside the
+  // generated member, after the member's own declaration.
+  const reanchorSource = [
+    "layer template",
+    "  window",
+    "    left",
+    "      size = 1",
+    "      link = @template/other",
+    "  other",
+    "    marker = true",
+    "",
+    "layer citing",
+    "  instance refines @template",
+    "    identifier = 1",
+    "  containers refines @citing/instance/window",
+  ].join("\n");
+  const { layers } = parseLanguage({ source: reanchorSource });
+  const { layers: trees, declarations } = compileLanguage({ layers });
+  expandCitations({ layerTrees: trees, declarations });
+  const containersValue = trees.citing?.containers;
+  const containers = isDictionary(containersValue) ? containersValue : undefined;
+  const leftValue = containers?.["instance.left"];
+  const leftMember = isDictionary(leftValue) ? leftValue : undefined;
+  equal({
+    name: "citations: the re-anchored field points into the citing layer, qualified",
+    actual: plainClone(leftMember?.link ?? null),
+    expected: { anchor: "citing", path: ["instance.other"], major: null },
+  });
+  equal({
+    name: "citations: the re-anchored field is declared inside its member, after it",
+    actual: declarations.filter((declaration) => declaration.layer === "citing"),
+    expected: [
+      { layer: "citing", path: [], key: "instance", mode: "new" },
+      { layer: "citing", path: ["instance"], key: "identifier", mode: "new" },
+      { layer: "citing", path: [], key: "containers", mode: "new" },
+      { layer: "citing", path: ["containers"], key: "instance.left", mode: "new" },
+      { layer: "citing", path: ["containers", "instance.left"], key: "link", mode: "override" },
+    ],
+  });
+}
+{
+  // A guarded member inside a cited window: the compiled `__when:`
+  // sibling is internal data, never a member - the unionization and
+  // the walk both exclude it.
+  const guardedSource = [
+    "layer gtemplate",
+    "  window",
+    "    item when mark",
+    "      size = 1",
+    "",
+    "layer gciting",
+    "  ginstance refines @gtemplate",
+    "    identifier = 1",
+    "  gcontainers refines @gciting/ginstance/window",
+  ].join("\n");
+  const { layers } = parseLanguage({ source: guardedSource });
+  const { layers: trees, declarations } = compileLanguage({ layers });
+  expandCitations({ layerTrees: trees, declarations });
+  const containersValue = trees.gciting?.gcontainers;
+  const containers = isDictionary(containersValue) ? containersValue : undefined;
+  equal({
+    name: "citations: a guarded member of the window lands, its guard key never surfaces",
+    actual: {
+      generatedKeys: Object.keys(containers ?? {}),
+      guardKeys: Object.keys(containers ?? {}).filter((key) => key.startsWith("__")),
+    },
+    expected: { generatedKeys: ["refines", "ginstance.item"], guardKeys: [] },
+  });
+  equal({
+    name: "citations: the guarded member is declared once, its guard never",
+    actual: declarations.filter((declaration) => declaration.layer === "gciting"),
+    expected: [
+      { layer: "gciting", path: [], key: "ginstance", mode: "new" },
+      { layer: "gciting", path: ["ginstance"], key: "identifier", mode: "new" },
+      { layer: "gciting", path: [], key: "gcontainers", mode: "new" },
+      { layer: "gciting", path: ["gcontainers"], key: "ginstance.item", mode: "new" },
+    ],
   });
 }
 

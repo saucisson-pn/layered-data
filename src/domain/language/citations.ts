@@ -26,7 +26,7 @@ import {
   type RawValue,
   isDictionary,
 } from "../addresses.ts";
-import { SPECIAL_KEYS } from "../specialKeys.ts";
+import { SPECIAL_KEYS, NOTE_KEY_PREFIX, GUARD_KEY_PREFIX } from "../specialKeys.ts";
 import type { Declaration } from "./compiler.ts";
 
 /** The expansion never loops forever: the number of passes is bounded,
@@ -121,7 +121,8 @@ export function expandCitations({
             const members = Object.keys(window).filter(
               (memberKey) =>
                 !(SPECIAL_KEYS as readonly string[]).includes(memberKey) &&
-                !memberKey.startsWith("__note:") &&
+                !memberKey.startsWith(NOTE_KEY_PREFIX) &&
+                !memberKey.startsWith(GUARD_KEY_PREFIX) &&
                 isDictionary(window[memberKey]),
             );
             if (members.length === 0) {
@@ -150,6 +151,11 @@ export function expandCitations({
                   ),
                 ],
               };
+              // The declarations of the re-anchored fields wait: a
+              // field is declared only after its own member, and at
+              // the address where it lands - inside the generated
+              // member, not beside it.
+              const fieldDeclarations: Declaration[] = [];
               if (isDictionary(member)) {
                 for (const memberField of Object.keys(member)) {
                   if (memberField === "refines") continue;
@@ -166,9 +172,9 @@ export function expandCitations({
                         asPathSegment(citationKey + "." + (value.path[value.path.length - 1] ?? "")),
                       ]),
                     );
-                    declarations.push({
+                    fieldDeclarations.push({
                       layer: asLayerName(layerName),
-                      path: asLayerPath(path),
+                      path: asLayerPath([...path, generatedKey]),
                       key: memberField,
                       mode: "override",
                     });
@@ -183,13 +189,14 @@ export function expandCitations({
                 key: generatedKey,
                 mode: "new",
               });
+              declarations.push(...fieldDeclarations);
               changed = true;
             }
           }
           node.refines = kept;
         }
         for (const key of Object.keys(node)) {
-          if (key === "refines" || key.startsWith("__note:")) continue;
+          if (key === "refines" || key.startsWith(NOTE_KEY_PREFIX) || key.startsWith(GUARD_KEY_PREFIX)) continue;
           if (isDictionary(node[key])) walk(node[key], [...path, key]);
         }
       };
