@@ -65,10 +65,15 @@ void describe("auth login panel (UI)", () => {
       assert.match(authenticated, /href="\/auth\/logout"/);
       assert.match(authenticated, /Sign out/);
 
-      // The French locale renders the French copy.
+      // The French locale renders the French copy of all three states.
       await instance.changeLanguage("fr");
+      const loadingFr = await renderPanel(server, { kind: "loading" });
+      assert.match(loadingFr, /data-auth-kind="loading"/);
       const anonymousFr = await renderPanel(server, { kind: "anonymous" });
       assert.match(anonymousFr, /Se connecter/);
+      const authenticatedFr = await renderPanel(server, { kind: "authenticated", subject: "user-42", name: "Test User" });
+      assert.match(authenticatedFr, /Test User/);
+      assert.match(authenticatedFr, /Se déconnecter/);
       await instance.changeLanguage("en");
     } finally {
       await server.close();
