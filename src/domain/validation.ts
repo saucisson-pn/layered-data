@@ -30,7 +30,7 @@ import {
   type RawValue,
   isDictionary,
 } from "./addresses.ts";
-import type { LayerName, LayerPath } from "./identifiers.ts";
+import { type LayerName, type LayerPath, flatAddressKey, encodeKeySegment } from "./identifiers.ts";
 import { Space } from "./space.ts";
 import {
   canonicalCoupleOf,
@@ -225,7 +225,7 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
   for (const layer of layerNames) {
     for (const tag of labelsOf.get(layer) ?? []) {
       if (contracts[tag] === undefined && !layerHasCoupleDefinition({ space, layer, tag })) {
-        verdicts.push({ kind: "unknown-label", fact: fact("unknown-label", { layer, tag }) });
+        verdicts.push({ kind: "unknown-label", fact: fact({ code: "unknown-label", params: { layer, tag } }) });
       } else {
         stats.labels++;
       }
@@ -243,11 +243,11 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
       stats.vacant++;
       verdicts.push({
         kind: "check-vacant",
-        fact: fact("vacant-check", {
+        fact: fact({ code: "vacant-check", params: {
           where: whereOf(vacancy.address),
           tag: vacancy.tag,
           slot: vacancy.slot,
-        }),
+        } }),
       });
     }
   }
@@ -267,7 +267,7 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
             stats.deadBindings++;
             verdicts.push({
               kind: "dead-binding",
-              fact: fact("dead-binding", { layer, slot, tag, readingLayer }),
+              fact: fact({ code: "dead-binding", params: { layer, slot, tag, readingLayer } }),
             });
           }
         }
@@ -294,12 +294,12 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
         stats.betrayed++;
         verdicts.push({
           kind: "expectation-violated",
-          fact: fact("expectation-violated", {
+          fact: fact({ code: "expectation-violated", params: {
             layer,
             address: expectation.address,
             expected: formatExpectation(expectation.expectation),
             read: formatExpectation(read),
-          }),
+          } }),
         });
       }
     }
@@ -337,13 +337,13 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
             continue;
           }
           if (first.pose === pose || first.canonical === canonical) continue; // idempotence: the identical re-pose is tolerated
-          const confrontation = name + "|" + pose + "|" + first.pose;
+          const confrontation = [name, pose, first.pose].map(encodeKeySegment).join("\u0001");
           if (redefinitions.has(confrontation)) continue;
           redefinitions.add(confrontation);
           stats.redefined++;
           verdicts.push({
             kind: "redefined-check",
-            fact: fact("redefined-check", { name, definer: pose, reposer: first.pose }),
+            fact: fact({ code: "redefined-check", params: { name, definer: pose, reposer: first.pose } }),
           });
         }
       }
@@ -364,7 +364,7 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
         if (!isDictionary(node) || !isDictionary(node["check-definitions"])) continue;
         for (const [name, rawCouple] of Object.entries(node["check-definitions"])) {
           if (name.startsWith("__note:")) continue;
-          const poseKey = sourceLayer + "|" + sourcePath.join("/") + "|" + name;
+          const poseKey = flatAddressKey({ layer: sourceLayer, path: sourcePath }) + "\u0001" + encodeKeySegment(name);
           if (judgedPoses.has(poseKey)) continue;
           const read = checkCoupleOfRecord(rawCouple);
           if (read === null) continue;
@@ -374,21 +374,21 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
           if (read.level !== "root") {
             verdicts.push({
               kind: "unsupported-level",
-              fact: fact("unsupported-level", { where, name, level: read.level }),
+              fact: fact({ code: "unsupported-level", params: { where, name, level: read.level } }),
             });
           }
           for (const judgment of read.judgments) {
             if (judgment.when !== null && read.condition === null) {
               verdicts.push({
                 kind: "missing-condition",
-                fact: fact("missing-condition", { where, name }),
+                fact: fact({ code: "missing-condition", params: { where, name } }),
               });
             }
             const parsed = tryParseFormula(judgment.formula);
             if (!("formula" in parsed)) {
               verdicts.push({
                 kind: "unreadable-formula",
-                fact: fact("unreadable-formula", { tag: name, detail: parsed.error }),
+                fact: fact({ code: "unreadable-formula", params: { tag: name, detail: parsed.error } }),
               });
               continue;
             }
@@ -397,10 +397,10 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
             if (templates === null) {
               verdicts.push({
                 kind: "unreadable-formula",
-                fact: fact("unreadable-formula", {
+                fact: fact({ code: "unreadable-formula", params: {
                   tag: name,
                   detail: "template: '" + judgment.message + "'",
-                }),
+                } }),
               });
               continue;
             }
@@ -408,12 +408,12 @@ export function validateSpace({ space, layerNames }: ValidationInput): Validatio
               if (!scope.includes(template.term.variable)) {
                 verdicts.push({
                   kind: "template-out-of-scope",
-                  fact: fact("template-out-of-scope", {
+                  fact: fact({ code: "template-out-of-scope", params: {
                     name,
                     term:
                       template.term.variable +
                       (template.term.segments.length ? "/" + template.term.segments.join("/") : ""),
-                  }),
+                  } }),
                 });
               }
             }
