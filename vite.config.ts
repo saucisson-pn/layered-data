@@ -1,5 +1,6 @@
-import type { Plugin } from "vite";
+import type { Plugin, ResolvedConfig } from "vite";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
 // The Vite root is src/ so the repository root stays exactly the
@@ -16,12 +17,16 @@ const SERVER_PORT = process.env.PORT ?? "4173";
 
 // The application version pinned into the footer (issue 24): read
 // from package.json at config load, injected as a define so the
-// client bundle never reads the file system.
+// client bundle never reads the file system. The read is
+// working-directory relative on purpose: the default bundle loader
+// evaluates this config from node_modules/.vite-temp, so this file's
+// own URL is not the repository root at evaluation time, while every
+// entry point (npm scripts, the harnesses) runs at the package root.
 interface PackageManifestShape {
   readonly version: string;
 }
 
-const packageVersion = (JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as PackageManifestShape).version;
+const packageVersion = (JSON.parse(readFileSync("package.json", "utf8")) as PackageManifestShape).version;
 
 // Open Graph image (issue 24): og:image must be a raster image, the
 // repository ships no font, and no image dependency is allowed, so the
@@ -229,14 +234,24 @@ export function ogImagePng(): Uint8Array {
   return png;
 }
 
-/** Writes og-image.png into the build output at the end of every build. */
+/**
+ * Writes og-image.png into the build output at the end of every build.
+ * The output directory is captured from the resolved config: the
+ * bundle loader evaluates this module from node_modules/.vite-temp, so
+ * a path relative to this file would land inside node_modules.
+ */
 function ogImagePlugin(): Plugin {
+  let resolved: ResolvedConfig | undefined;
   return {
     name: "layered-data:og-image",
+    configResolved(config) {
+      resolved = config;
+    },
     closeBundle() {
-      // The build output is ../dist relative to the src/ root, which is
-      // ./dist next to this config file at the repository root.
-      writeFileSync(new URL("./dist/og-image.png", import.meta.url), ogImagePng());
+      if (resolved === undefined) {
+        throw new Error("og-image: the resolved config is not available");
+      }
+      writeFileSync(join(resolved.build.outDir, "og-image.png"), ogImagePng());
     },
   };
 }
