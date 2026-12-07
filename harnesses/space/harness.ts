@@ -302,7 +302,7 @@ const touchOf = (space: Space, layer: string, segments: readonly string[]): void
     actual: readPlain(space, "da2", ["arcs", "a1"], "weight").value,
     expected: 1,
   });
-  const closure = space.closure({ layer: "da3", path: ["arcs", "a1"] });
+  const closure = closureList(space, "da3", ["arcs", "a1"]);
   const ownEdge = closure.findIndex((address) => address[0] === "da3" && address[1].join("/") === "edge_type");
   const inheritedEdge = closure.findIndex((address) => address[0] === "da2" && address[1].join("/") === "edge_type");
   isTrue({
@@ -600,13 +600,13 @@ const dumpAddress = (space: Space, address: Address): DumpEntry => {
   const [layer, path] = address;
   const segments = path.map((segment) => segment as string);
   const keys = space.keys({ layer, path });
-  const reads = [...keys, "refines"].map((key) => {
+  const reads = [...keys, "refines"].map((key): DumpEntry["reads"][number] => {
     const scan: ReadObservation[] = [];
     const value = space.read({ layer, path, key, scan });
     return {
       key,
       value: plain(value),
-      scan: scan.map((observation) => ({
+      scan: scan.map((observation): DumpEntry["reads"][number]["scan"][number] => ({
         source: [observation.source[0], observation.source[1].map((segment) => segment as string)],
         status: observation.status,
         raw: plain(observation.raw),
@@ -766,7 +766,9 @@ if (!fs.existsSync(corpusDirectory)) {
     let comparedReads = 0;
     const mismatches: string[] = [];
     for (let index = 0; index < addresses.length; index++) {
-      const [layer, path] = addresses[index];
+      const address = addresses[index];
+      if (address === undefined) continue;
+      const [layer, path] = address;
       const segments = path.map((segment) => segment as string);
       const mine = dump[index];
       if (mine === undefined) continue;
