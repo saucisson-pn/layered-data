@@ -113,7 +113,7 @@ void describe("HTTP server adapter", () => {
   void it("answers a wrong verb with 405 and the allow header", async () => {
     const result = await probe({ port, path: HEALTH_PATH, method: "POST" });
     assert.equal(result.status, 405);
-    assert.equal(result.allow, "GET");
+    assert.equal(result.allow, "GET, HEAD");
   });
 
   void it("answers malformed percent-encoding with a truthful 400", async () => {
@@ -192,7 +192,7 @@ void describe("HTTP server adapter", () => {
   void it("answers a non-GET verb on a static path with 405", async () => {
     const result = await probe({ port, path: "/", method: "POST" });
     assert.equal(result.status, 405);
-    assert.equal(result.allow, "GET");
+    assert.equal(result.allow, "GET, HEAD");
   });
 
   void it("narrates each request with a structured DEBUG event", async () => {
