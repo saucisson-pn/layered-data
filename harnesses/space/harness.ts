@@ -22,7 +22,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { asLayerName, asLayerPath } from "../../src/domain/identifiers.ts";
+import { asLayerName, asLayerPath, flatAddressKey } from "../../src/domain/identifiers.ts";
 import { AddressView, PathReference, LayerReference, type Address, type RawTree, type RawValue, isDictionary } from "../../src/domain/addresses.ts";
 import { parseLanguage } from "../../src/domain/language/parser.ts";
 import { compileLanguage } from "../../src/domain/language/compiler.ts";
@@ -459,17 +459,19 @@ const touchOf = (space: Space, layer: string, segments: readonly string[]): void
   const stale = space.staleMemoKeys();
   isTrue({
     name: "invalidation: a restructure of places invalidates the closure of vertices (13)",
-    ok: stale.includes("mchild|vertices"),
+    ok: stale.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
     detail: "stale: " + JSON.stringify(stale),
   });
   isTrue({
     name: "invalidation: the layer roots survive - their dependencies are not covered",
-    ok: !stale.includes("mchild|") && !stale.includes("mbase|"),
+    ok: !stale.includes(flatAddressKey({ layer: "mchild", path: [] })) && !stale.includes(flatAddressKey({ layer: "mbase", path: [] })),
     detail: "stale: " + JSON.stringify(stale),
   });
   isTrue({
     name: "invalidation: places never covers places2 - the prefix is exact",
-    ok: !stale.includes("mchild|places2") && !stale.includes("mbase|places2"),
+    ok:
+      !stale.includes(flatAddressKey({ layer: "mchild", path: ["places2"] })) &&
+      !stale.includes(flatAddressKey({ layer: "mbase", path: ["places2"] })),
     detail: "stale: " + JSON.stringify(stale),
   });
   equal({
@@ -480,15 +482,62 @@ const touchOf = (space: Space, layer: string, segments: readonly string[]): void
   const afterRecompute = space.staleMemoKeys();
   isTrue({
     name: "invalidation: a recomputed entry re-stamps - it is valid again",
-    ok: !afterRecompute.includes("mchild|vertices"),
+    ok: !afterRecompute.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
     detail: "stale: " + JSON.stringify(afterRecompute),
   });
   touchOf(space, "mbase", ["places2"]);
   const exactStale = space.staleMemoKeys();
   isTrue({
     name: "invalidation: a write on places2 invalidates the places2 readers only",
-    ok: exactStale.includes("mbase|places2") && !exactStale.includes("mchild|vertices"),
+    ok:
+      exactStale.includes(flatAddressKey({ layer: "mbase", path: ["places2"] })) &&
+      !exactStale.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
     detail: "stale: " + JSON.stringify(exactStale),
+  });
+}
+{
+  // The root write protocol: a write at the layer root (an empty
+  // path) is the whole layer - every memoized entry that depends on
+  // the layer dies, the entries of the other layers survive. The
+  // empty-path branch of the covering test, measured (review of
+  // PR #96).
+  const source = [
+    "layer rbase",
+    "  shared",
+    "    size = 1",
+    "layer rother",
+    "  own",
+    "    size = 2",
+    "layer reuser refines @rbase",
+    "  taken refines @rbase/shared",
+    "    size = 3",
+  ].join("\n");
+  const space = makeSpace(assemble(source));
+  equal({
+    name: "invalidation: the root write protocol - the reads before any event",
+    actual: [readPlain(space, "reuser", ["taken"], "size").value, readPlain(space, "rother", ["own"], "size").value],
+    expected: [3, 2],
+  });
+  touchOf(space, "rbase", []);
+  const rootStale = space.staleMemoKeys();
+  isTrue({
+    name: "invalidation: a root write invalidates every dependent entry of the layer",
+    ok: rootStale.includes(flatAddressKey({ layer: "reuser", path: ["taken"] })),
+    detail: "stale: " + JSON.stringify(rootStale),
+  });
+  isTrue({
+    name: "invalidation: a root write leaves the other layers alive",
+    ok: rootStale.every((key) => key !== flatAddressKey({ layer: "rother", path: ["own"] })),
+    detail: "stale: " + JSON.stringify(rootStale),
+  });
+  // Non-vacuous: the surviving entry dies exactly at the write of
+  // its OWN layer's root - it was memoized all along.
+  touchOf(space, "rother", []);
+  const ownStale = space.staleMemoKeys();
+  isTrue({
+    name: "invalidation: the survivor dies at its own layer's root write, not before",
+    ok: ownStale.includes(flatAddressKey({ layer: "rother", path: ["own"] })),
+    detail: "stale: " + JSON.stringify(ownStale),
   });
 }
 
@@ -549,9 +598,14 @@ const corpusLayerFiles = (directory: string): string[] => {
   return files.sort();
 };
 
-/** Assemble a corpus directory into the layer trees of one space. */
-const assembleCorpus = (directory: string): Record<string, RawTree> => {
+/** Assemble a corpus directory into the layer trees of one space.
+ * Same-named layers replace each other, keep-last (the files are
+ * walked in sorted order): the replaced names are collected so the
+ * caller can pin them - the count is a checked fact, never a number a
+ * future corpus edit could shift in silence (review of PR #96). */
+const assembleCorpus = (directory: string): { trees: Record<string, RawTree>; replaced: string[] } => {
   const trees: Record<string, RawTree> = {};
+  const replaced: string[] = [];
   for (const file of corpusLayerFiles(directory)) {
     const parsed = parseLanguage({ source: fs.readFileSync(file, "utf8") });
     if (parsed.diagnostics.length > 0) {
@@ -559,9 +613,12 @@ const assembleCorpus = (directory: string): Record<string, RawTree> => {
     }
     const compiled = compileLanguage({ layers: parsed.layers });
     const expanded = expandCitations({ layerTrees: compiled.layers, declarations: compiled.declarations });
-    for (const name of Object.keys(expanded)) trees[name] = expanded[name] as RawTree;
+    for (const name of Object.keys(expanded)) {
+      if (trees[name] !== undefined && !replaced.includes(name)) replaced.push(name);
+      trees[name] = expanded[name] as RawTree;
+    }
   }
-  return trees;
+  return { trees, replaced: replaced.sort() };
 };
 
 /** Every address of a tree set: the layer roots and every
@@ -631,8 +688,13 @@ if (!fs.existsSync(corpusDirectory)) {
   console.log("corpus: SKIPPED - no corpus directory at " + corpusDirectory);
   console.log("  (the corpus of item 10 is merged: a skipped corpus pass is a regression)");
 } else {
-  const trees = assembleCorpus(corpusDirectory);
+  const { trees, replaced } = assembleCorpus(corpusDirectory);
   const files = corpusLayerFiles(corpusDirectory).length;
+  equal({
+    name: "corpus: the same-name replacements are the declared shadowings, keep-last",
+    actual: replaced,
+    expected: ["collection", "graph", "record"],
+  });
   const space = makeSpace(trees);
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress(space, address));
@@ -662,7 +724,7 @@ if (!fs.existsSync(corpusDirectory)) {
 
   // Immutability at corpus scale: a fresh space, the same addresses
   // in reverse order, the identical dump.
-  const reversed = makeSpace(assembleCorpus(corpusDirectory));
+  const reversed = makeSpace(assembleCorpus(corpusDirectory).trees);
   const reversedDump = [...addresses].reverse().map((address) => dumpAddress(reversed, address));
   equal({
     name: "corpus: the dump of the reverse-order walk is the dump of the forward walk (O16)",
