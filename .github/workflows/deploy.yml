@@ -63,7 +63,7 @@ jobs:
         run: |
           ssh -i "$RUNNER_TEMP/deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes \
             "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "REPOSITORY_PATH='$REPOSITORY_PATH' APPLICATION_CONTAINER_NAME='$APPLICATION_CONTAINER_NAME' LEGACY_CONTAINER_NAME='$LEGACY_CONTAINER_NAME' DEPLOYED_SHA='${{ github.sha }}' bash -s" <<'REMOTE'
+            "REPOSITORY_PATH='$REPOSITORY_PATH' APPLICATION_CONTAINER_NAME='$APPLICATION_CONTAINER_NAME' LEGACY_CONTAINER_NAME='$LEGACY_CONTAINER_NAME' DEPLOYED_SHA='${{ github.sha }}' PUBLIC_BASE_URL='$PUBLIC_BASE_URL' bash -s" <<'REMOTE'
             set -euo pipefail
 
             if [ ! -d "$REPOSITORY_PATH/.git" ]; then
