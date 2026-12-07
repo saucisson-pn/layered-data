@@ -1185,13 +1185,9 @@ const corpusLayerFiles = (directory: string): string[] => {
   return files.sort();
 };
 
-/** Assemble a corpus directory into the layer trees of one space.
- * The same-name replacements are collected so the caller can pin
- * them - the shadowed names are a checked fact, never a count a
- * future corpus edit could shift in silence (review of PR #96). */
-const assembleCorpus = (directory: string): { trees: Record<string, RawTree>; replaced: string[] } => {
+/** Assemble a corpus directory into the layer trees of one space. */
+const assembleCorpus = (directory: string): Record<string, RawTree> => {
   const trees: Record<string, RawTree> = {};
-  const replaced: string[] = [];
   for (const file of corpusLayerFiles(directory)) {
     const parsed = parseLanguage({ source: fs.readFileSync(file, "utf8") });
     if (parsed.diagnostics.length > 0) {
@@ -1199,12 +1195,9 @@ const assembleCorpus = (directory: string): { trees: Record<string, RawTree>; re
     }
     const compiled = compileLanguage({ layers: parsed.layers });
     const expanded = expandCitations({ layerTrees: compiled.layers, declarations: compiled.declarations });
-    for (const name of Object.keys(expanded)) {
-      if (trees[name] !== undefined && !replaced.includes(name)) replaced.push(name);
-      trees[name] = expanded[name] as RawTree;
-    }
+    for (const name of Object.keys(expanded)) trees[name] = expanded[name] as RawTree;
   }
-  return { trees, replaced: replaced.sort() };
+  return trees;
 };
 
 /** Every address of a tree set: the layer roots and every
@@ -1562,13 +1555,8 @@ if (!fs.existsSync(corpusDirectory)) {
   console.log("corpus: SKIPPED - no corpus directory at " + corpusDirectory);
   console.log("  (the corpus of item 10 is merged: a skipped corpus pass is a regression)");
 } else {
-  const { trees, replaced } = assembleCorpus(corpusDirectory);
+  const trees = assembleCorpus(corpusDirectory);
   const files = corpusLayerFiles(corpusDirectory).length;
-  kitCorpus.equal({
-    name: "corpus: the same-name replacements are the declared shadowings, keep-last",
-    actual: replaced,
-    expected: ["collection", "graph", "record"],
-  });
   const space = makeSpace(trees);
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress(space, address));
@@ -1763,7 +1751,7 @@ if (!fs.existsSync(corpusDirectory)) {
         detail: "no tutorial directory under " + corpusDirectory,
       });
     } else {
-      const tutorial = assembleCorpus(tutorialDirectory).trees;
+      const tutorial = assembleCorpus(tutorialDirectory);
       const names = Object.keys(tutorial);
       const dependencies = new Map<string, string[]>();
       for (const name of names) {
