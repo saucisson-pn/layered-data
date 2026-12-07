@@ -92,7 +92,7 @@ const plain = (value: RawValue | AddressView | null): unknown => {
   if (value instanceof LayerReference) return { lref: [value.layer, value.major] };
   if (isDictionary(value)) {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) out[key] = plain((value[key] ?? null) as RawValue);
+    for (const key of Object.keys(value)) out[key] = plain(value[key] ?? null);
     return out;
   }
   if (Array.isArray(value)) return value.map((item) => plain(item));
@@ -722,7 +722,7 @@ if (!fs.existsSync(corpusDirectory)) {
       }
       if (isDictionary(value)) {
         const out: Record<string, unknown> = {};
-        for (const key of Object.keys(value)) out[key] = toOracleValue((value[key] ?? null) as RawValue);
+        for (const key of Object.keys(value)) out[key] = toOracleValue(value[key] ?? null);
         return out;
       }
       if (Array.isArray(value)) return value.map((item) => toOracleValue(item));
