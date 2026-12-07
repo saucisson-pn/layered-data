@@ -15,6 +15,12 @@
 # the listing and sources come from the boot-time catalog, there is no
 # write path yet (born in issue 29) and no generation endpoint (issue
 # 56).
+# Static hardening (issue 24): every served path answers HEAD like the
+# GET it describes, with the same headers and no body (a POST-only
+# route answers 405 with its allow header); unknown asset-like paths
+# (a dot in the last segment) answer a truthful 404, never the SPA
+# fallback; every response carries the security headers of
+# server/infrastructure/http.ts.
 openapi: 3.1.0
 info:
   title: Layered Data server
