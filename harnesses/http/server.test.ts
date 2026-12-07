@@ -159,9 +159,9 @@ void describe("HTTP server adapter", () => {
   });
 
   void it("serves index.html for document requests on unknown non-API paths (SPA fallback)", async () => {
-    const withAccept = (path: string, accept: string): Promise<ProbeResult> =>
+    const withAccept = (options: { readonly path: string; readonly accept: string }): Promise<ProbeResult> =>
       new Promise((resolvePromise, rejectPromise) => {
-        const clientRequest = request({ host: "127.0.0.1", port, path, method: "GET", headers: { accept } }, (response: IncomingMessage) => {
+        const clientRequest = request({ host: "127.0.0.1", port, path: options.path, method: "GET", headers: { accept: options.accept } }, (response: IncomingMessage) => {
           const chunks: Buffer[] = [];
           response.on("data", (chunk: Buffer) => chunks.push(chunk));
           response.on("end", () =>
@@ -177,15 +177,15 @@ void describe("HTTP server adapter", () => {
         clientRequest.end();
       });
     // A browser document request on the client-side /review route gets the app.
-    const review = await withAccept("/review", "text/html,application/xhtml+xml");
+    const review = await withAccept({ path: "/review", accept: "text/html,application/xhtml+xml" });
     assert.equal(review.status, 200);
     assert.match(review.contentType ?? "", /text\/html/);
     assert.match(review.body, /id="root"/);
     // An API path never falls back, even with a browser Accept header.
-    const apiMissing = await withAccept("/api/no-such-route", "text/html");
+    const apiMissing = await withAccept({ path: "/api/no-such-route", accept: "text/html" });
     assert.equal(apiMissing.status, 404);
     // A non-document request for a missing asset stays a truthful 404.
-    const assetMissing = await withAccept("/missing.js", "*/*");
+    const assetMissing = await withAccept({ path: "/missing.js", accept: "*/*" });
     assert.equal(assetMissing.status, 404);
   });
 

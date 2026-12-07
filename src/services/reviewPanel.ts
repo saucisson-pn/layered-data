@@ -1,5 +1,5 @@
 import { extractProposedTests, parseVerdictsPage, pendingProposedTests } from "../models/reviewPanel.ts";
-import type { ProposedTest, VerdictRecordView } from "../models/reviewPanel.ts";
+import type { ProposedTest, ProposedTestId, PullRequestNumber, VerdictRecordView } from "../models/reviewPanel.ts";
 
 // Ports of the review panel (issue 21): where the open pull requests
 // come from and where the verdicts go. I/O lives in infrastructure,
@@ -18,8 +18,8 @@ export interface PullRequestsSource {
 
 /** The verdict input posted to the server. */
 export interface VerdictInput {
-  readonly testId: string;
-  readonly pullRequest: number;
+  readonly testId: ProposedTestId;
+  readonly pullRequest: PullRequestNumber;
   readonly verdict: "accepted" | "refused";
   readonly reason?: string | undefined;
 }
