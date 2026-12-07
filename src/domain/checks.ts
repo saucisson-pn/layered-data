@@ -29,7 +29,7 @@
 // first-winner per slot across the closure. An unbound slot is
 // never guessed - the check withdraws and records its vacancy.
 
-import { asLayerName, type LayerName, type LayerPath, asPathSegment } from "./identifiers.ts";
+import { asLayerName, type LayerName, type LayerPath, asPathSegment, flatAddressKey, encodeKeySegment } from "./identifiers.ts";
 import {
   type Address,
   AddressView,
@@ -296,7 +296,7 @@ function checkSimple({ space, view }: { space: Space; view: AddressView }): stri
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "edges" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "edges" } }),
     });
     return [];
   }
@@ -316,13 +316,9 @@ function checkSimple({ space, view }: { space: Space; view: AddressView }): stri
         continue;
       }
       const signature =
-        source[0] +
-        "\u0001" +
-        source[1].join("\u0001") +
+        flatAddressKey({ layer: source[0], path: source[1] }) +
         "\u0002" +
-        target[0] +
-        "\u0001" +
-        target[1].join("\u0001");
+        flatAddressKey({ layer: target[0], path: target[1] });
       const duplicate = seen.find((entry) => entry.signature === signature);
       if (duplicate !== undefined) {
         errors.push(
@@ -349,7 +345,7 @@ function checkSimple({ space, view }: { space: Space; view: AddressView }): stri
       space.recordDiagnostic({
         kind: "check-vacant",
         address: [view.layer, view.path],
-        fact: fact("slots-unbound", { slots: "arrows / arrow-vertex" }),
+        fact: fact({ code: "slots-unbound", params: { slots: "arrows / arrow-vertex" } }),
       });
       continue;
     }
@@ -375,7 +371,7 @@ function checkSimple({ space, view }: { space: Space; view: AddressView }): stri
     const ends = edgeEnds({ space, view: edgeView, arrows: arrowsKey, vertexRole });
     if (ends.empty) continue; // empty: that is the nonempty check's cause
     const signature = ends.ends
-      .map((address) => address[0] + "\u0001" + address[1].join("\u0001"))
+      .map((address) => flatAddressKey({ layer: address[0], path: address[1] }))
       .sort()
       .join("\u0002");
     const duplicate = seen.find((entry) => entry.signature === signature);
@@ -406,7 +402,7 @@ function checkNonempty({ space, view }: { space: Space; view: AddressView }): st
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "edges / arrows / arrow-vertex" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "edges / arrows / arrow-vertex" } }),
     });
     return [];
   }
@@ -428,7 +424,7 @@ function checkSperner({ space, view }: { space: Space; view: AddressView }): str
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "edges" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "edges" } }),
     });
     return [];
   }
@@ -440,7 +436,7 @@ function checkSperner({ space, view }: { space: Space; view: AddressView }): str
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "arrows / arrow-vertex" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "arrows / arrow-vertex" } }),
     });
     return [];
   }
@@ -451,7 +447,7 @@ function checkSperner({ space, view }: { space: Space; view: AddressView }): str
     if (ends.empty) continue;
     sets.push({
       key: edgeKey,
-      endKeys: new Set(ends.ends.map((address) => address[0] + "\u0001" + address[1].join("\u0001"))),
+      endKeys: new Set(ends.ends.map((address) => flatAddressKey({ layer: address[0], path: address[1] }))),
     });
   }
   const errors: string[] = [];
@@ -485,7 +481,7 @@ function checkKPartite({ space, view }: { space: Space; view: AddressView }): st
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "vertices / edges / arrows / arrow-vertex" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "vertices / edges / arrows / arrow-vertex" } }),
     });
     return [];
   }
@@ -500,7 +496,7 @@ function checkKPartite({ space, view }: { space: Space; view: AddressView }): st
     const [sourceLayer, sourcePath] = source;
     if (sourcePath.length === 0) continue; // abstract root
     if (sourceLayer === vertices.layer && pathsEqual(sourcePath, vertices.path)) continue; // the collection itself, not a partition class
-    const key = sourceLayer + "\u0001" + sourcePath.join("\u0001");
+    const key = flatAddressKey({ layer: sourceLayer, path: sourcePath });
     if (!classes.some((candidate) => candidate.key === key)) {
       classes.push({
         address: source,
@@ -591,7 +587,7 @@ function checkAcyclic({ space, view }: { space: Space; view: AddressView }): str
     if (addressesEqual(current, source)) {
       return ["dag: cycle (" + addressRepr(source) + " -> ... -> " + addressRepr(target) + ")"];
     }
-    const currentKey = current[0] + "\u0001" + current[1].join("\u0001");
+    const currentKey = flatAddressKey({ layer: current[0], path: current[1] });
     if (seen.has(currentKey)) continue;
     seen.add(currentKey);
     for (const siblingKey of space.keys({ layer: container.layer, path: container.path })) {
@@ -618,7 +614,7 @@ function checkConnected({ space, view }: { space: Space; view: AddressView }): s
     space.recordDiagnostic({
       kind: "check-vacant",
       address: [view.layer, view.path],
-      fact: fact("slots-unbound", { slots: "vertices / edges" }),
+      fact: fact({ code: "slots-unbound", params: { slots: "vertices / edges" } }),
     });
     return [];
   }
@@ -627,7 +623,7 @@ function checkConnected({ space, view }: { space: Space; view: AddressView }): s
   if (!(vertices instanceof AddressView) || !(edges instanceof AddressView)) return [];
   const vertexKeys = space.keys({ layer: vertices.layer, path: vertices.path });
   if (vertexKeys.length === 0) return [];
-  const nodeKey = (address: Address): string => address[0] + "\u0001" + address[1].join("\u0001");
+  const nodeKey = (address: Address): string => flatAddressKey({ layer: address[0], path: address[1] });
   const keyOfNode = new Map<string, string>();
   const adjacency = new Map<string, Set<string>>();
   for (const vertexKey of vertexKeys) {
@@ -980,7 +976,7 @@ export function runChecks({ space, layer }: { space: Space; layer: LayerName }):
       if (!Array.isArray(carried)) continue;
       for (const tag of carried) {
         if (typeof tag !== "string") continue;
-        const deduplicationKey = address[0] + "\u0001" + address[1].join("\u0001") + "\u0001" + tag;
+        const deduplicationKey = flatAddressKey({ layer: address[0], path: address[1] }) + "\u0001" + encodeKeySegment(tag);
         if (seen.has(deduplicationKey)) continue;
         seen.add(deduplicationKey);
         const contract = contracts[tag];
@@ -988,7 +984,7 @@ export function runChecks({ space, layer }: { space: Space; layer: LayerName }):
           space.recordDiagnostic({
             kind: "label-unknown",
             address: [address[0], [...address[1]]],
-            fact: fact("label-unknown", { tag }),
+            fact: fact({ code: "label-unknown", params: { tag } }),
           });
           continue;
         }
@@ -997,7 +993,7 @@ export function runChecks({ space, layer }: { space: Space; layer: LayerName }):
           space.recordDiagnostic({
             kind: "algorithm-missing",
             address: [address[0], [...address[1]]],
-            fact: fact("algorithm-missing", { tag }),
+            fact: fact({ code: "algorithm-missing", params: { tag } }),
           });
           continue;
         }
@@ -1157,7 +1153,7 @@ export function runChecksFO({ space, layer }: { space: Space; layer: LayerName }
         if (typeof tag !== "string") continue;
         const couple = definitions[tag];
         if (couple === undefined) continue;
-        const deduplicationKey = address[0] + "\u0001" + address[1].join("\u0001") + "\u0001" + tag;
+        const deduplicationKey = flatAddressKey({ layer: address[0], path: address[1] }) + "\u0001" + encodeKeySegment(tag);
         if (seen.has(deduplicationKey)) continue;
         seen.add(deduplicationKey);
         const conditionTrue =
@@ -1170,7 +1166,7 @@ export function runChecksFO({ space, layer }: { space: Space; layer: LayerName }
             space.recordDiagnostic({
               kind: "unreadable-formula",
               address: [address[0], [...address[1]]],
-              fact: fact("unreadable-formula", { tag, detail: parsed.error }),
+              fact: fact({ code: "unreadable-formula", params: { tag, detail: parsed.error } }),
             });
             continue;
           }
@@ -1179,7 +1175,7 @@ export function runChecksFO({ space, layer }: { space: Space; layer: LayerName }
             space.recordDiagnostic({
               kind: "exhausted-formula",
               address: [address[0], [...address[1]]],
-              fact: fact("exhausted-formula", { tag, steps: evaluation.steps }),
+              fact: fact({ code: "exhausted-formula", params: { tag, steps: evaluation.steps } }),
             });
             continue;
           }
@@ -1299,4 +1295,3 @@ export function carriedLabelsOf({ space, layer }: { space: Space; layer: LayerNa
   }
   return labels;
 }
-

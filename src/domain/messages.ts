@@ -26,8 +26,8 @@ export interface MessageFact {
   params?: MessageParams;
 }
 
-/** Build a fact: fact("tab-in-indentation", { line: 3 }). */
-export function fact(code: string, params?: MessageParams): MessageFact {
+/** Build a fact: fact({ code: "tab-in-indentation", params: { line: 3 } }). */
+export function fact({ code, params }: { code: string; params?: MessageParams }): MessageFact {
   if (params === undefined) return { code };
   return { code, params };
 }
@@ -42,8 +42,8 @@ export type MessageTemplate = {
 
 /** Parameter access - a missing parameter renders as the empty string
  * rather than crashing a dump. */
-function text(params: MessageParams, key: string): string {
-  const value = params[key];
+function text({ parameters, key }: { parameters: MessageParams; key: string }): string {
+  const value = parameters[key];
   return value === undefined ? "" : String(value);
 }
 
@@ -56,92 +56,108 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
   // ---- tokenizer diagnostics (the .ld language, item 14) ----
   "tab-in-indentation": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": tab refused - indentation counts in spaces",
+      "l." + text({ parameters, key: "line" }) + ": tab refused - indentation counts in spaces",
   },
   "inconsistent-indentation": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": inconsistent indentation - no block opens at " +
-      text(parameters, "margin") +
+      text({ parameters, key: "margin" }) +
       " space(s)",
   },
   "brace-in-source": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": brace refused - the language lives on indentation",
+      "l." + text({ parameters, key: "line" }) + ": brace refused - the language lives on indentation",
   },
   "unterminated-string": {
-    en: (parameters) => "l." + text(parameters, "line") + ": unterminated string",
+    en: (parameters) => "l." + text({ parameters, key: "line" }) + ": unterminated string",
   },
   "unterminated-code": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": unterminated display body - it closes with ]] on the same line",
   },
   "unexpected-character": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": unexpected character '" + text(parameters, "character") + "'",
+      "l." + text({ parameters, key: "line" }) + ": unexpected character '" + text({ parameters, key: "character" }) + "'",
   },
   // ---- parser diagnostics (the .ld language, item 14) ----
   "token-expected": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": expected '" +
-      text(parameters, "expected") +
+      text({ parameters, key: "expected" }) +
       "', got '" +
-      text(parameters, "got") +
+      text({ parameters, key: "got" }) +
       "'",
   },
   "name-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": name expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": name expected, got '" + text({ parameters, key: "got" }) + "'",
   },
   "value-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": value expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": value expected, got '" + text({ parameters, key: "got" }) + "'",
+  },
+  "malformed-number": {
+    en: (parameters) =>
+      "l." +
+      text({ parameters, key: "line" }) +
+      ": malformed number '" +
+      text({ parameters, key: "literal" }) +
+      "' - one decimal point at most",
+  },
+  "major-pin-integer-expected": {
+    en: (parameters) =>
+      "l." +
+      text({ parameters, key: "line" }) +
+      ": a major pin is a non-negative integer - '" +
+      text({ parameters, key: "got" }) +
+      "' pins nothing",
   },
   "fn-outside-display": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": a display function is legal only inside a display block of a view - no code slot here",
   },
   "comparison-operator-expected": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": comparison operator expected, got '" +
-      text(parameters, "got") +
+      text({ parameters, key: "got" }) +
       "'",
   },
   "check-definition-single-name": {
-    en: (parameters) => "l." + text(parameters, "line") + ": a check definition names ONE check",
+    en: (parameters) => "l." + text({ parameters, key: "line" }) + ": a check definition names ONE check",
   },
   "definition-string-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": '" + text(parameters, "field") + "' expects a string",
+      "l." + text({ parameters, key: "line" }) + ": '" + text({ parameters, key: "field" }) + "' expects a string",
   },
   "definition-field-unknown": {
     en: (parameters) =>
       "l." +
-      text(parameters, "line") +
+      text({ parameters, key: "line" }) +
       ": unknown definition field '" +
-      text(parameters, "field") +
+      text({ parameters, key: "field" }) +
       "'",
   },
   "judgment-field-unknown": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": unknown judgment field '" + text(parameters, "field") + "'",
+      "l." + text({ parameters, key: "line" }) + ": unknown judgment field '" + text({ parameters, key: "field" }) + "'",
   },
   "layer-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": expected 'layer', got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": expected 'layer', got '" + text({ parameters, key: "got" }) + "'",
   },
   "act-expected": {
     en: (parameters) =>
-      "l." + text(parameters, "line") + ": act expected, got '" + text(parameters, "got") + "'",
+      "l." + text({ parameters, key: "line" }) + ": act expected, got '" + text({ parameters, key: "got" }) + "'",
   },
   // ---- space kernel diagnostics (rebuild plan item 13) ----
   "cycle-guard": {
@@ -154,196 +170,196 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
   },
   "ref-not-found": {
     en: (parameters) =>
-      "the refinement entry '" + text(parameters, "ref") + "' resolves to nothing",
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to nothing",
   },
   "ref-scalar": {
     en: (parameters) =>
-      "the refinement entry '" + text(parameters, "ref") + "' resolves to a scalar, not an address",
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to a scalar, not an address",
   },
   "entry-not-designating": {
     en: (parameters) =>
-      "a refinement entry is not a designation: " + text(parameters, "entry"),
+      "a refinement entry is not a designation: " + text({ parameters, key: "entry" }),
   },
   // ---- checks and validation (rebuild plan item 15) ----
   "label-unknown": {
     en: (parameters) =>
-      "the check label '" + text(parameters, "tag") + "' is unknown to the registry",
+      "the check label '" + text({ parameters, key: "tag" }) + "' is unknown to the registry",
     fr: (parameters) =>
-      "l'étiquette de check '" + text(parameters, "tag") + "' est inconnue du registre",
+      "l'étiquette de check '" + text({ parameters, key: "tag" }) + "' est inconnue du registre",
   },
   "algorithm-missing": {
     en: (parameters) =>
       "the check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' is declared in the registry but the kernel binds no algorithm to it",
     fr: (parameters) =>
       "le check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' est déclaré au registre mais le noyau ne lui lie aucun algorithme",
   },
   "unreadable-formula": {
     en: (parameters) =>
-      "the formula of '" + text(parameters, "tag") + "' cannot be read: " + text(parameters, "detail"),
+      "the formula of '" + text({ parameters, key: "tag" }) + "' cannot be read: " + text({ parameters, key: "detail" }),
     fr: (parameters) =>
-      "la formule de '" + text(parameters, "tag") + "' est illisible : " + text(parameters, "detail"),
+      "la formule de '" + text({ parameters, key: "tag" }) + "' est illisible : " + text({ parameters, key: "detail" }),
   },
   "exhausted-formula": {
     en: (parameters) =>
       "the formula of '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' exhausted its budget (" +
-      text(parameters, "steps") +
+      text({ parameters, key: "steps" }) +
       " steps) - a diagnostic, never a silent pass",
     fr: (parameters) =>
       "la formule de '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' a épuisé son budget (" +
-      text(parameters, "steps") +
+      text({ parameters, key: "steps" }) +
       " pas) - un diagnostic, jamais un silence",
   },
   "slots-unbound": {
     en: (parameters) =>
-      "the check withdraws - its slots are unbound: " + text(parameters, "slots"),
+      "the check withdraws - its slots are unbound: " + text({ parameters, key: "slots" }),
     fr: (parameters) =>
-      "le check se retire - ses slots ne sont pas liés : " + text(parameters, "slots"),
+      "le check se retire - ses slots ne sont pas liés : " + text({ parameters, key: "slots" }),
   },
   "unknown-label": {
     en: (parameters) =>
       "the layer '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' carries the check label '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "', unknown to the registry and to every couple",
     fr: (parameters) =>
       "la couche '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' porte l'étiquette de check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "', inconnue du registre et de tout couple",
   },
   "vacant-check": {
     en: (parameters) =>
       "the check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' at " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " cannot judge - its slot '" +
-      text(parameters, "slot") +
+      text({ parameters, key: "slot" }) +
       "' is unbound",
     fr: (parameters) =>
       "le check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' en " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " ne peut pas juger - son slot '" +
-      text(parameters, "slot") +
+      text({ parameters, key: "slot" }) +
       "' n'est pas lié",
   },
   "dead-binding": {
     en: (parameters) =>
       "the layer '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' binds the slot '" +
-      text(parameters, "slot") +
+      text({ parameters, key: "slot" }) +
       "' at its root, dead for the instance-level check '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' of '" +
-      text(parameters, "readingLayer") +
+      text({ parameters, key: "readingLayer" }) +
       "'",
     fr: (parameters) =>
       "la couche '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' lie le slot '" +
-      text(parameters, "slot") +
+      text({ parameters, key: "slot" }) +
       "' à sa racine, mort pour le check d'instance '" +
-      text(parameters, "tag") +
+      text({ parameters, key: "tag" }) +
       "' de '" +
-      text(parameters, "readingLayer") +
+      text({ parameters, key: "readingLayer" }) +
       "'",
   },
   "redefined-check": {
     en: (parameters) =>
       "the check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' is re-posed divergently: " +
-      text(parameters, "definer") +
+      text({ parameters, key: "definer" }) +
       " defined it, " +
-      text(parameters, "reposer") +
+      text({ parameters, key: "reposer" }) +
       " re-poses it",
     fr: (parameters) =>
       "le check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' est re-posé divergemment : " +
-      text(parameters, "definer") +
+      text({ parameters, key: "definer" }) +
       " l'a défini, " +
-      text(parameters, "reposer") +
+      text({ parameters, key: "reposer" }) +
       " le re-pose",
   },
   "unsupported-level": {
     en: (parameters) =>
       "the check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' at " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " declares the level '" +
-      text(parameters, "level") +
+      text({ parameters, key: "level" }) +
       "' - the reading judges at layer roots only",
     fr: (parameters) =>
       "le check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' en " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " déclare le niveau '" +
-      text(parameters, "level") +
+      text({ parameters, key: "level" }) +
       "' - la lecture ne juge qu'aux racines des couches",
   },
   "missing-condition": {
     en: (parameters) =>
       "the check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' at " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " carries a 'when' branch but no condition",
     fr: (parameters) =>
       "le check '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' en " +
-      text(parameters, "where") +
+      text({ parameters, key: "where" }) +
       " porte une branche 'when' sans condition",
   },
   "template-out-of-scope": {
     en: (parameters) =>
       "the message template of '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' names the term '" +
-      text(parameters, "term") +
+      text({ parameters, key: "term" }) +
       "' outside its judgment's quantified scope",
     fr: (parameters) =>
       "le gabarit du message de '" +
-      text(parameters, "name") +
+      text({ parameters, key: "name" }) +
       "' nomme le terme '" +
-      text(parameters, "term") +
+      text({ parameters, key: "term" }) +
       "' hors de la portée quantifiée de son jugement",
   },
   "expectation-violated": {
     en: (parameters) =>
       "the expected read '" +
-      text(parameters, "address") +
+      text({ parameters, key: "address" }) +
       "' of '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' is betrayed: expected " +
-      text(parameters, "expected") +
+      text({ parameters, key: "expected" }) +
       ", read " +
-      text(parameters, "read"),
+      text({ parameters, key: "read" }),
     fr: (parameters) =>
       "la lecture attendue '" +
-      text(parameters, "address") +
+      text({ parameters, key: "address" }) +
       "' de '" +
-      text(parameters, "layer") +
+      text({ parameters, key: "layer" }) +
       "' est trahie : attendu " +
-      text(parameters, "expected") +
+      text({ parameters, key: "expected" }) +
       ", lu " +
-      text(parameters, "read"),
+      text({ parameters, key: "read" }),
   },
 };
 
