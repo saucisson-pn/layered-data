@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { testAuthDeps } from "./authStubs.ts";
+import { testCorpus } from "./corpusStubs.ts";
 import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import { dailyTestId, isoTimestamp, parseReviewVerdictInput, pullRequestNumber } from "../../server/models/dailyReview.ts";
@@ -11,6 +12,8 @@ import { correctionIssueBody, correctionIssueTitle, planCorrectionIssues, syncRe
 import type { CorrectionIssue } from "../../server/services/reviewSync.ts";
 import { DEFAULT_REVIEW_SYNC_BASE_URL, fetchServedVerdicts, reviewSyncBaseUrl } from "../../server/reviewSyncCli.ts";
 import type { ReviewSyncBaseUrl } from "../../server/reviewSyncCli.ts";
+
+const corpusFixture = testCorpus();
 
 // Tests of the agent-side feedback loop (issue 08): the correction-issue
 // planner (refused only, dedup by title, body carries the reason), the
@@ -118,7 +121,7 @@ void describe("review sync against a real served store", () => {
   before(async () => {
     const store = createMemoryStore();
     server = createAppServer({
-      routes: buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: true }),
+      routes: buildRouteTable({ ...testAuthDeps(), corpus: corpusFixture.catalog, dailyReviewEnabled: true }),
       context: { store },
       staticRoot: ".",
     });
@@ -148,6 +151,7 @@ void describe("review sync against a real served store", () => {
   });
 
   after(() => {
+    corpusFixture.cleanup();
     server.close();
   });
 

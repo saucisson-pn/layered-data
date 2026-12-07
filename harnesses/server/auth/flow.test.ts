@@ -5,6 +5,7 @@ import type { IncomingMessage } from "node:http";
 import type { Server } from "node:http";
 import { createAppServer } from "../../../server/infrastructure/server.ts";
 import { buildRouteTable } from "../../../server/infrastructure/routes/table.ts";
+import { testCorpus } from "../corpusStubs.ts";
 import { createJwksClient } from "../../../server/infrastructure/auth/jwks.ts";
 import { createOidcClient } from "../../../server/infrastructure/auth/oidc.ts";
 import { createSessionStore } from "../../../server/infrastructure/auth/sessions.ts";
@@ -49,6 +50,7 @@ function probe(options: { readonly port: number; readonly path: string; readonly
 interface Booted {
   readonly server: Server;
   readonly port: number;
+  readonly cleanupCorpus: () => void;
 }
 
 async function bootApp(idp: Awaited<ReturnType<typeof startFakeIdp>>): Promise<Booted> {
@@ -75,11 +77,12 @@ async function bootApp(idp: Awaited<ReturnType<typeof startFakeIdp>>): Promise<B
     sessionTtlSeconds: 3600,
   };
   const checker = createCredentialChecker({ config: auth, jwks, oidc, sessions });
-  const routes = buildRouteTable({ dailyReviewEnabled: true, auth, checker, authRoutes: { jwks, oidc, sessions } });
+  const corpus = testCorpus();
+  const routes = buildRouteTable({ dailyReviewEnabled: true, auth, checker, authRoutes: { jwks, oidc, sessions }, corpus: corpus.catalog });
   const server = createAppServer({ routes, context: { store }, staticRoot: "/nonexistent" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
-  return { server, port };
+  return { server, port, cleanupCorpus: corpus.cleanup };
 }
 
 void describe("auth flow end to end", () => {
@@ -201,6 +204,7 @@ void describe("auth flow end to end", () => {
       assert.equal((patAccepted.fields as { subject?: string }).subject, "pat-owner-7");
     } finally {
       setLogSink(undefined);
+      app.cleanupCorpus();
       await new Promise<void>((resolve) => app.server.close(() => resolve()));
       await idp.close();
     }
