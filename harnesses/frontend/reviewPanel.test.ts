@@ -27,6 +27,16 @@ void describe("review panel domain", () => {
       [{ testId: "pr-90-1", verdict: "refused", reason: "flaky", decidedAt: "2026-12-06T10:00:00.000Z" }],
     );
     assert.equal(parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", verdict: "maybe" }] }), undefined);
+    // A stored record whose test_id violates the pattern is rejected,
+    // never mapped through the branded constructor.
+    assert.equal(
+      parseVerdictsPage({ verdicts: [{ test_id: "bogus", pull_request: 90, verdict: "accepted", reason: null, decided_at: "2026-12-06T10:00:00.000Z" }] }),
+      undefined,
+    );
+    assert.equal(
+      parseVerdictsPage({ verdicts: [{ test_id: "pr-90-1", pull_request: -3, verdict: "accepted", reason: null, decided_at: "2026-12-06T10:00:00.000Z" }] }),
+      undefined,
+    );
     assert.equal(parseVerdictsPage({}), undefined);
     assert.equal(parseVerdictsPage(null), undefined);
   });
