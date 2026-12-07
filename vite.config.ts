@@ -1,16 +1,248 @@
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import type { Plugin } from "vite";
+import { readFileSync, writeFileSync } from "node:fs";
+import { crc32, deflateSync } from "node:zlib";
 
 // The Vite root is src/ so the repository root stays exactly the
 // allowed-root.txt inventory (no index.html at the root). The dev
 // server proxies API calls to the Node server on its loopback address;
 // HOST and PORT default to the server's own defaults (127.0.0.1:4173).
+//
+// The config deliberately imports "vite" as a type only: the default
+// export is a plain config object (defineConfig was identity sugar),
+// so Node-side harnesses can import this module - and the Open Graph
+// encoder below - without the vite package installed.
 const SERVER_HOST = process.env.HOST ?? "127.0.0.1";
 const SERVER_PORT = process.env.PORT ?? "4173";
 
-export default defineConfig({
+// The application version pinned into the footer (issue 24): read
+// from package.json at config load, injected as a define so the
+// client bundle never reads the file system.
+interface PackageManifestShape {
+  readonly version: string;
+}
+
+const packageVersion = (JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as PackageManifestShape).version;
+
+// Open Graph image (issue 24): og:image must be a raster image, the
+// repository ships no font, and no image dependency is allowed, so the
+// card is the layered-bars mark of src/presentation/Logo.tsx restated
+// as geometry (keep the viewBox points in sync with the component),
+// rasterized deterministically at build time into the static output.
+// Pure Node: a minimal PNG encoder over node:zlib.
+
+/** Width of the Open Graph card, the size crawlers recommend. */
+const OG_IMAGE_WIDTH = 1200;
+/** Height of the Open Graph card, the size crawlers recommend. */
+const OG_IMAGE_HEIGHT = 630;
+/** Supersampling factor: the mark is rasterized 2x then box-downsampled. */
+const OG_IMAGE_SUPERSAMPLE = 2;
+/** Light theme page background (--page-background). */
+const OG_BACKGROUND: readonly [number, number, number] = [0xf8, 0xfa, 0xfc];
+/** Light theme logo base stroke (--page-foreground). */
+const OG_BASE_COLOR: readonly [number, number, number] = [0x0f, 0x17, 0x2a];
+/** Light theme logo accent fill (--accent). */
+const OG_ACCENT_COLOR: readonly [number, number, number] = [0x15, 0x80, 0x3d];
+/** Horizontal center of the mark, in card pixels. */
+const OG_MARK_CENTER_X = 600;
+/** Vertical center of the mark, in card pixels. */
+const OG_MARK_CENTER_Y = 315;
+/** Card pixels per viewBox unit: a 24-unit mark becomes 360 px. */
+const OG_MARK_SCALE = 15;
+/** Stroke width of the mark in viewBox units, as in the Logo component. */
+const OG_MARK_STROKE_UNITS = 2;
+
+/** A point in viewBox units (the 32x32 space of the Logo component). */
+type MarkPoint = readonly [number, number];
+/** A point in supersampled card pixels. */
+type PixelPoint = readonly [number, number];
+
+/** The scanline raster target: tightly packed RGB pixels. */
+interface RasterTarget {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
+
+/** Maps a viewBox point to supersampled card pixels. */
+function markToPixel(point: MarkPoint): PixelPoint {
+  const x = (OG_MARK_CENTER_X + (point[0] - 16) * OG_MARK_SCALE) * OG_IMAGE_SUPERSAMPLE;
+  const y = (OG_MARK_CENTER_Y + (point[1] - 16) * OG_MARK_SCALE) * OG_IMAGE_SUPERSAMPLE;
+  return [x, y];
+}
+
+/** Paints one pixel of the target. */
+function paintPixel(target: RasterTarget, x: number, y: number, color: readonly [number, number, number]): void {
+  const index = (y * target.width + x) * 3;
+  target.data[index] = color[0];
+  target.data[index + 1] = color[1];
+  target.data[index + 2] = color[2];
+}
+
+/** Fills one convex-or-concave polygon with the even-odd scanline rule. */
+function fillPolygon(target: RasterTarget, polygon: readonly PixelPoint[], color: readonly [number, number, number]): void {
+  const ys = polygon.map((point) => point[1]);
+  const minY = Math.max(0, Math.ceil(Math.min(...ys) - 1));
+  const maxY = Math.min(target.height - 1, Math.floor(Math.max(...ys) + 1));
+  for (let y = minY; y <= maxY; y += 1) {
+    const scan = y + 0.5;
+    const crossings: number[] = [];
+    for (let i = 0; i < polygon.length; i += 1) {
+      const a = polygon[i] ?? [0, 0];
+      const b = polygon[(i + 1) % polygon.length] ?? [0, 0];
+      if ((a[1] <= scan && b[1] > scan) || (b[1] <= scan && a[1] > scan)) {
+        crossings.push(a[0] + ((scan - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+      }
+    }
+    crossings.sort((left, right) => left - right);
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      const from = Math.max(0, Math.ceil((crossings[k] ?? 0) - 0.5));
+      const to = Math.min(target.width - 1, Math.floor((crossings[k + 1] ?? 0) - 0.5));
+      for (let x = from; x <= to; x += 1) {
+        paintPixel(target, x, y, color);
+      }
+    }
+  }
+}
+
+/** Fills a circle, used as the round joint of one stroke vertex. */
+function fillCircle(target: RasterTarget, center: PixelPoint, radius: number, color: readonly [number, number, number]): void {
+  const minY = Math.max(0, Math.ceil(center[1] - radius - 1));
+  const maxY = Math.min(target.height - 1, Math.floor(center[1] + radius + 1));
+  for (let y = minY; y <= maxY; y += 1) {
+    const scan = y + 0.5;
+    const offset = scan - center[1];
+    const half = Math.sqrt(Math.max(0, radius * radius - offset * offset));
+    if (half <= 0) {
+      continue;
+    }
+    const from = Math.max(0, Math.ceil(center[0] - half - 0.5));
+    const to = Math.min(target.width - 1, Math.floor(center[0] + half - 0.5));
+    for (let x = from; x <= to; x += 1) {
+      paintPixel(target, x, y, color);
+    }
+  }
+}
+
+/**
+ * Strokes an open polyline with butt caps and round joints. The SVG of
+ * the Logo component uses miter joins; a round joint of the same width
+ * differs by less than a pixel here, which the card does not register.
+ */
+function strokePolyline(target: RasterTarget, points: readonly PixelPoint[], width: number, color: readonly [number, number, number]): void {
+  const half = width / 2;
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const a = points[i] ?? [0, 0];
+    const b = points[i + 1] ?? [0, 0];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy);
+    if (length === 0) {
+      continue;
+    }
+    const nx = (-dy / length) * half;
+    const ny = (dx / length) * half;
+    fillPolygon(target, [[a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]], color);
+  }
+  for (const point of points) {
+    fillCircle(target, point, half, color);
+  }
+}
+
+/** One PNG chunk: length, type, data, CRC. */
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const ascii = Array.from(type, (character) => character.charCodeAt(0));
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length);
+  chunk.set(ascii, 4);
+  chunk.set(data, 8);
+  view.setUint32(8 + data.length, crc32(Buffer.concat([Buffer.from(ascii), Buffer.from(data)])));
+  return chunk;
+}
+
+/**
+ * Encodes the Open Graph card as a deterministic PNG. The geometry is
+ * the layered-bars mark (source of truth: src/presentation/Logo.tsx).
+ */
+export function ogImagePng(): Uint8Array {
+  const width = OG_IMAGE_WIDTH * OG_IMAGE_SUPERSAMPLE;
+  const height = OG_IMAGE_HEIGHT * OG_IMAGE_SUPERSAMPLE;
+  const target: RasterTarget = { width, height, data: new Uint8Array(width * height * 3) };
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      paintPixel(target, x, y, OG_BACKGROUND);
+    }
+  }
+  const diamond: readonly MarkPoint[] = [[16, 4], [28, 10], [16, 16], [4, 10]];
+  fillPolygon(target, diamond.map(markToPixel), OG_ACCENT_COLOR);
+  const strokeWidth = OG_MARK_STROKE_UNITS * OG_MARK_SCALE * OG_IMAGE_SUPERSAMPLE;
+  for (const chevron of [[[4, 16], [16, 22], [28, 16]], [[4, 22], [16, 28], [28, 22]]] as readonly MarkPoint[][]) {
+    strokePolyline(target, chevron.map(markToPixel), strokeWidth, OG_BASE_COLOR);
+  }
+
+  // Box downsample the supersampled raster into the final card.
+  const card = new Uint8Array(OG_IMAGE_WIDTH * OG_IMAGE_HEIGHT * 3);
+  const samples = OG_IMAGE_SUPERSAMPLE * OG_IMAGE_SUPERSAMPLE;
+  for (let y = 0; y < OG_IMAGE_HEIGHT; y += 1) {
+    for (let x = 0; x < OG_IMAGE_WIDTH; x += 1) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        let total = 0;
+        for (let sy = 0; sy < OG_IMAGE_SUPERSAMPLE; sy += 1) {
+          for (let sx = 0; sx < OG_IMAGE_SUPERSAMPLE; sx += 1) {
+            const px = x * OG_IMAGE_SUPERSAMPLE + sx;
+            const py = y * OG_IMAGE_SUPERSAMPLE + sy;
+            total += target.data[(py * width + px) * 3 + channel] ?? 0;
+          }
+        }
+        card[(y * OG_IMAGE_WIDTH + x) * 3 + channel] = Math.round(total / samples);
+      }
+    }
+  }
+
+  // PNG assembly: signature, IHDR, one filtered IDAT, IEND.
+  const header = new Uint8Array(13);
+  const headerView = new DataView(header.buffer);
+  headerView.setUint32(0, OG_IMAGE_WIDTH);
+  headerView.setUint32(4, OG_IMAGE_HEIGHT);
+  header.set([8, 2, 0, 0, 0], 8);
+  const filtered = new Uint8Array(OG_IMAGE_HEIGHT * (1 + OG_IMAGE_WIDTH * 3));
+  for (let y = 0; y < OG_IMAGE_HEIGHT; y += 1) {
+    const rowStart = y * (1 + OG_IMAGE_WIDTH * 3);
+    filtered[rowStart] = 0;
+    filtered.set(card.subarray(y * OG_IMAGE_WIDTH * 3, (y + 1) * OG_IMAGE_WIDTH * 3), rowStart + 1);
+  }
+  const signature = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = pngChunk("IHDR", header);
+  const idat = pngChunk("IDAT", new Uint8Array(deflateSync(filtered)));
+  const iend = pngChunk("IEND", new Uint8Array(0));
+  const total = signature.length + ihdr.length + idat.length + iend.length;
+  const png = new Uint8Array(total);
+  let offset = 0;
+  for (const part of [signature, ihdr, idat, iend]) {
+    png.set(part, offset);
+    offset += part.length;
+  }
+  return png;
+}
+
+/** Writes og-image.png into the build output at the end of every build. */
+function ogImagePlugin(): Plugin {
+  return {
+    name: "layered-data:og-image",
+    closeBundle() {
+      // The build output is ../dist relative to the src/ root, which is
+      // ./dist next to this config file at the repository root.
+      writeFileSync(new URL("./dist/og-image.png", import.meta.url), ogImagePng());
+    },
+  };
+}
+
+export default {
   root: "src",
-  plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(packageVersion),
+  },
+  plugins: [ogImagePlugin()],
   build: {
     outDir: "../dist",
     emptyOutDir: true,
@@ -20,4 +252,4 @@ export default defineConfig({
       "/api": `http://${SERVER_HOST}:${SERVER_PORT}`,
     },
   },
-});
+};
