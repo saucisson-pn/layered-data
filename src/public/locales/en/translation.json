@@ -34,5 +34,18 @@
       "sign-in": "Sign in",
       "sign-out": "Sign out"
     }
+  },
+  "review": {
+    "page": {
+      "title": "Daily review",
+      "sign-in-required": "Sign in to review the pending proposed daily tests.",
+      "loading": "Loading…",
+      "error": "The review panel failed to load.",
+      "empty": "No pending proposed test.",
+      "accept": "Accept",
+      "refuse": "Refuse",
+      "reason-placeholder": "Reason (required on refusal)",
+      "recorded-title": "Recorded verdicts"
+    }
   }
 }
