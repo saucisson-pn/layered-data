@@ -28,7 +28,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { asLayerName, asLayerPath } from "../../src/domain/identifiers.ts";
+import { asLayerName, asLayerPath, flatAddressKey } from "../../src/domain/identifiers.ts";
 import {
   AddressView,
   PathReference,
@@ -878,7 +878,7 @@ const obligations: Obligation[] = [
       const stale = space.staleMemoKeys();
       kit.isTrue({
         name: "O18: the composed entry invalidates with its dependency, not its address",
-        ok: stale.includes("mchild|vertices"),
+        ok: stale.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
         detail: "stale: " + JSON.stringify(stale),
       });
       // The memoized composition: the designated node is read
@@ -900,7 +900,7 @@ const obligations: Obligation[] = [
       const warmStale = warm.staleMemoKeys();
       kit.isTrue({
         name: "O18: the composition over warm memos still invalidates with the dependency",
-        ok: warmStale.includes("mchild|vertices"),
+        ok: warmStale.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
         detail: "stale: " + JSON.stringify(warmStale),
       });
       // The observer over a guarded cycle: the cycle's frames die
@@ -931,7 +931,7 @@ const obligations: Obligation[] = [
       const cyclicStale = cyclic.staleMemoKeys();
       kit.isTrue({
         name: "O18: the observer invalidates with the guarded cycle's read",
-        ok: cyclicStale.includes("oc|obs"),
+        ok: cyclicStale.includes(flatAddressKey({ layer: "oc", path: ["obs"] })),
         detail: "stale: " + JSON.stringify(cyclicStale),
       });
     },
@@ -969,20 +969,64 @@ const obligations: Obligation[] = [
       const stale = space.staleMemoKeys();
       kit.isTrue({
         name: "C7: a restructure of places invalidates the closure of vertices",
-        ok: stale.includes("mchild|vertices"),
+        ok: stale.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
         detail: "stale: " + JSON.stringify(stale),
       });
       kit.isTrue({
         name: "C7: places never covers places2 - the prefix is exact",
-        ok: !stale.includes("mchild|places2") && !stale.includes("mbase|places2"),
+        ok:
+          !stale.includes(flatAddressKey({ layer: "mchild", path: ["places2"] })) &&
+          !stale.includes(flatAddressKey({ layer: "mbase", path: ["places2"] })),
         detail: "stale: " + JSON.stringify(stale),
       });
       const afterRecomputeClosure = closureList(space, "mchild", ["vertices"]);
       const afterRecompute = space.staleMemoKeys();
       kit.isTrue({
         name: "C7: a recomputed entry re-stamps - valid again",
-        ok: !afterRecompute.includes("mchild|vertices"),
+        ok: !afterRecompute.includes(flatAddressKey({ layer: "mchild", path: ["vertices"] })),
         detail: "closure " + JSON.stringify(afterRecomputeClosure) + "\n  stale: " + JSON.stringify(afterRecompute),
+      });
+      // The root write protocol: a write at the layer root (an
+      // empty path) covers the whole layer - every memoized entry
+      // that depends on the layer dies, the entries of the other
+      // layers survive. The empty-path branch of the covering test,
+      // measured (review of PR #97).
+      const rooted = domain.makeSpace(assemble([
+        "layer rbase",
+        "  shared",
+        "    size = 1",
+        "layer rother",
+        "  own",
+        "    size = 2",
+        "layer reuser refines @rbase",
+        "  taken refines @rbase/shared",
+        "    size = 3",
+      ].join("\n")));
+      kit.equal({
+        name: "C7: the root write protocol - the reads before any event",
+        actual: [readPlain(rooted, "reuser", ["taken"], "size").value, readPlain(rooted, "rother", ["own"], "size").value],
+        expected: [3, 2],
+      });
+      touchOf(rooted, "rbase", []);
+      const rootStale = rooted.staleMemoKeys();
+      kit.isTrue({
+        name: "C7: a root write invalidates every dependent entry of the layer",
+        ok: rootStale.includes(flatAddressKey({ layer: "reuser", path: ["taken"] })),
+        detail: "stale: " + JSON.stringify(rootStale),
+      });
+      kit.isTrue({
+        name: "C7: a root write leaves the other layers alive",
+        ok: rootStale.every((key) => key !== flatAddressKey({ layer: "rother", path: ["own"] })),
+        detail: "stale: " + JSON.stringify(rootStale),
+      });
+      // Non-vacuous: the surviving entry dies exactly at the write
+      // of its OWN layer's root - it was memoized all along.
+      touchOf(rooted, "rother", []);
+      const ownStale = rooted.staleMemoKeys();
+      kit.isTrue({
+        name: "C7: the survivor dies at its own layer's root write, not before",
+        ok: ownStale.includes(flatAddressKey({ layer: "rother", path: ["own"] })),
+        detail: "stale: " + JSON.stringify(ownStale),
       });
     },
   },
@@ -1141,9 +1185,13 @@ const corpusLayerFiles = (directory: string): string[] => {
   return files.sort();
 };
 
-/** Assemble a corpus directory into the layer trees of one space. */
-const assembleCorpus = (directory: string): Record<string, RawTree> => {
+/** Assemble a corpus directory into the layer trees of one space.
+ * The same-name replacements are collected so the caller can pin
+ * them - the shadowed names are a checked fact, never a count a
+ * future corpus edit could shift in silence (review of PR #96). */
+const assembleCorpus = (directory: string): { trees: Record<string, RawTree>; replaced: string[] } => {
   const trees: Record<string, RawTree> = {};
+  const replaced: string[] = [];
   for (const file of corpusLayerFiles(directory)) {
     const parsed = parseLanguage({ source: fs.readFileSync(file, "utf8") });
     if (parsed.diagnostics.length > 0) {
@@ -1151,9 +1199,12 @@ const assembleCorpus = (directory: string): Record<string, RawTree> => {
     }
     const compiled = compileLanguage({ layers: parsed.layers });
     const expanded = expandCitations({ layerTrees: compiled.layers, declarations: compiled.declarations });
-    for (const name of Object.keys(expanded)) trees[name] = expanded[name] as RawTree;
+    for (const name of Object.keys(expanded)) {
+      if (trees[name] !== undefined && !replaced.includes(name)) replaced.push(name);
+      trees[name] = expanded[name] as RawTree;
+    }
   }
-  return trees;
+  return { trees, replaced: replaced.sort() };
 };
 
 /** Every address of a tree set: the layer roots and every
@@ -1440,6 +1491,13 @@ const mutations: Mutation[] = [
     replace: "  return dependency.startsWith(event.key);",
   },
   {
+    id: "C7-root-blind",
+    obligation: "C7",
+    file: "space.ts",
+    find: "  if (event.pathLength === 0) return dependency.startsWith(event.key);",
+    replace: "  if (event.pathLength === 0) return false;",
+  },
+  {
     id: "T1-last-wins",
     obligation: "T1",
     file: "space.ts",
@@ -1504,8 +1562,13 @@ if (!fs.existsSync(corpusDirectory)) {
   console.log("corpus: SKIPPED - no corpus directory at " + corpusDirectory);
   console.log("  (the corpus of item 10 is merged: a skipped corpus pass is a regression)");
 } else {
-  const trees = assembleCorpus(corpusDirectory);
+  const { trees, replaced } = assembleCorpus(corpusDirectory);
   const files = corpusLayerFiles(corpusDirectory).length;
+  kitCorpus.equal({
+    name: "corpus: the same-name replacements are the declared shadowings, keep-last",
+    actual: replaced,
+    expected: ["collection", "graph", "record"],
+  });
   const space = makeSpace(trees);
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress(space, address));
@@ -1700,7 +1763,7 @@ if (!fs.existsSync(corpusDirectory)) {
         detail: "no tutorial directory under " + corpusDirectory,
       });
     } else {
-      const tutorial = assembleCorpus(tutorialDirectory);
+      const tutorial = assembleCorpus(tutorialDirectory).trees;
       const names = Object.keys(tutorial);
       const dependencies = new Map<string, string[]>();
       for (const name of names) {
