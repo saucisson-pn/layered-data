@@ -123,9 +123,13 @@ export interface ParsedLanguage {
 /** The private control-flow signal of the walk: it unwinds the
  * recursive descent and is caught at the boundary of parseLanguage -
  * it never escapes the module. */
-class InterruptSignal {
+class InterruptSignal extends Error {
   readonly diagnostic: MessageFact;
   constructor(diagnostic: MessageFact) {
+    // The code doubles as the signal message: the boundary catch
+    // reads the fact, never the Error surface - but the thrown value
+    // is a real Error, as the only-throw-error rule demands.
+    super(diagnostic.code);
     this.diagnostic = diagnostic;
   }
 }

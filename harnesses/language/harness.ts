@@ -57,6 +57,13 @@ const equal = ({ name, actual, expected }: { name: string; actual: unknown; expe
   });
 };
 
+/** JSON round-trip clone: the assertions compare raw trees by value,
+ * reference instances included, so a tree is cloned plain first. The
+ * cast lands the any of JSON.parse on unknown - the only honest type
+ * for arbitrary JSON - and keeps the unsafe-assignment rule quiet. */
+const plainClone = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value)) as unknown;
+
 const diagnosticIs = ({
   name,
   actual,
@@ -363,8 +370,8 @@ const citationSource = [
     actual: {
       generatedKeys: Object.keys(containers ?? {}),
       consumed: containers?.refines,
-      leftRefines: JSON.parse(JSON.stringify(leftMember?.refines ?? [])),
-      rightRefines: JSON.parse(JSON.stringify(rightMember?.refines ?? [])),
+      leftRefines: plainClone(leftMember?.refines ?? []),
+      rightRefines: plainClone(rightMember?.refines ?? []),
     },
     expected: {
       generatedKeys: ["refines", "instance.left", "instance.right"],

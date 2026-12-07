@@ -81,7 +81,6 @@ export function expandCitations({
             let current: RawValue | undefined = layerTrees[entry.anchor];
             for (const [index, segment] of entry.path.entries()) {
               if (!isDictionary(current)) {
-                current = undefined;
                 break;
               }
               current = current[segment];

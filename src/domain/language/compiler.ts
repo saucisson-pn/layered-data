@@ -126,9 +126,8 @@ const emit = ({
     // ---- the bind: the slot takes the place of its first act
     if (act.kind === "bind") {
       if (!isDictionary(output.bindings)) output.bindings = {};
-      // The guard above owns the dictionary shape; the cast only
-      // restates it to the type checker (docs/rules.md).
-      (output.bindings as RawTree)[act.slot] = makeValue(act.value);
+      // The guard above owns the dictionary shape (docs/rules.md).
+      output.bindings[act.slot] = makeValue(act.value);
       continue;
     }
     // ---- the pose: the labels of the node
@@ -157,8 +156,8 @@ const emit = ({
         entry.message = judgment.message;
         return entry;
       });
-      // Same guarded-shape restatement as above (docs/rules.md).
-      (output["check-definitions"] as RawTree)[act.name] = couple;
+      // The guard above owns the dictionary shape (docs/rules.md).
+      output["check-definitions"][act.name] = couple;
       continue;
     }
     // ---- the expectation: the address (path/key, slash-joined) is
@@ -167,9 +166,8 @@ const emit = ({
     // root of the layer, even written inside a block.
     if (act.kind === "expect") {
       if (!isDictionary(layerRoot.tests)) layerRoot.tests = {};
-      // The guard above owns the dictionary shape; the cast only
-      // restates it to the type checker (docs/rules.md).
-      (layerRoot.tests as RawTree)[act.path.concat(act.key).join("/")] =
+      // The guard above owns the dictionary shape (docs/rules.md).
+      layerRoot.tests[act.path.concat(act.key).join("/")] =
         act.value === null ? null : makeValue(act.value);
       continue;
     }
