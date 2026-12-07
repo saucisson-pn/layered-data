@@ -164,6 +164,187 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
     en: (parameters) =>
       "a refinement entry is not a designation: " + text(parameters, "entry"),
   },
+  // ---- checks and validation (rebuild plan item 15) ----
+  "label-unknown": {
+    en: (parameters) =>
+      "the check label '" + text(parameters, "tag") + "' is unknown to the registry",
+    fr: (parameters) =>
+      "l'étiquette de check '" + text(parameters, "tag") + "' est inconnue du registre",
+  },
+  "algorithm-missing": {
+    en: (parameters) =>
+      "the check '" +
+      text(parameters, "tag") +
+      "' is declared in the registry but the kernel binds no algorithm to it",
+    fr: (parameters) =>
+      "le check '" +
+      text(parameters, "tag") +
+      "' est déclaré au registre mais le noyau ne lui lie aucun algorithme",
+  },
+  "unreadable-formula": {
+    en: (parameters) =>
+      "the formula of '" + text(parameters, "tag") + "' cannot be read: " + text(parameters, "detail"),
+    fr: (parameters) =>
+      "la formule de '" + text(parameters, "tag") + "' est illisible : " + text(parameters, "detail"),
+  },
+  "exhausted-formula": {
+    en: (parameters) =>
+      "the formula of '" +
+      text(parameters, "tag") +
+      "' exhausted its budget (" +
+      text(parameters, "steps") +
+      " steps) - a diagnostic, never a silent pass",
+    fr: (parameters) =>
+      "la formule de '" +
+      text(parameters, "tag") +
+      "' a épuisé son budget (" +
+      text(parameters, "steps") +
+      " pas) - un diagnostic, jamais un silence",
+  },
+  "slots-unbound": {
+    en: (parameters) =>
+      "the check withdraws - its slots are unbound: " + text(parameters, "slots"),
+    fr: (parameters) =>
+      "le check se retire - ses slots ne sont pas liés : " + text(parameters, "slots"),
+  },
+  "unknown-label": {
+    en: (parameters) =>
+      "the layer '" +
+      text(parameters, "layer") +
+      "' carries the check label '" +
+      text(parameters, "tag") +
+      "', unknown to the registry and to every couple",
+    fr: (parameters) =>
+      "la couche '" +
+      text(parameters, "layer") +
+      "' porte l'étiquette de check '" +
+      text(parameters, "tag") +
+      "', inconnue du registre et de tout couple",
+  },
+  "vacant-check": {
+    en: (parameters) =>
+      "the check '" +
+      text(parameters, "tag") +
+      "' at " +
+      text(parameters, "where") +
+      " cannot judge - its slot '" +
+      text(parameters, "slot") +
+      "' is unbound",
+    fr: (parameters) =>
+      "le check '" +
+      text(parameters, "tag") +
+      "' en " +
+      text(parameters, "where") +
+      " ne peut pas juger - son slot '" +
+      text(parameters, "slot") +
+      "' n'est pas lié",
+  },
+  "dead-binding": {
+    en: (parameters) =>
+      "the layer '" +
+      text(parameters, "layer") +
+      "' binds the slot '" +
+      text(parameters, "slot") +
+      "' at its root, dead for the instance-level check '" +
+      text(parameters, "tag") +
+      "' of '" +
+      text(parameters, "readingLayer") +
+      "'",
+    fr: (parameters) =>
+      "la couche '" +
+      text(parameters, "layer") +
+      "' lie le slot '" +
+      text(parameters, "slot") +
+      "' à sa racine, mort pour le check d'instance '" +
+      text(parameters, "tag") +
+      "' de '" +
+      text(parameters, "readingLayer") +
+      "'",
+  },
+  "redefined-check": {
+    en: (parameters) =>
+      "the check '" +
+      text(parameters, "name") +
+      "' is re-posed divergently: " +
+      text(parameters, "definer") +
+      " defined it, " +
+      text(parameters, "reposer") +
+      " re-poses it",
+    fr: (parameters) =>
+      "le check '" +
+      text(parameters, "name") +
+      "' est re-posé divergemment : " +
+      text(parameters, "definer") +
+      " l'a défini, " +
+      text(parameters, "reposer") +
+      " le re-pose",
+  },
+  "unsupported-level": {
+    en: (parameters) =>
+      "the check '" +
+      text(parameters, "name") +
+      "' at " +
+      text(parameters, "where") +
+      " declares the level '" +
+      text(parameters, "level") +
+      "' - the reading judges at layer roots only",
+    fr: (parameters) =>
+      "le check '" +
+      text(parameters, "name") +
+      "' en " +
+      text(parameters, "where") +
+      " déclare le niveau '" +
+      text(parameters, "level") +
+      "' - la lecture ne juge qu'aux racines des couches",
+  },
+  "missing-condition": {
+    en: (parameters) =>
+      "the check '" +
+      text(parameters, "name") +
+      "' at " +
+      text(parameters, "where") +
+      " carries a 'when' branch but no condition",
+    fr: (parameters) =>
+      "le check '" +
+      text(parameters, "name") +
+      "' en " +
+      text(parameters, "where") +
+      " porte une branche 'when' sans condition",
+  },
+  "template-out-of-scope": {
+    en: (parameters) =>
+      "the message template of '" +
+      text(parameters, "name") +
+      "' names the term '" +
+      text(parameters, "term") +
+      "' outside its judgment's quantified scope",
+    fr: (parameters) =>
+      "le gabarit du message de '" +
+      text(parameters, "name") +
+      "' nomme le terme '" +
+      text(parameters, "term") +
+      "' hors de la portée quantifiée de son jugement",
+  },
+  "expectation-violated": {
+    en: (parameters) =>
+      "the expected read '" +
+      text(parameters, "address") +
+      "' of '" +
+      text(parameters, "layer") +
+      "' is betrayed: expected " +
+      text(parameters, "expected") +
+      ", read " +
+      text(parameters, "read"),
+    fr: (parameters) =>
+      "la lecture attendue '" +
+      text(parameters, "address") +
+      "' de '" +
+      text(parameters, "layer") +
+      "' est trahie : attendu " +
+      text(parameters, "expected") +
+      ", lu " +
+      text(parameters, "read"),
+  },
 };
 
 /** Render a fact into a language. An unknown code renders as the code

@@ -42,9 +42,21 @@ export interface ReadObservation {
 }
 
 /** One ignored event of the total kernel, recorded, never thrown.
- * The address is the pair whose closure or entry was ignored. */
+ * The address is the pair whose closure or entry was ignored. The
+ * checks (item 15) add their own ignored events: a label the
+ * registry does not know, an algorithm the data promised but the
+ * kernel does not bind, a formula the interpreter cannot read or
+ * budget, a check whose required slots are unbound at the judged
+ * address. */
 export interface SpaceDiagnostic {
-  kind: "cycle-guard" | "entry-ignored";
+  kind:
+    | "cycle-guard"
+    | "entry-ignored"
+    | "label-unknown"
+    | "algorithm-missing"
+    | "unreadable-formula"
+    | "exhausted-formula"
+    | "check-vacant";
   address: Address;
   fact: MessageFact;
 }
@@ -612,8 +624,10 @@ export class Space {
 
   /** Record one ignored event, deduplicated by (kind, address,
    * fact), deterministic order. The kernel records, it does not
-   * judge. */
-  private recordDiagnostic({
+   * judge. Public: the checks pass (rebuild item 15) records the
+   * events of its own walk on the same channel - one journal, one
+   * reader. */
+  recordDiagnostic({
     kind,
     address,
     fact,

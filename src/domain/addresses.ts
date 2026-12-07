@@ -42,6 +42,16 @@ export class LayerReference {
  * 13; specification section 2). */
 export type Address = [LayerName, LayerPath];
 
+/** Whether two addresses designate the same node: the same layer
+ * and the same segments, in order. */
+export function addressesEqual(first: Address, second: Address): boolean {
+  return (
+    first[0] === second[0] &&
+    first[1].length === second[1].length &&
+    first[1].every((segment, index) => segment === second[1][index])
+  );
+}
+
 /** An address view: the internal product of a read - the sub-address
  * or the designated node a key opened, always re-rooted in the
  * reading layer (specification section 1: AddrView; section 6). It
