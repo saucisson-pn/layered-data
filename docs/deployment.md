@@ -65,6 +65,38 @@ publishes no port except loopback, so the proxy is the only listener
 reachable off-host. VPS-side setup (reverse proxy, TLS, Zitadel) stays
 with the operator, not with this repository.
 
+### Response headers and caching (issue 24)
+
+The app server defines its security response headers exactly once, in
+`server/infrastructure/http.ts`, and applies them to every response -
+API JSON, static files and error payloads alike:
+
+- `content-security-policy`: everything is served from the app's own
+  origin (`default-src 'self'`, no `data:` sources, `object-src
+  'none'`, `frame-ancestors 'none'`).
+- `x-content-type-options: nosniff`,
+  `referrer-policy: strict-origin-when-cross-origin`,
+  `x-frame-options: DENY`.
+
+The reverse proxy must not duplicate these headers; the one that
+belongs to the proxy is HSTS, because TLS terminates there and the app
+speaks plain HTTP on loopback.
+
+Caching follows the build output's own shape: files under `/assets/`
+are content-fingerprinted by Vite and served `public,
+max-age=31536000, immutable`; every other response - `index.html` (the
+SPA fallback included), `robots.txt`, `sitemap.xml` - is served
+`no-cache`, so a deploy is picked up on the next request. The
+`og-image.png` card is generated at build time into `dist/` by
+`vite.config.ts` (no binary asset in the repository); `robots.txt` and
+`sitemap.xml` live in `src/public/` and are copied by the build.
+
+The server also answers `HEAD` on every served path like the `GET` it
+describes, with headers and no body (a `HEAD` on a POST-only route
+answers the truthful 405 with `allow: POST`), and never answers HTML
+on an unknown asset-like path: a dot in the last path segment means a
+truthful 404, so the SPA fallback stays document-only.
+
 ### Production checklist
 
 - [ ] Build the image from the reviewed `daily` head; a deployment is
@@ -78,6 +110,7 @@ with the operator, not with this repository.
 - [ ] The container runs as the unprivileged `node` user, with the
       image `HEALTHCHECK` green and a restart policy set.
 - [ ] TLS terminates at the proxy with ACME renewal; the app speaks
-      plain HTTP on loopback.
+      plain HTTP on loopback, and the proxy adds HSTS without
+      duplicating the app's security headers.
 - [ ] After deploy, verify: `GET /api/health` answers through the
       proxy and the frontend loads with no console errors.
