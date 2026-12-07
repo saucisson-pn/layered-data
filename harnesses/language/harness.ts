@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { renderMessage } from "../../src/domain/messages.ts";
+import { isDictionary } from "../../src/domain/addresses.ts";
 import { tokenizeLanguage } from "../../src/domain/language/tokenizer.ts";
 import { parseLanguage, type LanguageAct } from "../../src/domain/language/parser.ts";
 import { compileLanguage } from "../../src/domain/language/compiler.ts";
@@ -27,7 +28,17 @@ let passed = 0;
 let failed = 0;
 const failures: string[] = [];
 
-const report = ({ name, ok, detail }: { name: string; ok: boolean; detail?: string }): void => {
+const report = ({
+  name,
+  ok,
+  detail,
+}: {
+  name: string;
+  ok: boolean;
+  // Optional under exactOptionalPropertyTypes: the callers pass an
+  // explicitly undefined detail on success.
+  detail?: string | undefined;
+}): void => {
   if (ok) {
     passed++;
     return;
@@ -186,6 +197,14 @@ const fullSource = [
     },
   });
   const actAt = (index: number): LanguageAct | undefined => layer?.acts[index];
+  /** Narrowed read: the act at `index` when it is a member act - the
+   * only variant that carries a key, a block and a guard. */
+  const memberAt = (
+    index: number,
+  ): Extract<LanguageAct, { kind: "member" }> | undefined => {
+    const act = actAt(index);
+    return act?.kind === "member" ? act : undefined;
+  };
   equal({
     name: "parser: abstract, extend, override, plain and bind acts",
     actual: [actAt(0), actAt(1), actAt(2), actAt(3), actAt(4)],
@@ -216,13 +235,13 @@ const fullSource = [
   });
   equal({
     name: "parser: the three guards",
-    actual: [actAt(9)?.guard, actAt(10)?.guard],
+    actual: [memberAt(9)?.guard, memberAt(10)?.guard],
     expected: [
       { kind: "presence", path: ["mark"] },
       { kind: "member", path: ["mark"], values: [{ kind: "literal", value: 1 }, { kind: "literal", value: 2 }] },
     ],
   });
-  const displayAct = actAt(11);
+  const displayAct = memberAt(11);
   equal({
     name: "parser: a display function is legal inside a display block",
     actual: { key: displayAct?.key, block: displayAct?.block },
@@ -333,14 +352,19 @@ const citationSource = [
 {
   const { layers } = parseLanguage({ source: citationSource });
   const { layers: trees, declarations } = compileLanguage({ layers });
-  const containers = trees.citing?.containers;
+  const containersValue = trees.citing?.containers;
+  const containers = isDictionary(containersValue) ? containersValue : undefined;
+  const leftValue = containers?.["instance.left"];
+  const leftMember = isDictionary(leftValue) ? leftValue : undefined;
+  const rightValue = containers?.["instance.right"];
+  const rightMember = isDictionary(rightValue) ? rightValue : undefined;
   equal({
     name: "citations: the cited members land qualified, the equation is consumed",
     actual: {
       generatedKeys: Object.keys(containers ?? {}),
       consumed: containers?.refines,
-      leftRefines: JSON.parse(JSON.stringify(containers?.["instance.left"]?.refines ?? [])),
-      rightRefines: JSON.parse(JSON.stringify(containers?.["instance.right"]?.refines ?? [])),
+      leftRefines: JSON.parse(JSON.stringify(leftMember?.refines ?? [])),
+      rightRefines: JSON.parse(JSON.stringify(rightMember?.refines ?? [])),
     },
     expected: {
       generatedKeys: ["refines", "instance.left", "instance.right"],
