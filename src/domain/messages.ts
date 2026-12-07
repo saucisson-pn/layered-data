@@ -170,15 +170,15 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
   },
   "ref-not-found": {
     en: (parameters) =>
-      "the refinement entry '" + text(parameters, "ref") + "' resolves to nothing",
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to nothing",
   },
   "ref-scalar": {
     en: (parameters) =>
-      "the refinement entry '" + text(parameters, "ref") + "' resolves to a scalar, not an address",
+      "the refinement entry '" + text({ parameters, key: "ref" }) + "' resolves to a scalar, not an address",
   },
   "entry-not-designating": {
     en: (parameters) =>
-      "a refinement entry is not a designation: " + text(parameters, "entry"),
+      "a refinement entry is not a designation: " + text({ parameters, key: "entry" }),
   },
 };
 
