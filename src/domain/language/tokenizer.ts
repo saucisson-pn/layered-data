@@ -76,6 +76,283 @@ const IDENTIFIER_BODY = /[A-Za-z0-9_.-]/;
 const NUMBER_BODY = /[0-9.]/;
 /** The digits, used for the negative-number form. */
 const DIGIT = /[0-9]/;
+/** The single-character token kinds. */
+const SINGLE_CHARACTER_KINDS = ["@", "=", ",", "/", "[", "]", "(", ")", ">", "<"] as const;
+
+/** Type guard: is this character one of the single-character tokens? */
+function isSingleCharacterKind(character: string): character is (typeof SINGLE_CHARACTER_KINDS)[number] {
+  return (SINGLE_CHARACTER_KINDS as readonly string[]).includes(character);
+}
+
+/** One scanned lexeme: the token (null when the scanner only
+ * advanced), the next cursor, or the diagnostic that stops the walk. */
+interface ScannedLexeme {
+  token: LanguageToken | null;
+  next: number;
+  diagnostic: MessageFact | null;
+}
+
+/** Scan a quoted string: no escapes, the quote closes on the same line. */
+const scanString = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme => {
+  let end = cursor + 1;
+  while (body[end] !== '"') {
+    if (body[end] === undefined) {
+      return {
+        token: null,
+        next: cursor,
+        diagnostic: fact({ code: "unterminated-string", params: { line: lineNumber } }),
+      };
+    }
+    end++;
+  }
+  return { token: { kind: "str", text: body.slice(cursor + 1, end), line: lineNumber }, next: end + 1, diagnostic: null };
+};
+
+/** Scan a display-function body: [[ ... ]] on ONE line (the blocks
+ * live on indentation, a multi-line body would break the layout); the
+ * code travels raw, never between quotes. */
+const scanCode = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme => {
+  const close = body.indexOf("]]", cursor + 2);
+  if (close === -1) {
+    return {
+      token: null,
+      next: cursor,
+      diagnostic: fact({ code: "unterminated-code", params: { line: lineNumber } }),
+    };
+  }
+  return { token: { kind: "code", text: body.slice(cursor + 2, close), line: lineNumber }, next: close + 2, diagnostic: null };
+};
+
+/** Scan the two-character lexemes: the arrow act and the display body. */
+const scanTwoCharacter = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme | null => {
+  const character = body[cursor] ?? "";
+  const following = body[cursor + 1];
+  if (character === "-" && following === ">") {
+    return { token: { kind: "->", text: "->", line: lineNumber }, next: cursor + 2, diagnostic: null };
+  }
+  if (character === "[" && following === "[") return scanCode({ body, cursor, lineNumber });
+  return null;
+};
+
+/** Scan a comparison operator: the two-character forms read as one
+ * token. */
+const scanComparison = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme | null => {
+  const character = body[cursor] ?? "";
+  if ((character === ">" || character === "<") && body[cursor + 1] === "=") {
+    const kind = character === ">" ? ">=" : "<=";
+    return { token: { kind, text: character + "=", line: lineNumber }, next: cursor + 2, diagnostic: null };
+  }
+  if (character === "!" && body[cursor + 1] === "=") {
+    return { token: { kind: "!=", text: "!=", line: lineNumber }, next: cursor + 2, diagnostic: null };
+  }
+  return null;
+};
+
+/** Scan an identifier: the dot joins it, the hyphen too. */
+const scanIdentifier = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme => {
+  let end = cursor;
+  while (end < body.length && IDENTIFIER_BODY.test(body[end] ?? "")) end++;
+  return { token: { kind: "id", text: body.slice(cursor, end), line: lineNumber }, next: end, diagnostic: null };
+};
+
+/** Scan a number: a minus followed by a digit opens one (relative
+ * offsets go below zero); only at the start of a token. */
+const scanNumber = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme => {
+  let end = body[cursor] === "-" ? cursor + 1 : cursor;
+  while (end < body.length && NUMBER_BODY.test(body[end] ?? "")) end++;
+  return { token: { kind: "num", text: body.slice(cursor, end), line: lineNumber }, next: end, diagnostic: null };
+};
+
+/** Scan one lexeme at the cursor. */
+const scanLexeme = ({
+  body,
+  cursor,
+  lineNumber,
+}: {
+  body: string;
+  cursor: number;
+  lineNumber: number;
+}): ScannedLexeme => {
+  const character = body[cursor] ?? "";
+  if (character === '"') return scanString({ body, cursor, lineNumber });
+  const twoCharacter = scanTwoCharacter({ body, cursor, lineNumber });
+  if (twoCharacter !== null) return twoCharacter;
+  const comparison = scanComparison({ body, cursor, lineNumber });
+  if (comparison !== null) return comparison;
+  if (isSingleCharacterKind(character)) {
+    return { token: { kind: character, text: character, line: lineNumber }, next: cursor + 1, diagnostic: null };
+  }
+  if (IDENTIFIER_START.test(character)) return scanIdentifier({ body, cursor, lineNumber });
+  if (DIGIT.test(character) || (character === "-" && DIGIT.test(body[cursor + 1] ?? ""))) {
+    return scanNumber({ body, cursor, lineNumber });
+  }
+  return {
+    token: null,
+    next: cursor,
+    diagnostic: fact({ code: "unexpected-character", params: { line: lineNumber, character } }),
+  };
+};
+
+/** Scan the body of one structural line, lexeme by lexeme. */
+const scanBody = ({
+  body,
+  lineNumber,
+  tokens,
+}: {
+  body: string;
+  lineNumber: number;
+  tokens: LanguageToken[];
+}): MessageFact | null => {
+  let cursor = 0;
+  while (cursor < body.length) {
+    const character = body[cursor] ?? "";
+    if (character === " " || character === "\t") {
+      cursor++;
+      continue;
+    }
+    // A trailing comment is dropped: only a line that STARTS as a
+    // comment travels as a note.
+    if (character === "/" && body[cursor + 1] === "/") break;
+    if (character === "{" || character === "}") {
+      return fact({ code: "brace-in-source", params: { line: lineNumber } });
+    }
+    const scanned = scanLexeme({ body, cursor, lineNumber });
+    if (scanned.diagnostic !== null) return scanned.diagnostic;
+    if (scanned.token !== null) tokens.push(scanned.token);
+    cursor = scanned.next;
+  }
+  return null;
+};
+
+/** The top of the open block stack: index 0 is the page. */
+const topMargin = ({ margins }: { margins: number[] }): number => margins[margins.length - 1] ?? 0;
+
+/** Close the blocks deeper than the given margin, emitting their
+ * synthetic "}". */
+const closeDeeperBlocks = ({
+  margins,
+  tokens,
+  margin,
+  lineNumber,
+}: {
+  margins: number[];
+  tokens: LanguageToken[];
+  margin: number;
+  lineNumber: number;
+}): void => {
+  while (margins.length > 1 && topMargin({ margins }) > margin) {
+    margins.pop();
+    tokens.push({ kind: "}", text: "}", line: lineNumber });
+  }
+};
+
+/** The layout verdict of one raw line: skip (comment or empty), a
+ * body to scan, or the diagnostic that stops the walk. */
+type LineLayout =
+  | { kind: "skip" }
+  | { kind: "body"; body: string }
+  | { kind: "diagnostic"; diagnostic: MessageFact };
+
+/** Lay out one raw line: compute its margin, close or open the blocks,
+ * park or hatch the held notes. */
+const layoutLine = ({
+  rawLine,
+  lineNumber,
+  margins,
+  heldNotes,
+  tokens,
+}: {
+  rawLine: string;
+  lineNumber: number;
+  margins: number[];
+  heldNotes: LanguageToken[];
+  tokens: LanguageToken[];
+}): LineLayout => {
+  let margin = 0;
+  while (margin < rawLine.length && rawLine[margin] === " ") margin++;
+  if (rawLine[margin] === "\t") {
+    return { kind: "diagnostic", diagnostic: fact({ code: "tab-in-indentation", params: { line: lineNumber } }) };
+  }
+  const body = rawLine.slice(margin);
+  // ---- a comment line is data, not structure: its margin closes the
+  // blocks deeper than it, without ever opening its own.
+  if (body.startsWith("//")) {
+    closeDeeperBlocks({ margins, tokens, margin, lineNumber });
+    const note: LanguageToken = { kind: "note", text: rawLine, line: lineNumber };
+    if (margin > topMargin({ margins })) heldNotes.push(note);
+    else tokens.push(note);
+    return { kind: "skip" };
+  }
+  // ---- an empty line is transparent to the structure
+  if (body === "") return { kind: "skip" };
+  // ---- the margin of a structural line opens or closes blocks
+  if (margin > topMargin({ margins })) {
+    margins.push(margin);
+    tokens.push({ kind: "{", text: "{", line: lineNumber });
+  }
+  // The held notes hatch at the current level: inside the announced
+  // block when it opened, beside the act that follows otherwise.
+  tokens.push(...heldNotes);
+  heldNotes.length = 0;
+  if (margin < topMargin({ margins })) {
+    closeDeeperBlocks({ margins, tokens, margin, lineNumber });
+    if (topMargin({ margins }) !== margin) {
+      return {
+        kind: "diagnostic",
+        diagnostic: fact({ code: "inconsistent-indentation", params: { line: lineNumber, margin } }),
+      };
+    }
+  }
+  return { kind: "body", body };
+};
 
 /** Tokenize a .ld source. Total: layout and lexical errors come back
  * as the diagnostic of the verdict, never as an exception. */
@@ -89,166 +366,16 @@ export function tokenizeLanguage({ source }: { source: string }): TokenizedLangu
   const lines = source.split("\n");
   for (const [lineIndex, rawLineWithReturn] of lines.entries()) {
     const lineNumber = lineIndex + 1;
-    const rawLine = rawLineWithReturn.endsWith("\r")
-      ? rawLineWithReturn.slice(0, -1)
-      : rawLineWithReturn;
-    let margin = 0;
-    while (margin < rawLine.length && rawLine[margin] === " ") margin++;
-    if (rawLine[margin] === "\t") {
-      return { tokens, diagnostic: fact({ code: "tab-in-indentation", params: { line: lineNumber } }) };
-    }
-    const topMargin = (): number => margins[margins.length - 1] ?? 0;
-    const body = rawLine.slice(margin);
-    // ---- a comment line is data, not structure
-    if (body.startsWith("//")) {
-      // Its margin closes the blocks deeper than it, without ever
-      // opening its own.
-      while (margins.length > 1 && topMargin() > margin) {
-        margins.pop();
-        tokens.push({ kind: "}", text: "}", line: lineNumber });
-      }
-      if (margin > topMargin()) {
-        heldNotes.push({ kind: "note", text: rawLine, line: lineNumber });
-      } else {
-        tokens.push({ kind: "note", text: rawLine, line: lineNumber });
-      }
-      continue;
-    }
-    // ---- an empty line is transparent to the structure
-    if (body === "") continue;
-    // ---- the margin of a structural line opens or closes blocks
-    if (margin > topMargin()) {
-      margins.push(margin);
-      tokens.push({ kind: "{", text: "{", line: lineNumber });
-      // The announced block opens: the held notes hatch inside it.
-      tokens.push(...heldNotes);
-      heldNotes.length = 0;
-    } else {
-      // The announced block does not open: the note falls at the
-      // current level - it documents the act that follows.
-      tokens.push(...heldNotes);
-      heldNotes.length = 0;
-    }
-    if (margin < topMargin()) {
-      while (topMargin() > margin) {
-        margins.pop();
-        tokens.push({ kind: "}", text: "}", line: lineNumber });
-      }
-      if (topMargin() !== margin) {
-        return {
-          tokens,
-          diagnostic: fact({ code: "inconsistent-indentation", params: {
-            line: lineNumber,
-            margin,
-          } }),
-        };
-      }
-    }
-    // ---- the body of the line, lexeme by lexeme
-    let cursor = 0;
-    while (cursor < body.length) {
-      const character = body[cursor];
-      if (character === undefined) break;
-      if (character === " " || character === "\t") {
-        cursor++;
-        continue;
-      }
-      // A trailing comment is dropped: only a line that STARTS as a
-      // comment travels as a note.
-      if (character === "/" && body[cursor + 1] === "/") break;
-      if (character === "{" || character === "}") {
-        return { tokens, diagnostic: fact({ code: "brace-in-source", params: { line: lineNumber } }) };
-      }
-      // ---- a string: no escapes, the quote closes on the same line
-      if (character === '"') {
-        let end = cursor + 1;
-        while (body[end] !== '"') {
-          if (body[end] === undefined) {
-            return { tokens, diagnostic: fact({ code: "unterminated-string", params: { line: lineNumber } }) };
-          }
-          end++;
-        }
-        tokens.push({ kind: "str", text: body.slice(cursor + 1, end), line: lineNumber });
-        cursor = end + 1;
-        continue;
-      }
-      // ---- the arrow act
-      if (character === "-" && body[cursor + 1] === ">") {
-        tokens.push({ kind: "->", text: "->", line: lineNumber });
-        cursor += 2;
-        continue;
-      }
-      // ---- the display-function body: [[ ... ]] on ONE line (the
-      // blocks live on indentation, a multi-line body would break the
-      // layout); the code travels raw, never between quotes.
-      if (character === "[" && body[cursor + 1] === "[") {
-        const close = body.indexOf("]]", cursor + 2);
-        if (close === -1) {
-          return { tokens, diagnostic: fact({ code: "unterminated-code", params: { line: lineNumber } }) };
-        }
-        tokens.push({ kind: "code", text: body.slice(cursor + 2, close), line: lineNumber });
-        cursor = close + 2;
-        continue;
-      }
-      // ---- the comparison operators of the display guards: the
-      // two-character forms read as one token.
-      if ((character === ">" || character === "<") && body[cursor + 1] === "=") {
-        const kind = (character + "=") as ">=" | "<=";
-        tokens.push({ kind, text: character + "=", line: lineNumber });
-        cursor += 2;
-        continue;
-      }
-      if (character === "!" && body[cursor + 1] === "=") {
-        tokens.push({ kind: "!=", text: "!=", line: lineNumber });
-        cursor += 2;
-        continue;
-      }
-      // ---- the single-character tokens
-      if (
-        character === "@" ||
-        character === "=" ||
-        character === "," ||
-        character === "/" ||
-        character === "[" ||
-        character === "]" ||
-        character === "(" ||
-        character === ")" ||
-        character === ">" ||
-        character === "<"
-      ) {
-        tokens.push({ kind: character, text: character, line: lineNumber });
-        cursor++;
-        continue;
-      }
-      // ---- an identifier: the dot joins it, the hyphen too
-      if (IDENTIFIER_START.test(character)) {
-        let end = cursor;
-        while (end < body.length && IDENTIFIER_BODY.test(body[end] ?? "")) end++;
-        tokens.push({ kind: "id", text: body.slice(cursor, end), line: lineNumber });
-        cursor = end;
-        continue;
-      }
-      // ---- a number: a minus followed by a digit opens one (relative
-      // offsets go below zero); only at the start of a token.
-      if (DIGIT.test(character) || (character === "-" && DIGIT.test(body[cursor + 1] ?? ""))) {
-        let end = character === "-" ? cursor + 1 : cursor;
-        while (end < body.length && NUMBER_BODY.test(body[end] ?? "")) end++;
-        tokens.push({ kind: "num", text: body.slice(cursor, end), line: lineNumber });
-        cursor = end;
-        continue;
-      }
-      return {
-        tokens,
-        diagnostic: fact({ code: "unexpected-character", params: { line: lineNumber, character } }),
-      };
-    }
+    const rawLine = rawLineWithReturn.endsWith("\r") ? rawLineWithReturn.slice(0, -1) : rawLineWithReturn;
+    const layout = layoutLine({ rawLine, lineNumber, margins, heldNotes, tokens });
+    if (layout.kind === "diagnostic") return { tokens, diagnostic: layout.diagnostic };
+    if (layout.kind === "skip") continue;
+    const diagnostic = scanBody({ body: layout.body, lineNumber, tokens });
+    if (diagnostic !== null) return { tokens, diagnostic };
   }
   // ---- the end of the text: the held notes fall before the closings
   tokens.push(...heldNotes);
   const lastLine = lines.length;
-  while (margins.length > 1) {
-    margins.pop();
-    tokens.push({ kind: "}", text: "}", line: lastLine });
-  }
+  closeDeeperBlocks({ margins, tokens, margin: -1, lineNumber: lastLine });
   return { tokens, diagnostic: null };
 }
