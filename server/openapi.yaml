@@ -10,6 +10,11 @@
 # credential: the sid session cookie, a Bearer JWT (RS256, verified
 # against the issuer JWKS) or a Bearer personal access token
 # (introspected); otherwise 401.
+# The layer API routes of issue 23 - /api/whoami, /api/layers and
+# /api/layers/{name} - serve the built-in corpus read-only at birth:
+# the listing and sources come from the boot-time catalog, there is no
+# write path yet (born in issue 29) and no generation endpoint (issue
+# 56).
 openapi: 3.1.0
 info:
   title: Layered Data server
@@ -34,6 +39,116 @@ paths:
                   store:
                     type: string
                     enum: [memory, postgresql]
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/whoami:
+    get:
+      summary: The identity of the current credential (the layer API's own mirror of /auth/me)
+      operationId: getWhoami
+      responses:
+        "200":
+          description: The authenticated identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthIdentity"
+        "401":
+          description: No acceptable credential presented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/layers:
+    get:
+      summary: The built-in layers of the corpus, sorted by name
+      operationId: listLayers
+      responses:
+        "200":
+          description: Every built-in layer name (no pagination: the corpus is the whole listing)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers]
+                properties:
+                  layers:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, builtIn]
+                      properties:
+                        name:
+                          type: string
+                        builtIn:
+                          type: boolean
+                          enum: [true]
+        "401":
+          description: No acceptable credential presented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/layers/{name}:
+    get:
+      summary: The source text of one built-in layer
+      operationId: getLayer
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: A layer name as the .ld grammar can write it (one identifier token)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The layer with the full source of the file that writes it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, builtIn, source]
+                properties:
+                  name:
+                    type: string
+                  builtIn:
+                    type: boolean
+                    enum: [true]
+                  source:
+                    type: string
+        "400":
+          description: The name is not a layer name the language grammar can write
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: No built-in layer carries this name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -277,7 +392,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, unauthorized, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-layer-name, unknown-layer, unauthorized, internal)
             message:
               type: string
     ReviewVerdictInput:
