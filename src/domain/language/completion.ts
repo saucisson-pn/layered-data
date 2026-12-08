@@ -15,7 +15,7 @@
 //     at the margin, the member acts and the special keys deeper).
 
 import { asLayerName, asLayerPath, type LayerName, type LayerPath } from "../identifiers.ts";
-import { SPECIAL_KEYS, NOTE_KEY_PREFIX } from "../specialKeys.ts";
+import { SPECIAL_KEYS, NOTE_KEY_PREFIX, GUARD_KEY_PREFIX } from "../specialKeys.ts";
 
 /** The read service completion needs from the assembled space: its
  * keys at an address. A narrow structural contract - the space kernel
@@ -45,7 +45,7 @@ export interface CompletionRequest {
   /** 0-based character offset of the cursor within the line. */
   character: number;
   space: CompletionSpace | null;
-  layerNames: readonly string[];
+  layerNames: readonly LayerName[];
 }
 
 /** The act written at the margin of the page. */
@@ -53,10 +53,11 @@ const LAYER_ACTS: readonly string[] = ["layer"];
 /** The acts written inside a block. */
 const BLOCK_ACTS: readonly string[] = ["extend", "override", "abstract", "bind", "check", "expect"];
 
-/** A note key (`__note:key`) is internal data of the compilation -
- * never proposed as a completion. */
+/** The internal key prefixes of the compilation (`__note:key`,
+ * `__when:key`) are never proposed as completions: only designed
+ * members are visible. */
 const visibleKeys = ({ keys }: { keys: readonly string[] }): string[] =>
-  keys.filter((key) => !key.startsWith(NOTE_KEY_PREFIX));
+  keys.filter((key) => !key.startsWith(NOTE_KEY_PREFIX) && !key.startsWith(GUARD_KEY_PREFIX));
 
 /** Layer declarations are read by a line scan, not by the parser: the
  * cursor usually sits on a half-written line the parser would refuse,
@@ -107,7 +108,10 @@ export function completeLanguage({
   const prefix = text.slice(0, Math.min(Math.max(character, 0), text.length));
 
   const allLayerNames = [
-    ...new Set([...layerNames, ...layerDeclarations({ source }).map((entry) => entry.name)]),
+    ...new Set<LayerName>([
+      ...layerNames,
+      ...layerDeclarations({ source }).map((entry) => asLayerName(entry.name)),
+    ]),
   ];
 
   // ---- `@...` - a reference: layers, then path segments

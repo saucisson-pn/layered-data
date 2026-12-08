@@ -14,8 +14,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { renderMessage } from "../../src/domain/messages.ts";
+import { renderMessage, fact } from "../../src/domain/messages.ts";
 import { isDictionary } from "../../src/domain/addresses.ts";
+import { isSpecialKey } from "../../src/domain/specialKeys.ts";
+import { asLayerName } from "../../src/domain/identifiers.ts";
 import { tokenizeLanguage } from "../../src/domain/language/tokenizer.ts";
 import { parseLanguage, type LanguageAct } from "../../src/domain/language/parser.ts";
 import { compileLanguage } from "../../src/domain/language/compiler.ts";
@@ -553,7 +555,7 @@ const citationSource = [
   };
   const source = ["layer mine refines @ba", "  expect al", "  member = 1", "la"].join("\n");
   const labelsOf = (request: { line: number; character: number }): string[] =>
-    completeLanguage({ source, line: request.line, character: request.character, space, layerNames: ["base"] }).map(
+    completeLanguage({ source, line: request.line, character: request.character, space, layerNames: [asLayerName("base")] }).map(
       (suggestion) => suggestion.label,
     );
   equal({
@@ -606,6 +608,18 @@ const citationSource = [
     name: "completion: deeper, the acts of the block",
     actual: blockActs,
     expected: ["extend", "expect"],
+  });
+  const internalKeys = completeLanguage({
+    source: "layer mine\n  member = @base/",
+    line: 2,
+    character: 18,
+    space: { keys: () => ["item", "__note:label", "__when:item", "other"] },
+    layerNames: [],
+  }).map((suggestion) => suggestion.label);
+  equal({
+    name: "completion: the internal note and guard keys are never proposed",
+    actual: internalKeys,
+    expected: ["item", "other"],
   });
 }
 
