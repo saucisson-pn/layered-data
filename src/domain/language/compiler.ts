@@ -26,6 +26,7 @@ import {
   type DisplayGuard,
   type LanguageAct,
   type LanguageLayer,
+  type LanguageReference,
   type LanguageValue,
 } from "./parser.ts";
 import { NOTE_KEY_PREFIX, GUARD_KEY_PREFIX } from "../specialKeys.ts";
@@ -50,9 +51,7 @@ export interface CompiledLanguage {
 
 // ---- written values become kernel values -------------------------------
 
-const makeReference = (
-  value: LanguageValue & { kind: "reference" },
-): LayerReference | PathReference =>
+const makeReference = (value: LanguageReference): LayerReference | PathReference =>
   value.referenceClass === "LR"
     ? new LayerReference({ layer: asLayerName(value.segments[0] ?? ""), major: value.major })
     : new PathReference({
@@ -178,9 +177,7 @@ const emit = ({
     if (act.block !== null) {
       const childNode: RawTree = {};
       if (act.refines !== null) {
-        childNode.refines = act.refines.map((reference) =>
-          makeReference(reference as LanguageValue & { kind: "reference" }),
-        );
+        childNode.refines = act.refines.map((reference) => makeReference(reference));
       }
       output[act.key] = childNode;
       emit({
@@ -208,9 +205,7 @@ export function compileLanguage({ layers }: { layers: readonly LanguageLayer[] }
     // set - a layer is never mute.
     node.note = ["", ...makeNote(layer.notes ?? [])];
     if (layer.refines !== null) {
-      node.refines = layer.refines.map((reference) =>
-        makeReference(reference as LanguageValue & { kind: "reference" }),
-      );
+      node.refines = layer.refines.map((reference) => makeReference(reference));
     }
     layerTrees[layer.name] = node;
     emit({

@@ -33,6 +33,10 @@ export type LanguageValue =
   | { kind: "list"; items: LanguageValue[] }
   | { kind: "fn"; params: string[]; code: string };
 
+/** A reference value (`@anchor/first/second`): the only value a
+ * `refines` clause accepts, so the compiler never casts. */
+export type LanguageReference = Extract<LanguageValue, { kind: "reference" }>;
+
 /** The declaration modes of the members: exactly the three gestures
  * the measured ontology kept. */
 export type DeclarationMode = "new" | "extend" | "override";
@@ -96,7 +100,7 @@ export type LanguageAct =
       kind: "member";
       key: string;
       mode: DeclarationMode;
-      refines: LanguageValue[] | null;
+      refines: LanguageReference[] | null;
       value: LanguageValue | null;
       block: LanguageAct[] | null;
       guard: DisplayGuard | null;
@@ -108,7 +112,7 @@ export type LanguageAct =
  * the comment lines that precede it. */
 export interface LanguageLayer {
   name: string;
-  refines: LanguageValue[] | null;
+  refines: LanguageReference[] | null;
   acts: LanguageAct[];
   line: number;
   notes?: string[];
@@ -284,7 +288,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     return { kind: "fn", params, code: code.text };
   };
 
-  const parseReference = (): LanguageValue => {
+  const parseReference = (): LanguageReference => {
     eat("@");
     const segments = parsePathSegments();
     // A major pin (`@user/name@2`, rebuild plan items 32 and 34): the
@@ -313,8 +317,8 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
   // The parent order IS the consultation order: the closure walks the
   // list as written and first-wins depends on it. The silent `then`
   // names the priority: it reads in the writing.
-  const parseReferences = (): LanguageValue[] => {
-    const references: LanguageValue[] = [parseReference()];
+  const parseReferences = (): LanguageReference[] => {
+    const references: LanguageReference[] = [parseReference()];
     while (peek()?.kind === "id" && peek()?.text === "then") {
       position++;
       references.push(parseReference());
@@ -478,8 +482,8 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
   };
 
   /** The refines and the guard that may follow a member key. */
-  const parseMemberHead = (): { refines: LanguageValue[] | null; guard: DisplayGuard | null } => {
-    let refines: LanguageValue[] | null = null;
+  const parseMemberHead = (): { refines: LanguageReference[] | null; guard: DisplayGuard | null } => {
+    let refines: LanguageReference[] | null = null;
     if (peek()?.kind === "id" && peek()?.text === "refines") {
       position++;
       refines = parseReferences();
@@ -503,7 +507,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
   }: {
     key: string;
     mode: DeclarationMode;
-    refines: LanguageValue[] | null;
+    refines: LanguageReference[] | null;
     guard: DisplayGuard | null;
     line: number;
   }): LanguageAct => {
@@ -608,7 +612,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
         throw new InterruptSignal(fact({ code: "layer-expected", params: { line: token.line, got: token.text } }));
       }
       const name = eat("id").text;
-      let refines: LanguageValue[] | null = null;
+      let refines: LanguageReference[] | null = null;
       if (peek()?.kind === "id" && peek()?.text === "refines") {
         position++;
         refines = parseReferences();
