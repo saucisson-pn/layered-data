@@ -623,6 +623,31 @@ const citationSource = [
   });
 }
 
+// ---- the message substrate ---------------------------------------------------
+
+{
+  equal({
+    name: "messages: a known code renders its English template",
+    actual: renderMessage({ message: fact({ code: "tab-in-indentation", params: { line: 3 } }) }),
+    expected: "l.3: tab refused - indentation counts in spaces",
+  });
+  equal({
+    name: "messages: a missing French template falls back to English",
+    actual: renderMessage({ message: fact({ code: "tab-in-indentation", params: { line: 3 } }), language: "fr" }),
+    expected: "l.3: tab refused - indentation counts in spaces",
+  });
+  equal({
+    name: "messages: an unknown code renders as the code and its params, never an exception",
+    actual: renderMessage({ message: fact({ code: "code-not-in-registry", params: { line: 7 } }) }),
+    expected: 'code-not-in-registry {"line":7}',
+  });
+  equal({
+    name: "special keys: the guard recognizes exactly the closed set",
+    actual: [isSpecialKey("note"), isSpecialKey("tests"), isSpecialKey("member"), isSpecialKey("__when:item")],
+    expected: [true, true, false, false],
+  });
+}
+
 // ---- the corpus pass -----------------------------------------------------------
 
 const corpusDirectory = process.argv[2] ?? "formalisms";
