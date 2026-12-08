@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { testAuthDeps } from "../server/authStubs.ts";
+import { testCorpus } from "../server/corpusStubs.ts";
 import { after, before, describe, it } from "node:test";
 import { request } from "node:http";
 import type { IncomingMessage } from "node:http";
@@ -10,10 +11,13 @@ import { join } from "node:path";
 import {
   CALLBACK_ROUTE_KEY,
   HEALTH_ROUTE_KEY,
+  LAYER_ROUTE_KEY,
+  LIST_LAYERS_ROUTE_KEY,
   LIST_REVIEW_VERDICTS_ROUTE_KEY,
   LOGIN_ROUTE_KEY,
   LOGOUT_ROUTE_KEY,
   ME_ROUTE_KEY,
+  WHOAMI_ROUTE_KEY,
   RECORD_REVIEW_VERDICTS_ROUTE_KEY,
   buildRouteTable,
 } from "../../server/infrastructure/routes/table.ts";
@@ -32,6 +36,7 @@ import type { StateStore } from "../../server/services/ports.ts";
 // log events.
 
 const VERDICTS_PATH = "/api/review-verdicts";
+const corpus = testCorpus();
 const HEALTH_PATH = "/api/health";
 
 interface ProbeResult {
@@ -79,7 +84,7 @@ function bootServer(options: {
 }): Promise<BootedServer> {
   const staticRoot = mkdtempSync(join(tmpdir(), "static-root-"));
   const server = createAppServer({
-    routes: buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: options.dailyReviewEnabled }),
+    routes: buildRouteTable({ ...testAuthDeps(), corpus: corpus.catalog, dailyReviewEnabled: options.dailyReviewEnabled }),
     context: { store: options.store },
     staticRoot,
   });
@@ -126,6 +131,7 @@ void describe("review verdicts API", () => {
   });
 
   after(async () => {
+    corpus.cleanup();
     setLogSink(undefined);
     await stopServer(first);
     if (restarted !== undefined) {
@@ -135,12 +141,14 @@ void describe("review verdicts API", () => {
 
   void it("builds the route table behind the flag", () => {
     const authKeys = [LOGIN_ROUTE_KEY, CALLBACK_ROUTE_KEY, ME_ROUTE_KEY, LOGOUT_ROUTE_KEY];
-    const off = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: false });
-    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY, ...authKeys]);
-    const on = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: true });
+    const layerKeys = [WHOAMI_ROUTE_KEY, LIST_LAYERS_ROUTE_KEY, LAYER_ROUTE_KEY];
+    const off = buildRouteTable({ ...testAuthDeps(), corpus: corpus.catalog, dailyReviewEnabled: false });
+    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY, ...authKeys, ...layerKeys]);
+    const on = buildRouteTable({ ...testAuthDeps(), corpus: corpus.catalog, dailyReviewEnabled: true });
     assert.deepEqual([...on.keys()], [
       HEALTH_ROUTE_KEY,
       ...authKeys,
+      ...layerKeys,
       LIST_REVIEW_VERDICTS_ROUTE_KEY,
       RECORD_REVIEW_VERDICTS_ROUTE_KEY,
     ]);

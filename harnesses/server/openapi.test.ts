@@ -37,8 +37,20 @@ void describe("openapi contract document", () => {
     assert.ok(OPENAPI.includes("$ref: \"#/components/schemas/AuthIdentity\""));
     assert.ok(OPENAPI.includes("enum: [session, jwt, pat]"));
     assert.ok(OPENAPI.includes("unauthorized, internal"));
-    // The three credential-required /auth routes plus both verdict
-    // operations pin the 401 response of issue 19.
-    assert.equal(OPENAPI.split('"401":').length - 1, 5);
+    // The three credential-required /auth routes, both verdict
+    // operations and the three layer routes of issue 23 pin the 401
+    // response of issue 19.
+    assert.equal(OPENAPI.split('"401":').length - 1, 8);
+  });
+
+  void it("documents the layer API of issue 23 and its truthful codes", () => {
+    for (const path of ["/api/whoami:", "/api/layers:", "/api/layers/{name}:"]) {
+      assert.ok(OPENAPI.includes(`  ${path}`), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: getWhoami", "operationId: listLayers", "operationId: getLayer"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    assert.ok(OPENAPI.includes("required: [name, builtIn, source]"));
+    assert.ok(OPENAPI.includes("invalid-layer-name, unknown-layer"));
   });
 });
