@@ -18,7 +18,7 @@ export class PathReference {
   readonly path: LayerPath;
   readonly major: number | null;
 
-  constructor(anchor: LayerName, path: LayerPath, major: number | null = null) {
+  constructor({ anchor, path, major = null }: { anchor: LayerName; path: LayerPath; major?: number | null }) {
     this.anchor = anchor;
     this.path = path;
     this.major = major;
@@ -31,7 +31,7 @@ export class LayerReference {
   readonly layer: LayerName;
   readonly major: number | null;
 
-  constructor(layer: LayerName, major: number | null = null) {
+  constructor({ layer, major = null }: { layer: LayerName; major?: number | null }) {
     this.layer = layer;
     this.major = major;
   }

@@ -141,14 +141,14 @@ export function expandCitations({
               // there; the data stays in the template.
               const generated: RawTree = {
                 refines: [
-                  new PathReference(
-                    entry.anchor,
-                    asLayerPath([
+                  new PathReference({
+                    anchor: entry.anchor,
+                    path: asLayerPath([
                       ...entry.path.slice(0, cut + 1),
                       ...windowPath,
                       asPathSegment(memberKey),
                     ]),
-                  ),
+                  }),
                 ],
               };
               // The declarations of the re-anchored fields wait: a
@@ -165,13 +165,13 @@ export function expandCitations({
                   // qualified: the generated arc points into the
                   // citing layer, never into the template.
                   if (value instanceof PathReference && value.anchor === template && value.path.length > 0) {
-                    generated[memberField] = new PathReference(
-                      asLayerName(layerName),
-                      asLayerPath([
+                    generated[memberField] = new PathReference({
+                      anchor: asLayerName(layerName),
+                      path: asLayerPath([
                         ...value.path.slice(0, -1),
                         asPathSegment(citationKey + "." + (value.path[value.path.length - 1] ?? "")),
                       ]),
-                    );
+                    });
                     fieldDeclarations.push({
                       layer: asLayerName(layerName),
                       path: asLayerPath([...path, generatedKey]),

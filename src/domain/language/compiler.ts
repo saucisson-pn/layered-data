@@ -54,12 +54,12 @@ const makeReference = (
   value: LanguageValue & { kind: "reference" },
 ): LayerReference | PathReference =>
   value.referenceClass === "LR"
-    ? new LayerReference(asLayerName(value.segments[0] ?? ""), value.major)
-    : new PathReference(
-        asLayerName(value.segments[0] ?? ""),
-        asLayerPath(value.segments.slice(1)),
-        value.major,
-      );
+    ? new LayerReference({ layer: asLayerName(value.segments[0] ?? ""), major: value.major })
+    : new PathReference({
+        anchor: asLayerName(value.segments[0] ?? ""),
+        path: asLayerPath(value.segments.slice(1)),
+        major: value.major,
+      });
 
 const makeValue = (value: LanguageValue): RawValue => {
   if (value.kind === "literal") return value.value;
