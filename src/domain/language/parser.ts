@@ -199,14 +199,94 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     return value.value;
   };
 
-  // ---- values
-  const parseReference = (): LanguageValue => {
-    eat("@");
+  // ---- shared readers ----------------------------------------------------
+
+  /** Parse a slash-joined path: `first/second/third`. */
+  const parsePathSegments = (): string[] => {
     const segments = [eat("id").text];
     while (peek()?.kind === "/") {
       position++;
       segments.push(eat("id").text);
     }
+    return segments;
+  };
+
+  /** Parse a comma-separated list closed by the given token kind. */
+  const parseSeparated = <Item>({
+    close,
+    parseOne,
+  }: {
+    close: string;
+    parseOne: () => Item;
+  }): Item[] => {
+    const items: Item[] = [];
+    if (peek()?.kind !== close) {
+      while (true) {
+        items.push(parseOne());
+        if (peek()?.kind !== ",") break;
+        position++;
+      }
+    }
+    eat(close);
+    return items;
+  };
+
+  /** Collect the note tokens that document the act that follows. */
+  const collectNotes = (): string[] => {
+    const notes: string[] = [];
+    while (peek()?.kind === "note") {
+      const noteToken = tokens[position++];
+      if (noteToken === undefined) break;
+      notes.push(noteToken.text);
+    }
+    return notes;
+  };
+
+  // ---- values --------------------------------------------------------------
+
+  /** Parse a number literal: a malformed one (`1.2.3` lexes as one
+   * token) keeps its written shape as a string and speaks the
+   * diagnostic - NaN never crosses the parse boundary. */
+  const parseNumberLiteral = ({ token }: { token: LanguageToken }): LanguageValue => {
+    position++;
+    const parsed = Number(token.text);
+    if (!Number.isFinite(parsed)) {
+      collected.push(
+        fact({ code: "malformed-number", params: { line: token.line, literal: token.text } }),
+      );
+      return { kind: "literal", value: token.text };
+    }
+    return { kind: "literal", value: parsed };
+  };
+
+  /** Parse a scalar literal: a string, a number, true or false. */
+  const parseScalar = ({ token }: { token: LanguageToken }): LanguageValue => {
+    if (token.kind === "str") {
+      position++;
+      return { kind: "literal", value: token.text };
+    }
+    if (token.kind === "num") return parseNumberLiteral({ token });
+    position++;
+    return { kind: "literal", value: token.text === "true" };
+  };
+
+  /** Parse the display function: `fn (params) [[ code ]]` - legal only
+   * inside a display block of a view; anywhere else the parser
+   * refuses it - there is no other code slot. */
+  const parseFn = ({ line }: { line: number }): LanguageValue => {
+    if (displayDepth === 0) {
+      throw new InterruptSignal(fact({ code: "fn-outside-display", params: { line } }));
+    }
+    position++;
+    eat("(");
+    const params = parseSeparated({ close: ")", parseOne: () => eat("id").text });
+    const code = eat("code");
+    return { kind: "fn", params, code: code.text };
+  };
+
+  const parseReference = (): LanguageValue => {
+    eat("@");
+    const segments = parsePathSegments();
     // A major pin (`@user/name@2`, rebuild plan items 32 and 34): the
     // second `@` is a version suffix, never a nested reference.
     let major: number | null = null;
@@ -218,7 +298,9 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       else {
         // The pin that is not a non-negative integer pins nothing:
         // the drop is spoken, never swallowed.
-        collected.push(fact({ code: "major-pin-integer-expected", params: { line: pinToken.line, got: pinToken.text } }));
+        collected.push(
+          fact({ code: "major-pin-integer-expected", params: { line: pinToken.line, got: pinToken.text } }),
+        );
       }
     }
     return {
@@ -246,357 +328,270 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       // does not break.
       throw new InterruptSignal(fact({ code: "value-expected", params: { line: 0, got: "end" } }));
     }
-    if (token.kind === "str") {
-      position++;
-      return { kind: "literal", value: token.text };
-    }
-    if (token.kind === "num") {
-      position++;
-      const parsed = Number(token.text);
-      if (!Number.isFinite(parsed)) {
-        // `1.2.3` lexes as one number token: its value is not a
-        // number. The literal keeps its shape, the diagnostic says
-        // the malformation - the boundary never stores a silence.
-        collected.push(fact({ code: "malformed-number", params: { line: token.line, literal: token.text } }));
-      }
-      return { kind: "literal", value: parsed };
+    if (
+      token.kind === "str" ||
+      token.kind === "num" ||
+      (token.kind === "id" && (token.text === "true" || token.text === "false"))
+    ) {
+      return parseScalar({ token });
     }
     if (token.kind === "@") return parseReference();
-    if (token.kind === "id" && token.text === "true") {
-      position++;
-      return { kind: "literal", value: true };
-    }
-    if (token.kind === "id" && token.text === "false") {
-      position++;
-      return { kind: "literal", value: false };
-    }
     if (token.kind === "[") {
       position++;
-      const items: LanguageValue[] = [];
-      if (peek()?.kind !== "]") {
-        while (true) {
-          items.push(parseValue());
-          if (peek()?.kind === ",") {
-            position++;
-            continue;
-          }
-          break;
-        }
-      }
-      eat("]");
-      return { kind: "list", items };
+      return { kind: "list", items: parseSeparated({ close: "]", parseOne: parseValue }) };
     }
-    // The display function: the code slot exists ONLY inside a
-    // display block of a view; anywhere else the parser refuses it -
-    // there is no other code slot.
     if (token.kind === "id" && token.text === "fn" && peekAt(1)?.kind === "(") {
-      if (displayDepth === 0) {
-        throw new InterruptSignal(fact({ code: "fn-outside-display", params: { line: token.line } }));
-      }
-      position++;
-      eat("(");
-      const params: string[] = [];
-      if (peek()?.kind !== ")") {
-        while (true) {
-          params.push(eat("id").text);
-          if (peek()?.kind === ",") {
-            position++;
-            continue;
-          }
-          break;
-        }
-      }
-      eat(")");
-      const code = eat("code");
-      return { kind: "fn", params, code: code.text };
+      return parseFn({ line: token.line });
     }
     throw new InterruptSignal(fact({ code: "value-expected", params: { line: token.line, got: token.text } }));
   };
 
-  // ---- a display guard
+  // ---- a display guard -------------------------------------------------------
+
+  /** The comparison form of a guard: `( path operator value )`. */
+  const parseCompareGuard = (): DisplayGuard => {
+    position++;
+    const path = parsePathSegments();
+    const operatorToken = peek();
+    if (operatorToken === undefined || !isComparisonOperator(operatorToken.kind)) {
+      throw new InterruptSignal(
+        fact({
+          code: "comparison-operator-expected",
+          params: { line: operatorToken?.line ?? 0, got: operatorToken?.text ?? "end" },
+        }),
+      );
+    }
+    position++;
+    const value = parseValue();
+    eat(")");
+    return { kind: "compare", path, operator: operatorToken.kind, value };
+  };
+
   const parseGuard = (): DisplayGuard => {
-    // The comparison form: ( path operator value ).
-    if (peek()?.kind === "(") {
-      position++;
-      const segments = [eat("id").text];
-      while (peek()?.kind === "/") {
-        position++;
-        segments.push(eat("id").text);
-      }
-      const operatorToken = peek();
-      if (operatorToken === undefined || !isComparisonOperator(operatorToken.kind)) {
-        throw new InterruptSignal(
-          fact({ code: "comparison-operator-expected", params: {
-            line: operatorToken?.line ?? 0,
-            got: operatorToken?.text ?? "end",
-          } }),
-        );
-      }
-      position++;
-      const value = parseValue();
-      eat(")");
-      return {
-        kind: "compare",
-        path: segments,
-        operator: operatorToken.kind,
-        value,
-      };
-    }
-    const segments = [eat("id").text];
-    while (peek()?.kind === "/") {
-      position++;
-      segments.push(eat("id").text);
-    }
+    if (peek()?.kind === "(") return parseCompareGuard();
+    const path = parsePathSegments();
     if (peek()?.kind === "id" && peek()?.text === "in") {
       position++;
       eat("[");
-      const values: LanguageValue[] = [];
-      if (peek()?.kind !== "]") {
-        while (true) {
-          values.push(parseValue());
-          if (peek()?.kind === ",") {
-            position++;
-            continue;
-          }
-          break;
-        }
-      }
-      eat("]");
-      return { kind: "member", path: segments, values };
+      return { kind: "member", path, values: parseSeparated({ close: "]", parseOne: parseValue }) };
     }
-    return { kind: "presence", path: segments };
+    return { kind: "presence", path };
   };
 
-  // ---- the acts of a block
+  // ---- the acts of a block ---------------------------------------------------
+
   const attachNotes = ({ act, notes }: { act: LanguageAct; notes: string[] }): void => {
     if (notes.length > 0) act.notes = notes;
   };
+
+  /** The expect act: the path reads as an address, `absent` requires
+   * the read to return nothing - the abstract slot says absent, never
+   * "= null". */
+  const parseExpectAct = ({ line }: { line: number }): LanguageAct => {
+    const segments = parsePathSegments();
+    let value: LanguageValue | null = null;
+    if (peek()?.kind === "id" && peek()?.text === "absent") {
+      position++;
+    } else {
+      eat("=");
+      value = parseValue();
+    }
+    return {
+      kind: "expect",
+      path: segments.slice(0, -1),
+      key: segments[segments.length - 1] ?? "",
+      value,
+      line,
+    };
+  };
+
+  /** The declaration mode of a member: `extend`, `override`, or the
+   * silent `new`. */
+  const parseMode = ({ token }: { token: LanguageToken }): DeclarationMode => {
+    if (token.kind === "id" && token.text === "extend") {
+      position++;
+      return "extend";
+    }
+    if (token.kind === "id" && token.text === "override") {
+      position++;
+      return "override";
+    }
+    return "new";
+  };
+
+  /** One judgment of a check definition. */
+  const parseJudgment = ({ line }: { line: number }): LanguageJudgment => {
+    eat("{");
+    let when: string | null = null;
+    let formula = "";
+    let message = "";
+    while (peek()?.kind !== "}") {
+      const inner = eat("id");
+      if (inner.text === "when") when = readStringField({ field: inner.text, line });
+      else if (inner.text === "formula") formula = readStringField({ field: inner.text, line });
+      else if (inner.text === "message") message = readStringField({ field: inner.text, line });
+      else {
+        throw new InterruptSignal(fact({ code: "judgment-field-unknown", params: { line, field: inner.text } }));
+      }
+    }
+    eat("}");
+    return { when, formula, message };
+  };
+
+  /** The definition behind a `check name { ... }` block: one check, its
+   * level, an optional condition slot, and its judgments. The act
+   * desugars into the internal `check-definitions` container; the
+   * container itself is never addressed as a key. A definition is
+   * also a pose: the name lands among the check tags. */
+  const parseCheckDefinition = ({ labels, line }: { labels: string[]; line: number }): LanguageAct => {
+    if (labels.length !== 1) {
+      throw new InterruptSignal(fact({ code: "check-definition-single-name", params: { line } }));
+    }
+    position++;
+    let level = "root";
+    let condition: string | null = null;
+    const judgments: LanguageJudgment[] = [];
+    while (peek()?.kind !== "}") {
+      const field = eat("id");
+      if (field.text === "level") level = readStringField({ field: field.text, line });
+      else if (field.text === "condition") condition = readStringField({ field: field.text, line });
+      else if (field.text === "judgment") judgments.push(parseJudgment({ line }));
+      else {
+        throw new InterruptSignal(fact({ code: "definition-field-unknown", params: { line, field: field.text } }));
+      }
+    }
+    eat("}");
+    return { kind: "check-definition", name: labels[0] ?? "", level, condition, judgments, line };
+  };
+
+  /** The check act: `check a, b` poses the labels; `check a { ... }`
+   * defines - the block is the only door into the check-definitions
+   * container. */
+  const parseCheckAct = ({ line }: { line: number }): LanguageAct => {
+    const labels = [eatKey()];
+    while (peek()?.kind === ",") {
+      position++;
+      labels.push(eatKey());
+    }
+    if (peek()?.kind === "{") return parseCheckDefinition({ labels, line });
+    return { kind: "check", labels, line };
+  };
+
+  /** The refines and the guard that may follow a member key. */
+  const parseMemberHead = (): { refines: LanguageValue[] | null; guard: DisplayGuard | null } => {
+    let refines: LanguageValue[] | null = null;
+    if (peek()?.kind === "id" && peek()?.text === "refines") {
+      position++;
+      refines = parseReferences();
+    }
+    let guard: DisplayGuard | null = null;
+    if (peek()?.kind === "id" && peek()?.text === "when") {
+      position++;
+      guard = parseGuard();
+    }
+    return { refines, guard };
+  };
+
+  /** The block form of a member act; entering a `display` block opens
+   * the one code slot of the language. */
+  const parseMemberBlock = ({
+    key,
+    mode,
+    refines,
+    guard,
+    line,
+  }: {
+    key: string;
+    mode: DeclarationMode;
+    refines: LanguageValue[] | null;
+    guard: DisplayGuard | null;
+    line: number;
+  }): LanguageAct => {
+    position++;
+    const opensDisplay = key === DISPLAY_BLOCK_KEY;
+    if (opensDisplay) displayDepth++;
+    const block = parseActs();
+    if (opensDisplay) displayDepth--;
+    eat("}");
+    return { kind: "member", key, mode, refines, value: null, block, guard, line };
+  };
+
+  /** The member act: [mode] key [refines ...] { ... } | key = value |
+   * key alone (an empty block). */
+  const parseMemberAct = ({
+    token,
+    mode,
+  }: {
+    token: LanguageToken;
+    mode: DeclarationMode;
+  }): LanguageAct => {
+    const keyToken = peek();
+    if (keyToken === undefined || (keyToken.kind !== "id" && keyToken.kind !== "str")) {
+      throw new InterruptSignal(
+        fact({ code: "act-expected", params: { line: token.line, got: token.text } }),
+      );
+    }
+    position++;
+    const { refines, guard } = parseMemberHead();
+    const key = keyToken.text;
+    const line = token.line;
+    if (peek()?.kind === "{") return parseMemberBlock({ key, mode, refines, guard, line });
+    if (peek()?.kind === "=") {
+      position++;
+      return { kind: "member", key, mode, refines, value: parseValue(), block: null, guard, line };
+    }
+    // A member alone on its line reads as an empty block: the
+    // declaration without content keeps a natural writing.
+    return { kind: "member", key, mode, refines, value: null, block: [], guard, line };
+  };
+
+  /** Dispatch one act on its first token. */
+  const parseAct = ({ token }: { token: LanguageToken }): LanguageAct => {
+    if (token.kind === "id" && token.text === "expect") {
+      position++;
+      return parseExpectAct({ line: token.line });
+    }
+    const mode = parseMode({ token });
+    // The abstract slot is an act: "abstract key" (after "override"
+    // to re-cut back toward abstraction) replaces "key = null"; the
+    // compiled value is the same null of the kernel, the semantics
+    // do not move.
+    if (peek()?.kind === "id" && peek()?.text === "abstract") {
+      position++;
+      return {
+        kind: "member",
+        key: eatKey(),
+        mode,
+        refines: null,
+        value: null,
+        block: null,
+        guard: null,
+        line: token.line,
+      };
+    }
+    if (token.kind === "id" && token.text === "bind") {
+      position++;
+      const slot = eatKey();
+      eat("->");
+      return { kind: "bind", slot, value: parseValue(), line: token.line };
+    }
+    if (token.kind === "id" && token.text === "check") {
+      position++;
+      return parseCheckAct({ line: token.line });
+    }
+    return parseMemberAct({ token, mode });
+  };
+
   const parseActs = (): LanguageAct[] => {
     const acts: LanguageAct[] = [];
     while (peek()?.kind !== "}") {
       // The comments of a block travel with the act that follows them.
-      const notes: string[] = [];
-      while (peek()?.kind === "note") {
-        const noteToken = tokens[position++];
-        if (noteToken === undefined) break;
-        notes.push(noteToken.text);
-      }
-      if (peek()?.kind === "}" || peek() === undefined) break;
+      const notes = collectNotes();
       const token = peek();
-      if (token === undefined) break;
-
-      // ---- the expect act: the path reads as an address, `absent`
-      // requires the read to return nothing - the abstract slot says
-      // absent, never "= null".
-      if (token.kind === "id" && token.text === "expect") {
-        position++;
-        const segments = [eat("id").text];
-        while (peek()?.kind === "/") {
-          position++;
-          segments.push(eat("id").text);
-        }
-        let value: LanguageValue | null = null;
-        if (peek()?.kind === "id" && peek()?.text === "absent") {
-          position++;
-        } else {
-          eat("=");
-          value = parseValue();
-        }
-        const act: LanguageAct = {
-          kind: "expect",
-          path: segments.slice(0, -1),
-          key: segments[segments.length - 1] ?? "",
-          value,
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-        continue;
-      }
-
-      // ---- the member declaration modes
-      let mode: DeclarationMode = "new";
-      if (token.kind === "id" && token.text === "extend") {
-        position++;
-        mode = "extend";
-      } else if (token.kind === "id" && token.text === "override") {
-        position++;
-        mode = "override";
-      }
-      // The abstract slot is an act: "abstract key" (after "override"
-      // to re-cut back toward abstraction) replaces "key = null"; the
-      // compiled value is the same null of the kernel, the semantics
-      // do not move.
-      if (peek()?.kind === "id" && peek()?.text === "abstract") {
-        position++;
-        const key = eatKey();
-        const act: LanguageAct = {
-          kind: "member",
-          key,
-          mode,
-          refines: null,
-          value: null,
-          block: null,
-          guard: null,
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-        continue;
-      }
-
-      // ---- the bind act
-      if (token.kind === "id" && token.text === "bind") {
-        position++;
-        const slot = eatKey();
-        eat("->");
-        const act: LanguageAct = {
-          kind: "bind",
-          slot,
-          value: parseValue(),
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-        continue;
-      }
-
-      // ---- the check act, and the check definition behind its block
-      if (token.kind === "id" && token.text === "check") {
-        position++;
-        const labels = [eatKey()];
-        while (peek()?.kind === ",") {
-          position++;
-          labels.push(eatKey());
-        }
-        // The block opens the DEFINITION - the sugar is the only door
-        // into the check-definitions container: the language poses
-        // (`check simple`) and defines (`check simple { ... }`).
-        if (peek()?.kind === "{") {
-          if (labels.length !== 1) {
-            throw new InterruptSignal(fact({ code: "check-definition-single-name", params: { line: token.line } }));
-          }
-          position++;
-          let level = "root";
-          let condition: string | null = null;
-          const judgments: LanguageJudgment[] = [];
-          while (peek()?.kind !== "}") {
-            const field = eat("id");
-            if (field.text === "level") {
-              level = readStringField({ field: field.text, line: token.line });
-            } else if (field.text === "condition") {
-              condition = readStringField({ field: field.text, line: token.line });
-            } else if (field.text === "judgment") {
-              eat("{");
-              let when: string | null = null;
-              let formula = "";
-              let message = "";
-              while (peek()?.kind !== "}") {
-                const inner = eat("id");
-                if (inner.text === "when") {
-                  when = readStringField({ field: inner.text, line: token.line });
-                } else if (inner.text === "formula") {
-                  formula = readStringField({ field: inner.text, line: token.line });
-                } else if (inner.text === "message") {
-                  message = readStringField({ field: inner.text, line: token.line });
-                } else {
-                  throw new InterruptSignal(fact({ code: "judgment-field-unknown", params: { line: token.line, field: inner.text } }));
-                }
-              }
-              eat("}");
-              judgments.push({ when, formula, message });
-            } else {
-              throw new InterruptSignal(fact({ code: "definition-field-unknown", params: { line: token.line, field: field.text } }));
-            }
-          }
-          eat("}");
-          const act: LanguageAct = {
-            kind: "check-definition",
-            name: labels[0] ?? "",
-            level,
-            condition,
-            judgments,
-            line: token.line,
-          };
-          acts.push(act);
-          attachNotes({ act, notes });
-          continue;
-        }
-        const act: LanguageAct = { kind: "check", labels, line: token.line };
-        acts.push(act);
-        attachNotes({ act, notes });
-        continue;
-      }
-
-      // ---- the member act: [extend|override] key [refines ...] { ... }
-      // | [mode] key = value | key alone (an empty block)
-      const keyToken = peek();
-      if (keyToken === undefined || (keyToken.kind !== "id" && keyToken.kind !== "str")) {
-        throw new InterruptSignal(fact({ code: "act-expected", params: { line: token.line, got: token.text } }));
-      }
-      position++;
-      let refines: LanguageValue[] | null = null;
-      if (peek()?.kind === "id" && peek()?.text === "refines") {
-        position++;
-        refines = parseReferences();
-      }
-      let guard: DisplayGuard | null = null;
-      if (peek()?.kind === "id" && peek()?.text === "when") {
-        position++;
-        guard = parseGuard();
-      }
-      if (peek()?.kind === "{") {
-        position++;
-        // Entering a `display` block opens the one code slot of the
-        // language: display functions are legal inside it, and only
-        // inside it.
-        const opensDisplay = keyToken.text === DISPLAY_BLOCK_KEY;
-        if (opensDisplay) displayDepth++;
-        const block = parseActs();
-        if (opensDisplay) displayDepth--;
-        eat("}");
-        const act: LanguageAct = {
-          kind: "member",
-          key: keyToken.text,
-          mode,
-          refines,
-          value: null,
-          block,
-          guard,
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-      } else if (peek()?.kind === "=") {
-        position++;
-        const act: LanguageAct = {
-          kind: "member",
-          key: keyToken.text,
-          mode,
-          refines,
-          value: parseValue(),
-          block: null,
-          guard,
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-      } else {
-        // A member alone on its line reads as an empty block: the
-        // declaration without content keeps a natural writing.
-        const act: LanguageAct = {
-          kind: "member",
-          key: keyToken.text,
-          mode,
-          refines,
-          value: null,
-          block: [],
-          guard,
-          line: token.line,
-        };
-        acts.push(act);
-        attachNotes({ act, notes });
-      }
+      if (token === undefined || token.kind === "}") break;
+      const act = parseAct({ token });
+      acts.push(act);
+      attachNotes({ act, notes });
     }
     return acts;
   };
@@ -606,12 +601,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     while (position < tokens.length) {
       // The comments preceding a layer travel with it; comments
       // without a layer to document stay on the quay.
-      const layerNotes: string[] = [];
-      while (peek()?.kind === "note") {
-        const noteToken = tokens[position++];
-        if (noteToken === undefined) break;
-        layerNotes.push(noteToken.text);
-      }
+      const layerNotes = collectNotes();
       if (position >= tokens.length) break;
       const token = eat("id");
       if (token.text !== "layer") {
