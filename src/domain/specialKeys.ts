@@ -50,6 +50,10 @@ export const SPECIAL_KEYS: readonly SpecialKey[] = [
  * entries. */
 export const REFINES_KEY: SpecialKey = "refines";
 
+/** The `implicits` special key as a named constant: never a repeated
+ * literal wherever the desugaring pass reads or copies it. */
+export const IMPLICITS_KEY: SpecialKey = "implicits";
+
 /** Type guard: is this key one of the special keys? */
 export function isSpecialKey(key: string): key is SpecialKey {
   return SPECIAL_KEYS.some((specialKey) => specialKey === key);
