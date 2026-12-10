@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 
-// Registers the executable specification harness (rebuild plan item
-// 12) in the product test runner. The harness is an entry point - it
+// Registers the executable specification harness (rebuild plan items
+// 12 and 15) in the product test runner. The harness is an entry point - it
 // reports to stdout and exits nonzero on failure - so the runner
 // spawns it with the merged corpus and judges its report. The
 // mutation pass is the acceptance of the issue: every obligation

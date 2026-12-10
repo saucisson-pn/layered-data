@@ -39,7 +39,7 @@ import {
   type RawValue,
 } from "../../src/domain/addresses.ts";
 import { parseLanguage } from "../../src/domain/language/parser.ts";
-import { compileLanguage } from "../../src/domain/language/compiler.ts";
+import { compileLanguage, type Declaration } from "../../src/domain/language/compiler.ts";
 import { expandCitations } from "../../src/domain/language/citations.ts";
 import { makeSpace, type Space, type ReadObservation } from "../../src/domain/space.ts";
 import {
@@ -47,6 +47,26 @@ import {
   desugarLayer,
   desugarSpace,
 } from "../../src/domain/desugaring.ts";
+import {
+  runChecks,
+  runChecksFirstOrder,
+  registryContractsOf,
+  registryAuditOf,
+  vacantChecksOf,
+  walkFlattened,
+  carriedLabelsOf,
+} from "../../src/domain/checks.ts";
+import {
+  tryParseFormula,
+  canonicalFormula,
+  evaluateFormula,
+  renderJudgmentMessage,
+} from "../../src/domain/formulas.ts";
+import {
+  validateSpace,
+  readMatchesExpectation,
+  formatExpectation,
+} from "../../src/domain/validation.ts";
 
 // ---- the assertion kit ------------------------------------------------------
 
@@ -106,11 +126,32 @@ interface Domain {
     desugarLayer: typeof desugarLayer;
     desugarSpace: typeof desugarSpace;
   };
+  checks: {
+    runChecks: typeof runChecks;
+    runChecksFirstOrder: typeof runChecksFirstOrder;
+    registryContractsOf: typeof registryContractsOf;
+    registryAuditOf: typeof registryAuditOf;
+    vacantChecksOf: typeof vacantChecksOf;
+  };
+  formulas: {
+    tryParseFormula: typeof tryParseFormula;
+    canonicalFormula: typeof canonicalFormula;
+    evaluateFormula: typeof evaluateFormula;
+    renderJudgmentMessage: typeof renderJudgmentMessage;
+  };
+  validation: {
+    validateSpace: typeof validateSpace;
+    readMatchesExpectation: typeof readMatchesExpectation;
+    formatExpectation: typeof formatExpectation;
+  };
 }
 
 const realDomain: Domain = {
   makeSpace,
   desugaring: { layerOrder, desugarLayer, desugarSpace },
+  checks: { runChecks, runChecksFirstOrder, registryContractsOf, registryAuditOf, vacantChecksOf },
+  formulas: { tryParseFormula, canonicalFormula, evaluateFormula, renderJudgmentMessage },
+  validation: { validateSpace, readMatchesExpectation, formatExpectation },
 };
 
 // ---- assembly helpers -----------------------------------------------------
@@ -215,6 +256,293 @@ const snapshotTrees = (trees: Record<string, RawTree>): string => {
   const out: Record<string, unknown> = {};
   for (const name of Object.keys(trees)) out[name] = plainTree(trees[name]);
   return JSON.stringify(out);
+};
+
+
+/** One registry contract record, hand-built: the level and the
+ * required slot levels. The fixture registries of the obligations
+ * below write the same shape the kernel reads. */
+const registryContractOf = ({
+  level,
+  required = {},
+}: {
+  level: string;
+  required?: Record<string, string>;
+}): RawTree => ({
+  level,
+  required: { ...required },
+});
+
+/** The registry layer, built by hand: the nine contracts of the
+ * check registry, exactly the shape the kernel reads. The fixture
+ * spaces that pose labels without the corpus carry it. Simple's
+ * conditional group is the full one: the `ordered` slot resolves
+ * the branch - the directed branch reads the typed ends, the plain
+ * branch reads the arrows. */
+const registryTrees = (): Record<string, RawTree> => ({
+  "check-registry": {
+    specification: {
+      containers: registryContractOf({ level: "root" }),
+      cardinality: registryContractOf({ level: "root" }),
+      simple: {
+        level: "root",
+        required: { edges: "root" },
+        optional: { ordered: "root" },
+        conditional: {
+          slot: "ordered",
+          operand: "edges",
+          "true": { "end-source": "instance", "end-target": "instance" },
+          "false": { arrows: "root", "arrow-vertex": "root" },
+        },
+      },
+      nonempty: registryContractOf({ level: "root", required: { edges: "root", arrows: "root", "arrow-vertex": "root" } }),
+      sperner: registryContractOf({ level: "root", required: { edges: "root", arrows: "root", "arrow-vertex": "root" } }),
+      "k-partite": registryContractOf({ level: "root", required: { vertices: "root", edges: "root", arrows: "root", "arrow-vertex": "root" } }),
+      oriented: registryContractOf({ level: "instance", required: { "end-source": "instance", "end-target": "instance" } }),
+      dag: registryContractOf({ level: "instance", required: { "end-source": "instance", "end-target": "instance" } }),
+      arbre: registryContractOf({ level: "root", required: { vertices: "root", edges: "root" } }),
+    },
+  },
+});
+
+/** The probe world of the strate comparison (C6), written in the
+ * language: the registry layer (the nine contracts), the base with
+ * the simple and nonempty couples, the ordered base with its typed
+ * arcs, the double-carry probe (two sources posing the same label),
+ * and the three failing worlds - the set probe (repeated vertex,
+ * multiple edge, empty edge), the ordered probe (the loop and the
+ * parallel arcs, the 2-cycle legal), the antichain probe. */
+const C6_SOURCE = [
+  "layer check-registry",
+  "  specification",
+  "    simple",
+  "      level = \"root\"",
+  "      required",
+  "        edges = \"root\"",
+  "      optional",
+  "        ordered = \"root\"",
+  "      conditional",
+  "        slot = \"ordered\"",
+  "        operand = \"edges\"",
+  "        true",
+  "          end-source = \"instance\"",
+  "          end-target = \"instance\"",
+  "        false",
+  "          arrows = \"root\"",
+  "          arrow-vertex = \"root\"",
+  "    nonempty",
+  "      level = \"root\"",
+  "      required",
+  "        edges = \"root\"",
+  "        arrows = \"root\"",
+  "        arrow-vertex = \"root\"",
+  "    sperner",
+  "      level = \"root\"",
+  "      required",
+  "        edges = \"root\"",
+  "        arrows = \"root\"",
+  "        arrow-vertex = \"root\"",
+  "",
+  "layer c6base",
+  "  bind vertices -> \"vertices\"",
+  "  bind edges -> \"edges\"",
+  "  bind arrows -> \"arrows\"",
+  "  bind arrow-vertex -> \"vertex\"",
+  "  bind ordered -> false",
+  "  check simple",
+  "    level = \"root\"",
+  "    condition = \"ordered\"",
+  "    judgment",
+  "      when = \"false\"",
+  "      formula = \"forall e in edges: forall a1, a2 in e/arrows: (not a1/vertex) or (not a2/vertex) or (a1 = a2) or (a1/vertex != a2/vertex)\"",
+  "      message = \"simple: repeated vertex ({e} : {a1/vertex*})\"",
+  "    judgment",
+  "      when = \"false\"",
+  "      formula = \"forall e1, e2 in edges: (e1 = e2) or (not (exists a in e1/arrows: a = a)) or (not (exists a in e2/arrows: a = a)) or (not ((forall v in vertices: ((exists a1 in e1/arrows: a1/vertex = v) => (exists a2 in e2/arrows: a2/vertex = v))) and (forall v in vertices: ((exists a1 in e2/arrows: a1/vertex = v) => (exists a2 in e1/arrows: a2/vertex = v)))))\"",
+  "      message = \"simple: multiple edge ({e1} == {e2})\"",
+  "    judgment",
+  "      when = \"true\"",
+  "      formula = \"forall e in edges: ((e/source) and (e/target)) => (not (e/source = e/target))\"",
+  "      message = \"simple: loop ({e} : {e/source*})\"",
+  "    judgment",
+  "      when = \"true\"",
+  "      formula = \"forall e1, e2 in edges: (e1 = e2) or (not e1/source) or (not e1/target) or (not e2/source) or (not e2/target) or (not ((e1/source = e2/source) and (e1/target = e2/target)))\"",
+  "      message = \"simple: multiple edge ({e1} == {e2} : ({e1/source*}, {e2/target*}))\"",
+  "  check nonempty",
+  "    level = \"root\"",
+  "    judgment",
+  "      formula = \"forall e in edges: exists a in e/arrows: a/vertex\"",
+  "      message = \"nonempty: empty edge ({e})\"",
+  "",
+  "layer c6spernerdef refines @c6base",
+  "  check sperner",
+  "    level = \"root\"",
+  "    judgment",
+  "      formula = \"forall e1, e2 in edges: (e1 = e2) or (exists v in vertices: (exists a in e2/arrows: a/vertex = v) and (not (exists a in e1/arrows: a/vertex = v)))\"",
+  "      message = \"sperner: edge {e2} contained in {e1}\"",
+  "",
+  "layer c6obase refines @c6base",
+  "  bind ordered -> true",
+  "  edge_type",
+  "    bind end-source -> \"source\"",
+  "    bind end-target -> \"target\"",
+  "    arrows",
+  "      source",
+  "        vertex = @edge_type/source",
+  "      target",
+  "        vertex = @edge_type/target",
+  "",
+  "layer c6set refines @c6base",
+  "  vertices",
+  "    v1",
+  "    v2",
+  "    v3",
+  "  edges",
+  "    e1",
+  "      arrows",
+  "        a1",
+  "          vertex = @c6set/vertices/v1",
+  "        a2",
+  "          vertex = @c6set/vertices/v1",
+  "    e2",
+  "      arrows",
+  "        b1",
+  "          vertex = @c6set/vertices/v2",
+  "        b2",
+  "          vertex = @c6set/vertices/v3",
+  "    e3",
+  "      arrows",
+  "        c1",
+  "          vertex = @c6set/vertices/v3",
+  "        c2",
+  "          vertex = @c6set/vertices/v2",
+  "    e4",
+  "      arrows",
+  "",
+  "layer c6ord refines @c6obase",
+  "  check simple",
+  "  vertices",
+  "    v1",
+  "    v2",
+  "    v3",
+  "  edges",
+  "    l1 refines @c6obase/edge_type",
+  "      source = @c6ord/vertices/v1",
+  "      target = @c6ord/vertices/v1",
+  "    p1 refines @c6obase/edge_type",
+  "      source = @c6ord/vertices/v1",
+  "      target = @c6ord/vertices/v2",
+  "    p2 refines @c6obase/edge_type",
+  "      source = @c6ord/vertices/v1",
+  "      target = @c6ord/vertices/v2",
+  "    q1 refines @c6obase/edge_type",
+  "      source = @c6ord/vertices/v1",
+  "      target = @c6ord/vertices/v3",
+  "    q2 refines @c6obase/edge_type",
+  "      source = @c6ord/vertices/v3",
+  "      target = @c6ord/vertices/v1",
+  "",
+  "layer c6antichain refines @c6spernerdef",
+  "  vertices",
+  "    v1",
+  "    v2",
+  "    v3",
+  "  edges",
+  "    e1",
+  "      arrows",
+  "        a1",
+  "          vertex = @c6antichain/vertices/v1",
+  "        a2",
+  "          vertex = @c6antichain/vertices/v2",
+  "        a3",
+  "          vertex = @c6antichain/vertices/v3",
+  "    e2",
+  "      arrows",
+  "        b1",
+  "          vertex = @c6antichain/vertices/v1",
+  "        b2",
+  "          vertex = @c6antichain/vertices/v2",
+  "",
+  "layer c6spernerdef2 refines @c6base",
+  "  check sperner",
+  "    level = \"root\"",
+  "    judgment",
+  "      formula = \"forall e1, e2 in edges: (e1 = e2) or (exists v in vertices: (exists a in e2/arrows: a/vertex = v) and (not (exists a in e1/arrows: a/vertex = v)))\"",
+  "      message = \"sperner: edge {e2} contained in {e1}\"",
+  "",
+  "layer c6twice refines @c6spernerdef then @c6spernerdef2",
+  "  vertices",
+  "    v1",
+  "    v2",
+  "    v3",
+  "  edges",
+  "    e1",
+  "      arrows",
+  "        a1",
+  "          vertex = @c6twice/vertices/v1",
+  "        a2",
+  "          vertex = @c6twice/vertices/v2",
+  "        a3",
+  "          vertex = @c6twice/vertices/v3",
+  "    e2",
+  "      arrows",
+  "        b1",
+  "          vertex = @c6twice/vertices/v1",
+  "        b2",
+  "          vertex = @c6twice/vertices/v2"
+].join("\n");
+
+/** The cause of one check error or FO judgment, normalized for the
+ * strate comparison: the cause word and its witnesses, the
+ * symmetric pairs folded, the containment directed. */
+const causeOf = (message: string): string => {
+  let match = /^simple: repeated vertex \((\S+) : (\S+)\)$/.exec(message);
+  if (match !== null) return "repeated " + (match[1] ?? "") + " " + (match[2] ?? "");
+  match = /^simple: multiple edge \((\S+) == (\S+)( : .*)?\)$/.exec(message);
+  if (match !== null) return "multiple " + [match[1] ?? "", match[2] ?? ""].sort().join("|");
+  match = /^simple: loop \((\S+) : (\S+)\)$/.exec(message);
+  if (match !== null) return "loop " + (match[1] ?? "") + " " + (match[2] ?? "");
+  match = /^nonempty: empty edge \((\S+)\)$/.exec(message);
+  if (match !== null) return "empty " + (match[1] ?? "");
+  match = /^sperner: (\S+) contains (\S+)$/.exec(message);
+  if (match !== null) return "contains " + (match[1] ?? "") + ">" + (match[2] ?? "");
+  match = /^sperner: edge (\S+) contained in (\S+)$/.exec(message);
+  if (match !== null) return "contains " + (match[2] ?? "") + ">" + (match[1] ?? "");
+  return "unparsed: " + message;
+};
+
+/** The answers of one dz fixture space: the closures, the keys and
+ * the reads of every walked address, layer by layer. The desugaring
+ * comparison (C5) needs the reading answers of a FRESH space - a
+ * polluted memo would under-copy (the closures memoize before the
+ * rewrite). */
+const dzAnswersOf = (space: Space): string => {
+  const parts: string[] = [];
+  for (const layer of ["dz-a", "dz-z", "dz-b"]) {
+    const name = asLayerName(layer);
+    for (const address of walkFlattened({ space, layer: name })) {
+      parts.push(
+        address[0] +
+          "::" +
+          address[1].map((segment) => segment as string).join("/") +
+          " closure=" +
+          JSON.stringify(
+            space.closure({ layer: address[0], path: address[1] }).map((source) => [
+              source[0],
+              source[1].map((segment) => segment as string),
+            ]),
+          ) +
+          " keys=" +
+          JSON.stringify(space.keys({ layer: address[0], path: address[1] })),
+      );
+      for (const key of space.keys({ layer: address[0], path: address[1] })) {
+        parts.push(
+          "  read " + key + "=" + JSON.stringify(plain(space.read({ layer: address[0], path: address[1], key }))),
+        );
+      }
+    }
+  }
+  return parts.join("\n");
 };
 
 // ---- the obligations over dedicated spaces ----------------------------------
@@ -1170,6 +1498,741 @@ const obligations: Obligation[] = [
       });
     },
   },
+  {
+    id: "O15",
+    title: "a label has one semantics per registry; an unknown label never breaks the execution",
+    run: ({ kit, domain }) => {
+      // Silent: the execution meets an unknown label and withdraws.
+      const space = domain.makeSpace({ oa: { checks: ["bogus"] } });
+      kit.equal({
+        name: "O15: an unknown label never errors",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("oa") }),
+        expected: [],
+      });
+      kit.equal({
+        name: "O15: the execution records the unknown label as a diagnostic, never as an exception",
+        actual: space.diagnostics,
+        expected: [
+          {
+            kind: "label-unknown",
+            address: ["oa", []],
+            fact: { code: "label-unknown", parameters: { tag: "bogus" } },
+          },
+        ],
+      });
+      const known = domain.validation.validateSpace({ space, layerNames: [asLayerName("oa")] });
+      kit.equal({
+        name: "O15: the validation answers for the unknown label",
+        actual: known.verdicts,
+        expected: [
+          { kind: "unknown-label", fact: { code: "unknown-label", parameters: { layer: "oa", tag: "bogus" } } },
+        ],
+      });
+      // One semantics: a couple is never replaced. The divergent
+      // re-pose is a verdict naming the genealogy; the alpha-renamed
+      // identical re-pose is tolerated.
+      const couple = ({ formula, message }: { formula: string; message: string }): RawTree => ({
+        level: "root",
+        condition: null,
+        judgments: [{ when: null, formula, message }],
+      });
+      const trees: Record<string, RawTree> = {
+        "ob-def": { "check-definitions": { dup: couple({ formula: "forall e in edges: e", message: "dup: {e}" }) } },
+        "ob-rediv": {
+          refines: [new LayerReference({ layer: asLayerName("ob-def") })],
+          "check-definitions": { dup: couple({ formula: "forall e in edges: e", message: "OTHER: {e}" }) },
+        },
+        "ob-same": {
+          refines: [new LayerReference({ layer: asLayerName("ob-def") })],
+          "check-definitions": { dup: couple({ formula: "forall x in edges: x", message: "dup: {x}" }) },
+        },
+      };
+      const reposed = domain.validation.validateSpace({
+        space: domain.makeSpace(trees),
+        layerNames: [asLayerName("ob-def"), asLayerName("ob-rediv"), asLayerName("ob-same")],
+      });
+      kit.equal({
+        name: "O15: the divergent re-pose is a verdict, the alpha-renamed identical re-pose is tolerated",
+        actual: reposed.verdicts,
+        expected: [
+          {
+            kind: "redefined-check",
+            fact: {
+              code: "redefined-check",
+              parameters: { name: "dup", definer: "ob-def::.", reposer: "ob-rediv::." },
+            },
+          },
+        ],
+      });
+      kit.equal({
+        name: "O15: every pose is judged for readability exactly once",
+        actual: reposed.statistics.couples,
+        expected: 3,
+      });
+      // The alpha-renaming is measured directly, on the canonical
+      // forms: the quantified variables rename, the body does not.
+      const canonical = (source: string): string | null => {
+        const parsed = domain.formulas.tryParseFormula(source);
+        return "formula" in parsed ? domain.formulas.canonicalFormula({ formula: parsed.formula }) : null;
+      };
+      const first = canonical("forall e in edges: e");
+      const second = canonical("forall x in edges: x");
+      const other = canonical("forall e in edges: e/e");
+      kit.isTrue({
+        name: "O15: the canonical identity renames the quantified variables and nothing else",
+        ok:
+          first !== null &&
+          first === second &&
+          other !== null &&
+          first !== other,
+        detail: "first " + String(first) + ", second " + String(second) + ", other " + String(other),
+      });
+    },
+  },
+  {
+    id: "V1",
+    title: "a check carried but unable to judge is the validation's verdict",
+    run: ({ kit, domain }) => {
+      const trees: Record<string, RawTree> = {
+        ...registryTrees(),
+        va: { checks: ["simple"] },
+        vb: { checks: ["simple"] },
+        vc: { refines: [new LayerReference({ layer: asLayerName("vb") })] },
+        vd: { checks: ["oriented"] },
+        ve: { refines: [new LayerReference({ layer: asLayerName("vd") })] },
+      };
+      const space = domain.makeSpace(trees);
+      const names = ["va", "vb", "vc", "vd", "ve"].map(asLayerName);
+      const inventory = domain.checks.vacantChecksOf({
+        space,
+        layerNames: names,
+        contracts: domain.checks.registryContractsOf({ space }),
+      });
+      kit.equal({
+        name: "V1: the vacancy inventory reads the contract's slots, the conditional group resolved",
+        actual: inventory.map((vacancy) => [
+          vacancy.address[0],
+          vacancy.tag,
+          vacancy.slot,
+          vacancy.level,
+          vacancy.posed,
+        ]),
+        expected: [
+          ["va", "simple", "edges", "root", true],
+          ["va", "simple", "arrows", "root", true],
+          ["va", "simple", "arrow-vertex", "root", true],
+          ["vb", "simple", "edges", "root", true],
+          ["vb", "simple", "arrows", "root", true],
+          ["vb", "simple", "arrow-vertex", "root", true],
+          ["vc", "simple", "edges", "root", false],
+          ["vc", "simple", "arrows", "root", false],
+          ["vc", "simple", "arrow-vertex", "root", false],
+          ["vd", "oriented", "end-source", "instance", true],
+          ["vd", "oriented", "end-target", "instance", true],
+        ],
+      });
+      kit.isTrue({
+        name: "V1: an inherited instance check never reaches the inventory",
+        ok: inventory.every((vacancy) => vacancy.address[0] !== "ve"),
+        detail: JSON.stringify(inventory.map((vacancy) => vacancy.address[0])),
+      });
+      const outcome = domain.validation.validateSpace({ space, layerNames: names });
+      const vacant = ({ where, tag, slot }: { where: string; tag: string; slot: string }) => ({
+        kind: "check-vacant",
+        fact: { code: "vacant-check", parameters: { where, tag, slot } },
+      });
+      kit.equal({
+        name: "V1: the verdicts answer for the posed vacancies and the inherited root ones",
+        actual: outcome.verdicts,
+        expected: [
+          vacant({ where: "va::.", tag: "simple", slot: "edges" }),
+          vacant({ where: "va::.", tag: "simple", slot: "arrows" }),
+          vacant({ where: "va::.", tag: "simple", slot: "arrow-vertex" }),
+          vacant({ where: "vb::.", tag: "simple", slot: "edges" }),
+          vacant({ where: "vb::.", tag: "simple", slot: "arrows" }),
+          vacant({ where: "vb::.", tag: "simple", slot: "arrow-vertex" }),
+          vacant({ where: "vc::.", tag: "simple", slot: "edges" }),
+          vacant({ where: "vc::.", tag: "simple", slot: "arrows" }),
+          vacant({ where: "vc::.", tag: "simple", slot: "arrow-vertex" }),
+          vacant({ where: "vd::.", tag: "oriented", slot: "end-source" }),
+          vacant({ where: "vd::.", tag: "oriented", slot: "end-target" }),
+        ],
+      });
+      kit.equal({
+        name: "V1: the statistics carry the inventory's count",
+        actual: [outcome.statistics.vacant, outcome.statistics.labels],
+        expected: [11, 5],
+      });
+    },
+  },
+  {
+    id: "V2",
+    title: "an instance-level slot bound at a root is dead for every descending reading layer",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace({
+        ...registryTrees(),
+        da: { bindings: { "end-source": "src" } },
+        db: { refines: [new LayerReference({ layer: asLayerName("da") })], checks: ["oriented"] },
+      });
+      const outcome = domain.validation.validateSpace({
+        space,
+        layerNames: [asLayerName("da"), asLayerName("db")],
+      });
+      kit.equal({
+        name: "V2: the dead binding is a verdict naming the layer, the slot, the tag, the reader",
+        actual: outcome.verdicts,
+        expected: [
+          {
+            kind: "check-vacant",
+            fact: { code: "vacant-check", parameters: { where: "db::.", tag: "oriented", slot: "end-target" } },
+          },
+          {
+            kind: "dead-binding",
+            fact: {
+              code: "dead-binding",
+              parameters: { layer: "da", slot: "end-source", tag: "oriented", readingLayer: "db" },
+            },
+          },
+        ],
+      });
+      kit.equal({
+        name: "V2: the statistics carry the dead binding",
+        actual: [outcome.statistics.deadBindings, outcome.statistics.vacant],
+        expected: [1, 1],
+      });
+    },
+  },
+  {
+    id: "V3",
+    title: "an embedded test replays at its layer, never at the layers that inherit it",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace({
+        ta: {
+          tests: {
+            "a/one": 1,
+            "a/absent": null,
+            "a/lref": new LayerReference({ layer: asLayerName("tb") }),
+            "a/pref": new PathReference({ anchor: asLayerName("ta"), path: asLayerPath(["b"]) }),
+            "a/list": [1, 2],
+            "a/betrayed": 5,
+            "a/badpref": new PathReference({ anchor: asLayerName("ta"), path: asLayerPath(["b"]) }),
+            "a/two": null,
+          },
+          a: {
+            one: 1,
+            two: 2,
+            lref: new LayerReference({ layer: asLayerName("tb") }),
+            list: [1, 2],
+            betrayed: 2,
+            badpref: 3,
+          },
+          b: {},
+        },
+        tb: {},
+        tc: { refines: [new LayerReference({ layer: asLayerName("ta") })] },
+      });
+      const violated = ({ address, expected, read }: { address: string; expected: string; read: string }) => ({
+        kind: "expectation-violated",
+        fact: {
+          code: "expectation-violated",
+          parameters: { layer: "ta", address, expected, read },
+        },
+      });
+      const outcome = domain.validation.validateSpace({
+        space,
+        layerNames: [asLayerName("ta"), asLayerName("tb"), asLayerName("tc")],
+      });
+      kit.equal({
+        name: "V3: every betrayed expectation is a verdict - the path that reads nothing, the scalar that changed, the null that is not null",
+        actual: outcome.verdicts,
+        expected: [
+          violated({ address: "a/pref", expected: "@ta/b", read: "null" }),
+          violated({ address: "a/betrayed", expected: "5", read: "2" }),
+          violated({ address: "a/badpref", expected: "@ta/b", read: "3" }),
+          violated({ address: "a/two", expected: "null", read: "2" }),
+        ],
+      });
+      kit.equal({
+        name: "V3: the statistics count every replayed test and every betrayal",
+        actual: [outcome.statistics.tests, outcome.statistics.betrayed],
+        expected: [8, 4],
+      });
+      const solo = domain.validation.validateSpace({ space, layerNames: [asLayerName("tc")] });
+      kit.equal({
+        name: "V3: an inherited test never replays at the inheriting layer",
+        actual: solo.statistics.tests,
+        expected: 0,
+      });
+      // The reading of one expectation, measured directly.
+      kit.isTrue({
+        name: "V3: a scalar read against a null expectation betrays",
+        ok: domain.validation.readMatchesExpectation({ read: 2, expectation: null }) === false,
+        detail: "read 2 against null",
+      });
+      kit.isTrue({
+        name: "V3: the null read against the null expectation holds",
+        ok: domain.validation.readMatchesExpectation({ read: null, expectation: null }) === true,
+        detail: "read null against null",
+      });
+      kit.equal({
+        name: "V3: a path expectation formats as its address",
+        actual: domain.validation.formatExpectation(new PathReference({ anchor: asLayerName("ta"), path: asLayerPath(["b"]) })),
+        expected: "@ta/b",
+      });
+    },
+  },
+  {
+    id: "V4",
+    title: "an unreadable couple is a verdict, never a silence",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace({
+        ua: { "check-definitions": { lv: { level: "instance", condition: null, judgments: [] } } },
+        ub: {
+          "check-definitions": {
+            mc: {
+              level: "root",
+              condition: null,
+              judgments: [{ when: "true", formula: "forall e in edges: e", message: "mc" }],
+            },
+          },
+        },
+        uc: {
+          "check-definitions": {
+            uf: {
+              level: "root",
+              condition: null,
+              judgments: [{ when: null, formula: "forall e in (( edges", message: "uf" }],
+            },
+          },
+        },
+        ud: {
+          "check-definitions": {
+            to: {
+              level: "root",
+              condition: null,
+              judgments: [{ when: null, formula: "forall e in edges: e", message: "out: {zz}" }],
+            },
+          },
+        },
+      });
+      const outcome = domain.validation.validateSpace({
+        space,
+        layerNames: ["ua", "ub", "uc", "ud"].map(asLayerName),
+      });
+      kit.equal({
+        name: "V4: the four unreadable kinds are four verdicts, each with its detail",
+        actual: outcome.verdicts,
+        expected: [
+          {
+            kind: "unsupported-level",
+            fact: { code: "unsupported-level", parameters: { where: "ua::.", name: "lv", level: "instance" } },
+          },
+          {
+            kind: "missing-condition",
+            fact: { code: "missing-condition", parameters: { where: "ub::.", name: "mc" } },
+          },
+          {
+            kind: "unreadable-formula",
+            fact: { code: "unreadable-formula", parameters: { tag: "uf", detail: "formula: expected a name, got '('" } },
+          },
+          {
+            kind: "template-out-of-scope",
+            fact: { code: "template-out-of-scope", parameters: { name: "to", term: "zz" } },
+          },
+        ],
+      });
+      kit.equal({
+        name: "V4: every couple is judged for readability exactly once",
+        actual: outcome.statistics.couples,
+        expected: 4,
+      });
+    },
+  },
+  {
+    id: "S1",
+    title: "the registry data and the kernel's algorithms answer for each other",
+    run: ({ kit, domain }) => {
+      // A space without the registry reads an empty registry: the
+      // existence of a contract comes from the data, never from the
+      // algorithm table.
+      const bare = domain.makeSpace({ sa: { checks: ["simple"] } });
+      kit.equal({
+        name: "S1: a space without the registry layer reads an empty registry",
+        actual: domain.checks.registryContractsOf({ space: bare }),
+        expected: {},
+      });
+      kit.equal({
+        name: "S1: every algorithm answers to no contract - the seam lint inventories the nine, in the table's order",
+        actual: domain.checks.registryAuditOf({ space: bare }),
+        expected: [
+          { kind: "algorithm-without-contract", tag: "containers" },
+          { kind: "algorithm-without-contract", tag: "cardinality" },
+          { kind: "algorithm-without-contract", tag: "simple" },
+          { kind: "algorithm-without-contract", tag: "nonempty" },
+          { kind: "algorithm-without-contract", tag: "sperner" },
+          { kind: "algorithm-without-contract", tag: "k-partite" },
+          { kind: "algorithm-without-contract", tag: "oriented" },
+          { kind: "algorithm-without-contract", tag: "dag" },
+          { kind: "algorithm-without-contract", tag: "arbre" },
+        ],
+      });
+      // A contract without an algorithm: the ghost label. The spread
+      // base is the registry's own specification - a RawValue at the
+      // type level, a dictionary at runtime; the guard spells the
+      // narrowing the checker demands.
+      const contractsBase = registryTrees()["check-registry"]?.["specification"];
+      const ghost = domain.makeSpace({
+        "check-registry": {
+          specification: {
+            ...(isDictionary(contractsBase) ? contractsBase : {}),
+            ghost: registryContractOf({ level: "root" }),
+          },
+        },
+        sb: {},
+      });
+      kit.equal({
+        name: "S1: a contract without an algorithm is the lint's other divergence",
+        actual: domain.checks.registryAuditOf({ space: ghost }),
+        expected: [{ kind: "contract-without-algorithm", tag: "ghost" }],
+      });
+      // An unreadable contract record: the divergence names the
+      // unreadable field.
+      const unreadable = domain.makeSpace({
+        "check-registry": {
+          specification: { containers: registryContractOf({ level: "root" }), weird: { level: "bogus" } },
+        },
+        sc: {},
+      });
+      kit.equal({
+        name: "S1: an unreadable contract is a divergence naming the unreadable field",
+        actual: domain.checks.registryAuditOf({ space: unreadable }),
+        expected: [
+          { kind: "algorithm-without-contract", tag: "cardinality" },
+          { kind: "algorithm-without-contract", tag: "simple" },
+          { kind: "algorithm-without-contract", tag: "nonempty" },
+          { kind: "algorithm-without-contract", tag: "sperner" },
+          { kind: "algorithm-without-contract", tag: "k-partite" },
+          { kind: "algorithm-without-contract", tag: "oriented" },
+          { kind: "algorithm-without-contract", tag: "dag" },
+          { kind: "algorithm-without-contract", tag: "arbre" },
+          { kind: "contract-unreadable", tag: "weird", where: "level" },
+        ],
+      });
+    },
+  },
+  {
+    id: "F1",
+    title: "a sentence that exhausts its budget never judges in silence",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace({
+        fa: {
+          vertices: { v1: {}, v2: {} },
+          edges: {
+            e1: {
+              arrows: {
+                a1: { vertex: new PathReference({ anchor: asLayerName("fa"), path: asLayerPath(["vertices", "v1"]) }) },
+                a2: { vertex: new PathReference({ anchor: asLayerName("fa"), path: asLayerPath(["vertices", "v2"]) }) },
+              },
+            },
+            e2: {
+              arrows: {
+                b1: { vertex: new PathReference({ anchor: asLayerName("fa"), path: asLayerPath(["vertices", "v1"]) }) },
+              },
+            },
+          },
+        },
+      });
+      const parsed = domain.formulas.tryParseFormula(
+        "forall e1, e2 in edges: forall a1, a2 in e1/arrows: a1/vertex = a2/vertex",
+      );
+      if (!("formula" in parsed)) {
+        kit.isTrue({ name: "F1: the sentence parses", ok: false, detail: "error" in parsed ? parsed.error : "" });
+        return;
+      }
+      kit.isTrue({ name: "F1: the sentence parses", ok: true });
+      const view = new AddressView({ layer: asLayerName("fa"), path: asLayerPath([]) });
+      const exhausted = domain.formulas.evaluateFormula({ space, view, formula: parsed.formula, budget: 3 });
+      kit.equal({
+        name: "F1: the exhausted evaluation judges nothing and says it",
+        actual: [exhausted.ok, exhausted.failures.length, exhausted.exhausted],
+        expected: [true, 0, true],
+      });
+      const full = domain.formulas.evaluateFormula({ space, view, formula: parsed.formula });
+      kit.equal({
+        name: "F1: within the budget the sentence ships ALL its falsifying assignments",
+        actual: [full.ok, full.failures.length, full.exhausted],
+        expected: [false, 4, false],
+      });
+      // An ill-formed sentence never judges: the FO walk records the
+      // diagnostic, the execution withdraws.
+      const unreadable = domain.makeSpace({
+        fb: {
+          checks: ["bad"],
+          "check-definitions": {
+            bad: {
+              level: "root",
+              condition: null,
+              judgments: [{ when: null, formula: "forall e in (( edges", message: "bad: {e}" }],
+            },
+          },
+        },
+      });
+      kit.equal({
+        name: "F1: an ill-formed sentence never judges",
+        actual: domain.checks.runChecksFirstOrder({ space: unreadable, layer: asLayerName("fb") }),
+        expected: [],
+      });
+      kit.isTrue({
+        name: "F1: the ill-formed sentence records its diagnostic",
+        ok: unreadable.diagnostics.some((diagnostic) => diagnostic.kind === "unreadable-formula"),
+        detail: JSON.stringify(unreadable.diagnostics),
+      });
+    },
+  },
+  {
+    id: "C5",
+    title: "the desugaring pass writes what the writer would have written, once",
+    run: ({ kit, domain }) => {
+      const work = dzTrees();
+      domain.desugaring.desugarSpace(domain.makeSpace(work));
+      // The hand-written counterpart: the same trees with every copy
+      // the pass makes pre-written as an explicit refinement.
+      const explicit: Record<string, RawTree> = {
+        "dz-a": {
+          implicits: [new PathReference({ anchor: asLayerName("dz-z"), path: asLayerPath(["q"]) })],
+          c: { refines: [new PathReference({ anchor: asLayerName("dz-z"), path: asLayerPath(["q"]) })] },
+        },
+        "dz-z": { q: { implicits: [new PathReference({ anchor: asLayerName("dz-w"), path: asLayerPath([]) })] } },
+        "dz-b": {
+          refines: [new LayerReference({ layer: asLayerName("dz-a") }), new LayerReference({ layer: asLayerName("dz-z") })],
+          mid: {
+            d: {
+              refines: [
+                new PathReference({ anchor: asLayerName("dz-a"), path: asLayerPath(["c"]) }),
+                new PathReference({ anchor: asLayerName("dz-w"), path: asLayerPath([]) }),
+              ],
+              e: { refines: [new PathReference({ anchor: asLayerName("dz-w"), path: asLayerPath([]) })] },
+            },
+            refines: [new PathReference({ anchor: asLayerName("dz-z"), path: asLayerPath(["q"]) })],
+          },
+        },
+      };
+      kit.equal({
+        name: "C5: the desugared worked example IS its hand-written counterpart, full tree",
+        actual: snapshotTrees(work),
+        expected: snapshotTrees(explicit),
+      });
+      const snapshot = snapshotTrees(work);
+      domain.desugaring.desugarSpace(domain.makeSpace(work));
+      kit.equal({
+        name: "C5: a second pass copies nothing (idempotence, full tree)",
+        actual: snapshotTrees(work),
+        expected: snapshot,
+      });
+      // The desugared assembly and the hand-written one answer
+      // identically: closures, keys and reads, address by address -
+      // both measured on fresh spaces, never on the polluted memo.
+      kit.equal({
+        name: "C5: the desugared space and the hand-written one answer identically",
+        actual: dzAnswersOf(domain.makeSpace(work)),
+        expected: dzAnswersOf(domain.makeSpace(explicit)),
+      });
+    },
+  },
+  {
+    id: "C6",
+    title: "the two strates of the checks agree, order and format included",
+    run: ({ kit, domain }) => {
+      const trees = assemble(C6_SOURCE);
+      const space = domain.makeSpace(trees);
+      // The algorithmic strate: exact lines, exact order, exact format.
+      kit.equal({
+        name: "C6: the set probe's algorithmic errors - repeated vertex, multiple edge, empty edge",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("c6set") }),
+        expected: [
+          "c6set::. - simple: repeated vertex (e1 : c6set::vertices/v1)",
+          "c6set::. - simple: multiple edge (e2 == e3 : {c6set::vertices/v3, c6set::vertices/v2})",
+          "c6set::. - nonempty: empty edge (e4)",
+        ],
+      });
+      kit.equal({
+        name: "C6: the ordered probe's algorithmic errors - the loop and the parallel arcs, the 2-cycle legal",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("c6ord") }),
+        expected: [
+          "c6ord::. - simple: loop (l1 : c6ord::vertices/v1)",
+          "c6ord::. - simple: multiple edge (p1 == p2 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+        ],
+      });
+      kit.equal({
+        name: "C6: the antichain probe's algorithmic error - containment, directed",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("c6antichain") }),
+        expected: ["c6antichain::. - sperner: e1 contains e2"],
+      });
+      kit.equal({
+        name: "C6: a label carried by two sources of one closure judges once",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("c6twice") }),
+        expected: ["c6twice::. - sperner: e1 contains e2"],
+      });
+      // The declarative strate: the same causes judged by the couples,
+      // ALL the falsifying assignments shipped, rendered in place.
+      const messagesOf = (probe: string): string[] =>
+        domain.checks.runChecksFirstOrder({ space, layer: asLayerName(probe) }).map((judgment) => judgment.message);
+      const repeated = "simple: repeated vertex (e1 : c6set::vertices/v1)";
+      kit.equal({
+        name: "C6: a falsified sentence ships ALL its witnesses - 11 judgments on the set probe",
+        actual: messagesOf("c6set"),
+        expected: [
+          repeated,
+          repeated,
+          repeated,
+          repeated,
+          "simple: repeated vertex (e1 : c6set::vertices/v1)",
+          "simple: repeated vertex (e1 : c6set::vertices/v1)",
+          "simple: repeated vertex (e1 : c6set::vertices/v1)",
+          "simple: repeated vertex (e1 : c6set::vertices/v1)",
+          "simple: multiple edge (e2 == e3)",
+          "simple: multiple edge (e3 == e2)",
+          "nonempty: empty edge (e4)",
+        ],
+      });
+      const parallel = "simple: multiple edge (p1 == p2 : (c6ord::vertices/v1, c6ord::vertices/v2))";
+      kit.equal({
+        name: "C6: 13 judgments on the ordered probe, the symmetric pairs both shipped",
+        actual: messagesOf("c6ord"),
+        expected: [
+          "simple: loop (l1 : c6ord::vertices/v1)",
+          parallel,
+          parallel,
+          parallel,
+          parallel,
+          parallel,
+          parallel,
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+          "simple: multiple edge (p2 == p1 : (c6ord::vertices/v1, c6ord::vertices/v2))",
+        ],
+      });
+      kit.equal({
+        name: "C6: the antichain probe's declarative judgments ship the same cause twice over",
+        actual: messagesOf("c6antichain"),
+        expected: ["sperner: edge e2 contained in e1", "sperner: edge e2 contained in e1"],
+      });
+      kit.equal({
+        name: "C6: the double-carry probe judges its label once, declaratively too",
+        actual: messagesOf("c6twice"),
+        expected: ["sperner: edge e2 contained in e1", "sperner: edge e2 contained in e1"],
+      });
+      // The strates agree, cause by cause: the normalized causes of
+      // the algorithmic errors equal the declarative ones,
+      // deduplicated - the FO walk ships the symmetric pairs twice.
+      for (const probe of ["c6set", "c6ord", "c6antichain", "c6twice"]) {
+        const algorithmic = domain.checks
+          .runChecks({ space, layer: asLayerName(probe) })
+          .map((line) => causeOf(line.slice(line.indexOf(" - ") + 3)))
+          .sort();
+        const declarative = [
+          ...new Set(
+            domain.checks
+              .runChecksFirstOrder({ space, layer: asLayerName(probe) })
+              .map((judgment) => causeOf(judgment.message)),
+          ),
+        ].sort();
+        kit.equal({
+          name: "C6: the two strates agree on " + probe + ", cause by cause",
+          actual: algorithmic,
+          expected: declarative,
+        });
+      }
+      // The answers do not depend on the walk's history: the reruns
+      // and a fresh space answer identically, no line repeats.
+      const firstAlgorithmic = domain.checks.runChecks({ space, layer: asLayerName("c6set") });
+      kit.isTrue({
+        name: "C6: no algorithmic line repeats (the walk deduplicates by address and label)",
+        ok: new Set(firstAlgorithmic).size === firstAlgorithmic.length,
+        detail: JSON.stringify(firstAlgorithmic),
+      });
+      kit.equal({
+        name: "C6: the algorithmic rerun answers identically",
+        actual: domain.checks.runChecks({ space, layer: asLayerName("c6set") }),
+        expected: firstAlgorithmic,
+      });
+      const firstDeclarative = domain.checks.runChecksFirstOrder({ space, layer: asLayerName("c6set") });
+      kit.equal({
+        name: "C6: the declarative rerun answers identically",
+        actual: domain.checks.runChecksFirstOrder({ space, layer: asLayerName("c6set") }),
+        expected: firstDeclarative,
+      });
+      kit.equal({
+        name: "C6: a fresh space answers identically",
+        actual: domain.checks.runChecks({ space: domain.makeSpace(assemble(C6_SOURCE)), layer: asLayerName("c6set") }),
+        expected: firstAlgorithmic,
+      });
+      // The message template renders the witnesses in place, through
+      // the formulas module directly: `{x}` the member's key, `{x*}`
+      // the address tuple.
+      const parsed = domain.formulas.tryParseFormula(
+        "forall e in edges: forall a1, a2 in e/arrows: (not a1/vertex) or (not a2/vertex) or (a1 = a2) or (a1/vertex != a2/vertex)",
+      );
+      if (!("formula" in parsed)) {
+        kit.isTrue({ name: "C6: the repeated-vertex sentence parses", ok: false, detail: "unreadable" });
+        return;
+      }
+      const evaluation = domain.formulas.evaluateFormula({
+        space,
+        view: new AddressView({ layer: asLayerName("c6set"), path: asLayerPath([]) }),
+        formula: parsed.formula,
+      });
+      const witness = evaluation.failures[0];
+      if (witness === undefined) {
+        kit.isTrue({
+          name: "C6: the repeated-vertex sentence ships its first witness",
+          ok: false,
+          detail: JSON.stringify(evaluation),
+        });
+      } else {
+        kit.equal({
+          name: "C6: the rendered message names the witness's address, not its key",
+          actual: domain.formulas.renderJudgmentMessage({
+            space,
+            view: new AddressView({ layer: asLayerName("c6set"), path: asLayerPath([]) }),
+            message: "simple: repeated vertex ({e} : {a1/vertex*})",
+            assignment: witness,
+          }),
+          expected: "simple: repeated vertex (e1 : c6set::vertices/v1)",
+        });
+      }
+      // The probe world validates clean: the registry covers every
+      // label, every couple reads, no redefinition.
+      const outcome = domain.validation.validateSpace({
+        space,
+        layerNames: [
+          "check-registry",
+          "c6base",
+          "c6spernerdef",
+          "c6spernerdef2",
+          "c6obase",
+          "c6set",
+          "c6ord",
+          "c6antichain",
+          "c6twice",
+        ].map(asLayerName),
+      });
+      kit.equal({
+        name: "C6: the probe world validates clean",
+        actual: outcome.verdicts,
+        expected: [],
+      });
+      kit.equal({
+        name: "C6: every couple of the probe world reads",
+        actual: [outcome.statistics.couples, outcome.statistics.labels],
+        expected: [4, 20],
+      });
+    },
+  },
+
 ];
 
 // ---- corpus helpers ---------------------------------------------------------
@@ -1185,19 +2248,29 @@ const corpusLayerFiles = (directory: string): string[] => {
   return files.sort();
 };
 
-/** Assemble a corpus directory into the layer trees of one space. */
-const assembleCorpus = (directory: string): Record<string, RawTree> => {
+/** Assemble a corpus directory into the layer trees of one space. The
+ * files parse and compile one by one, but the citation expansion runs
+ * ONCE over the merged set: a citation crosses the files (its
+ * template lives in another file), so the per-file assembly would
+ * leave every cross-file equation unexpanded - the reader expands
+ * the assembled corpus, never the fragments. */
+const assembleCorpus = (directory: string): { trees: Record<string, RawTree>; replaced: string[] } => {
   const trees: Record<string, RawTree> = {};
+  const replaced: string[] = [];
+  let declarations: Declaration[] = [];
   for (const file of corpusLayerFiles(directory)) {
     const parsed = parseLanguage({ source: fs.readFileSync(file, "utf8") });
     if (parsed.diagnostics.length > 0) {
       throw new Error("corpus diagnostics in " + file + ": " + JSON.stringify(parsed.diagnostics));
     }
     const compiled = compileLanguage({ layers: parsed.layers });
-    const expanded = expandCitations({ layerTrees: compiled.layers, declarations: compiled.declarations });
-    for (const name of Object.keys(expanded)) trees[name] = expanded[name] as RawTree;
+    for (const name of Object.keys(compiled.layers)) {
+      if (trees[name] !== undefined && !replaced.includes(name)) replaced.push(name);
+      trees[name] = compiled.layers[name] as RawTree;
+    }
+    declarations = declarations.concat(compiled.declarations);
   }
-  return trees;
+  return { trees: expandCitations({ layerTrees: trees, declarations }), replaced: replaced.sort() };
 };
 
 /** Every address of a tree set: the layer roots and every
@@ -1263,7 +2336,7 @@ const serializeDump = (dump: DumpEntry[]): string =>
 interface Mutation {
   id: string;
   obligation: string;
-  file: "space.ts" | "desugaring.ts";
+  file: "space.ts" | "desugaring.ts" | "checks.ts" | "formulas.ts" | "validation.ts";
   find: string;
   replace: string;
 }
@@ -1292,10 +2365,46 @@ const loadPatchedDomain = async (mutation: Mutation): Promise<Domain> => {
   const moduleUrl = pathToFileURL(file).href;
   if (mutation.file === "space.ts") {
     const module = (await import(moduleUrl)) as typeof import("../../src/domain/space.ts");
-    return { makeSpace: module.makeSpace, desugaring: realDomain.desugaring };
+    return { ...realDomain, makeSpace: module.makeSpace };
   }
-  const module = (await import(moduleUrl)) as typeof import("../../src/domain/desugaring.ts");
-  return { makeSpace: realDomain.makeSpace, desugaring: module };
+  if (mutation.file === "desugaring.ts") {
+    const module = (await import(moduleUrl)) as typeof import("../../src/domain/desugaring.ts");
+    return { ...realDomain, desugaring: module };
+  }
+  if (mutation.file === "checks.ts") {
+    const module = (await import(moduleUrl)) as typeof import("../../src/domain/checks.ts");
+    return {
+      ...realDomain,
+      checks: {
+        runChecks: module.runChecks,
+        runChecksFirstOrder: module.runChecksFirstOrder,
+        registryContractsOf: module.registryContractsOf,
+        registryAuditOf: module.registryAuditOf,
+        vacantChecksOf: module.vacantChecksOf,
+      },
+    };
+  }
+  if (mutation.file === "formulas.ts") {
+    const module = (await import(moduleUrl)) as typeof import("../../src/domain/formulas.ts");
+    return {
+      ...realDomain,
+      formulas: {
+        tryParseFormula: module.tryParseFormula,
+        canonicalFormula: module.canonicalFormula,
+        evaluateFormula: module.evaluateFormula,
+        renderJudgmentMessage: module.renderJudgmentMessage,
+      },
+    };
+  }
+  const module = (await import(moduleUrl)) as typeof import("../../src/domain/validation.ts");
+  return {
+    ...realDomain,
+    validation: {
+      validateSpace: module.validateSpace,
+      readMatchesExpectation: module.readMatchesExpectation,
+      formatExpectation: module.formatExpectation,
+    },
+  };
 };
 
 const mutations: Mutation[] = [
@@ -1520,6 +2629,170 @@ const mutations: Mutation[] = [
     find: "          if (!(SPECIAL_KEYS as readonly string[]).includes(key) && !seen.has(key)) {",
     replace: "          if (!(SPECIAL_KEYS as readonly string[]).includes(key) && !seen.has(key) && node[key] !== null) {",
   },
+  // ---- the wrong kernels of item 15 ---------------------------------------
+
+  // checks.ts: the declarative walk loses its (address, label)
+  // deduplication - the double-carry probe judges twice.
+  {
+    id: "C6-dedup",
+    obligation: "C6",
+    file: "checks.ts",
+    find: [
+      "      if (seen.has(deduplicationKey)) continue;",
+      "      seen.add(deduplicationKey);",
+      "      const conditionTrue =",
+    ].join("\n"),
+    replace: "        const conditionTrue =",
+  },
+  // checks.ts: an error line loses its address prefix.
+  {
+    id: "C6-prefix",
+    obligation: "C6",
+    file: "checks.ts",
+    find: '    errors.push(addressRepresentation(address) + " - " + error);',
+    replace: "    errors.push(error);",
+  },
+  // checks.ts: the registry reads from nowhere - every space answers
+  // an empty registry.
+  {
+    id: "S1-anchor",
+    obligation: "S1",
+    file: "checks.ts",
+    find: [
+      '  const specification = layerTree["specification"];',
+      "  if (!isDictionary(specification)) return contracts;",
+    ].join("\n"),
+    replace: ["  void layerTree;", "  return contracts;"].join("\n"),
+  },
+  // checks.ts: the seam lint stops answering for the algorithms.
+  {
+    id: "S1-algorithm",
+    obligation: "S1",
+    file: "checks.ts",
+    find: '      divergences.push({ kind: "algorithm-without-contract", tag });',
+    replace: "      void tag;",
+  },
+  // checks.ts: the ordered branch of simple flips - the directed
+  // probe judges the wrong branch.
+  {
+    id: "C6-directed",
+    obligation: "C6",
+    file: "checks.ts",
+    find: 'const directed = boundSlotValue({ space, view, slot: "ordered" }) === true;',
+    replace: 'const directed = boundSlotValue({ space, view, slot: "ordered" }) !== true;',
+  },
+  // checks.ts: the conditional group of the vacancy inventory
+  // resolves backwards.
+  {
+    id: "V1-swap",
+    obligation: "V1",
+    file: "checks.ts",
+    find: '=== true ? "true" : "false"',
+    replace: '=== true ? "false" : "true"',
+  },
+  // validation.ts: the inherited root vacancies stop answering.
+  {
+    id: "V1-filter",
+    obligation: "V1",
+    file: "validation.ts",
+    find: 'if (vacancy.posed || (vacancy.level === LEVEL_ROOT && vacancy.address[1].length === 0)) {',
+    replace: "if (vacancy.posed) {",
+  },
+  // validation.ts: a null expectation matches any read.
+  {
+    id: "V3-null",
+    obligation: "V3",
+    file: "validation.ts",
+    find: "if (expectation === null) return read === null;",
+    replace: "if (expectation === null) return true;",
+  },
+  // validation.ts: an unknown label stops answering.
+  {
+    id: "V3-unknown",
+    obligation: "O15",
+    file: "validation.ts",
+    find: 'if (observation.contracts[tag] === undefined && !layerHasCoupleDefinition',
+    replace: 'if (false && observation.contracts[tag] === undefined && !layerHasCoupleDefinition',
+  },
+  // validation.ts: a dead binding stops answering.
+  {
+    id: "V2-dead",
+    obligation: "V2",
+    file: "validation.ts",
+    find: 'if (observation.slotContracts[tag]?.[slot] === LEVEL_INSTANCE) {',
+    replace: "if (false) {",
+  },
+  // validation.ts: a divergent re-pose is tolerated - the couple is
+  // silently replaced.
+  {
+    id: "V4-redefined",
+    obligation: "O15",
+    file: "validation.ts",
+    find: "if (first.pose === pose || first.canonical === canonical) continue;",
+    replace: "if (true) continue;",
+  },
+  // validation.ts: a template term out of scope stops answering.
+  {
+    id: "V4-scope",
+    obligation: "V4",
+    file: "validation.ts",
+    find: "if (!scope.includes(template.term.variable)) {",
+    replace: "if (false) {",
+  },
+  // formulas.ts: the budget exhausts in silence.
+  {
+    id: "F1-budget",
+    obligation: "F1",
+    file: "formulas.ts",
+    find: [
+      "    if (resolverSteps() + memberSteps > budget) {",
+      "      exhausted = true;",
+      "      return { ok: true, failures: [] };",
+      "    }",
+    ].join("\n"),
+    replace: [
+      "    if (resolverSteps() + memberSteps > budget) {",
+      "      return { ok: true, failures: [] };",
+      "    }",
+    ].join("\n"),
+  },
+  // formulas.ts: the canonical identity stops renaming - alpha
+  // equivalence is lost.
+  {
+    id: "O15-alpha",
+    obligation: "O15",
+    file: "formulas.ts",
+    find: "    const renamed = CANONICAL_VARIABLE_PREFIX + counter;",
+    replace: "const renamed = variable;",
+  },
+  // formulas.ts: a falsified forall ships one witness instead of
+  // all of them.
+  {
+    id: "FO-witnesses",
+    obligation: "F1",
+    file: "formulas.ts",
+    find: "    return { ok, failures };",
+    replace: "    return { ok, failures: failures.slice(0, 1) };",
+  },
+  // formulas.ts: the address render degrades to the key render.
+  {
+    id: "FO-render",
+    obligation: "C6",
+    file: "formulas.ts",
+    find: "      if (address) return addressRepresentation(concreteNodeOf({ space, view: value }));",
+    replace:
+      "if (address) return value.path.length ? (value.path[value.path.length - 1] ?? value.layer) : value.layer;",
+  },
+  // desugaring.ts: the copy deduplication inverts - the pass copies
+  // only what is already there.
+  {
+    id: "C5-dedup",
+    obligation: "C5",
+    file: "desugaring.ts",
+    find: "    if (!refinements.some((existing) => entriesEqual({ first: existing, second: entry }))) {",
+    replace: "    if (refinements.some((existing) => entriesEqual({ first: existing, second: entry }))) {",
+  },
+
 ];
 
 /** The plain source key of an address: layer and segments joined by
@@ -1606,17 +2879,26 @@ console.log(
 const corpusDirectory = process.argv[2] ?? "formalisms";
 const kitCorpus = makeKit();
 const kitTheorems = makeKit();
+const kitChecks = makeKit();
+const kitValidation = makeKit();
 let corpusSkipped = false;
 let censusLine = "census: SKIPPED";
 let theoremsLine = "theorems: SKIPPED";
+let checksLine = "checks: SKIPPED";
+let validationLine = "validation: SKIPPED";
 
 if (!fs.existsSync(corpusDirectory)) {
   corpusSkipped = true;
   console.log("corpus: SKIPPED - no corpus directory at " + corpusDirectory);
   console.log("  (the corpus of item 10 is merged: a skipped corpus pass is a regression)");
 } else {
-  const trees = assembleCorpus(corpusDirectory);
+  const { trees, replaced } = assembleCorpus(corpusDirectory);
   const files = corpusLayerFiles(corpusDirectory).length;
+  kitCorpus.equal({
+    name: "corpus: the same-name replacements are the declared shadowings, keep-last",
+    actual: replaced,
+    expected: ["collection", "graph", "record"],
+  });
   const space = makeSpace(trees);
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress({ space: space, address: address }));
@@ -1782,6 +3064,85 @@ if (!fs.existsSync(corpusDirectory)) {
     });
   }
 
+  // The checks pass (item 15, corpus form): the registry of the
+  // corpus covers the nine algorithms (the seam lint answers for
+  // both sides), the algorithmic strate judges every layer clean,
+  // and the declarative strate - the couples of the corpus -
+  // agrees: zero judgments over every label-carrying layer.
+  {
+    kitChecks.equal({
+      name: "checks: the registry of the corpus carries the nine contracts",
+      actual: Object.keys(registryContractsOf({ space })).sort(),
+      expected: [
+        "arbre",
+        "cardinality",
+        "containers",
+        "dag",
+        "k-partite",
+        "nonempty",
+        "oriented",
+        "simple",
+        "sperner",
+      ],
+    });
+    const divergences = registryAuditOf({ space });
+    kitChecks.equal({
+      name: "checks: the seam lint answers for both sides (no divergence)",
+      actual: divergences,
+      expected: [],
+    });
+    let errors = 0;
+    let judgments = 0;
+    let carrying = 0;
+    for (const name of Object.keys(trees)) {
+      const layer = asLayerName(name);
+      errors += runChecks({ space, layer }).length;
+      if (carriedLabelsOf({ space, layer }).size > 0) {
+        carrying++;
+        judgments += runChecksFirstOrder({ space, layer }).length;
+      }
+    }
+    kitChecks.equal({
+      name: "checks: the algorithmic strate judges the whole corpus clean",
+      actual: errors,
+      expected: 0,
+    });
+    kitChecks.equal({
+      name: "checks: the declarative strate judges the label-carrying layers clean",
+      actual: judgments,
+      expected: 0,
+    });
+    checksLine =
+      "checks: " + Object.keys(trees).length + " layers, " + errors + " algorithmic errors, " +
+      carrying + " label-carrying layers, " + judgments + " declarative judgments, " + divergences.length + " seam divergences";
+  }
+
+  // The validation pass (item 15, corpus form): the corpus validates
+  // clean - no verdict of any kind - and its embedded tests replay
+  // without betrayal.
+  {
+    const outcome = validateSpace({ space, layerNames: Object.keys(trees).map(asLayerName) });
+    kitValidation.equal({
+      name: "validation: the corpus validates clean (no verdict of any kind)",
+      actual: outcome.verdicts,
+      expected: [],
+    });
+    kitValidation.isTrue({
+      name: "validation: the corpus replays its embedded tests without betrayal",
+      ok: outcome.statistics.betrayed === 0 && outcome.statistics.tests > 0,
+      detail: JSON.stringify(outcome.statistics),
+    });
+    kitValidation.equal({
+      name: "validation: no slot of the corpus stays vacant",
+      actual: outcome.statistics.vacant,
+      expected: 0,
+    });
+    validationLine =
+      "validation: " + outcome.statistics.layers + " layers, " + outcome.statistics.labels + " labels posed, " +
+      outcome.verdicts.length + " verdicts, " + outcome.statistics.tests + " embedded tests, " +
+      outcome.statistics.betrayed + " betrayed, " + outcome.statistics.couples + " couples readable";
+  }
+
   // Conservativity (T2, corpus form): removing a layer of the
   // tutorial tree - with its whole posterity, the layers that depend
   // on it - never changes the answers of the layers that stay.
@@ -1796,7 +3157,7 @@ if (!fs.existsSync(corpusDirectory)) {
         detail: "no tutorial directory under " + corpusDirectory,
       });
     } else {
-      const tutorial = assembleCorpus(tutorialDirectory);
+      const tutorial = assembleCorpus(tutorialDirectory).trees;
       const names = Object.keys(tutorial);
       const dependencies = new Map<string, string[]>();
       for (const name of names) {
@@ -1932,16 +3293,24 @@ console.log("mutations: " + mutations.length + " wrong kernels, " + caught + " c
 
 // ---- the report ---------------------------------------------------------------
 
-const passed = kitObligations.passed + kitCorpus.passed + kitTheorems.passed + kitMutations.passed;
-const failed = kitObligations.failed + kitCorpus.failed + kitTheorems.failed + kitMutations.failed;
+const passed =
+  kitObligations.passed + kitCorpus.passed + kitTheorems.passed + kitChecks.passed +
+  kitValidation.passed + kitMutations.passed;
+const failed =
+  kitObligations.failed + kitCorpus.failed + kitTheorems.failed + kitChecks.failed +
+  kitValidation.failed + kitMutations.failed;
 const failures = [
   ...kitObligations.failures,
   ...kitCorpus.failures,
   ...kitTheorems.failures,
+  ...kitChecks.failures,
+  ...kitValidation.failures,
   ...kitMutations.failures,
 ];
 if (censusLine !== "census: SKIPPED") console.log(censusLine);
 if (theoremsLine !== "theorems: SKIPPED") console.log(theoremsLine);
+if (checksLine !== "checks: SKIPPED") console.log(checksLine);
+if (validationLine !== "validation: SKIPPED") console.log(validationLine);
 if (failures.length > 0) {
   console.log("failures:");
   for (const failure of failures) console.log("  - " + failure.replace(/\n {2}/g, "\n    "));
