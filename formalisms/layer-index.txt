@@ -12,6 +12,7 @@
 
 # ---- kernel ----
 formalisms/kernel/record.ld layer record
+formalisms/kernel/check-registry.ld layer check-registry
 formalisms/kernel/collection.ld layer collection
 formalisms/kernel/multiset.ld layer multiset
 formalisms/kernel/pt-multiset.ld layer pt-multiset refines @multiset
