@@ -34,6 +34,10 @@ gates:
   - id: mypy-strict
     flavor: python
     enabled: true
+    # Instance override (ADR-0018): the gabarit drivers are the pinned
+    # package dependency, not a copied directory - the typecheck covers
+    # this instance's own tooling only.
+    command: uv run mypy tools/notify/src tools/notify/tests
   - id: import-linter-onion
     flavor: python
     enabled: true

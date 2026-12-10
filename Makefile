@@ -1,16 +1,17 @@
 # Project template - task runner. `make help` lists every target.
-# The day cycle targets (day-start, smoke-test) implement
-# docs/protocol.md; the quality targets implement ADR-0004.
+# The loop and review targets implement docs/protocol.md; the
+# quality targets implement ADR-0004.
 
 UV := uv
 GABARIT := $(UV) run gabarit
 CONSOLE_SCRIPT := $(UV) run notify
 DAY_TAG := daily-$(shell date +%F)
+PARENT ?= ..
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck imports test check security build \
-        english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review merge-pr \
-        sync-main verify-protection probe-merge night day clean \
+.PHONY: help install lint format typecheck imports test check check-fast gates security build \
+        english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review review-commit pipeline merge-pr \
+        sync-main verify-protection probe-merge loop loop-pool clean \
         node-typecheck node-lint node-structure node-test node-coverage node-build check-node node-mutate
 
 help: ## List available targets with their description.
@@ -45,10 +46,16 @@ typecheck: ## Run the reference type checker (mypy strict, ADR-0003).
 imports: ## Verify the onion layer contract (import-linter, ADR-0002).
 	$(UV) run lint-imports
 
-test: ## Run the full test suite with the coverage floor (ADR-0004).
+test: ## Run the full test suite, branch coverage reported (ADR-0004).
 	$(UV) run pytest
 
-check: english-only adr-sequence lint typecheck imports test ## Full quality gate: run before reporting work.
+check: english-only adr-sequence lint typecheck imports test ## Full quality gate: run before reporting work (issue #191).
+
+gates: ## Run every activated gate through the local runner (issue #191).
+	$(GABARIT) gates
+
+check-fast: ## Run the fast tier of the local machine gate (issue #191).
+	$(GABARIT) gates --tier fast
 
 security: ## Secret scan of the whole history (gitleaks, ADR-0004).
 	gitleaks git --no-banner --redact .
@@ -98,6 +105,12 @@ notify: ## Notify the owner: make notify severity=... message=... [issue-identif
 review: ## Run the per-commit review of pull request PR=N (ADR-0006).
 	$(GABARIT) review --pr-number $(PR)
 
+review-commit: ## Post the birth verdict of the local HEAD commit on pull request PR=N (ADR-0026).
+	$(GABARIT) review-commit --pr-number $(PR)
+
+pipeline: ## Run pull request PR=N to landed: review, rework on findings, merge (ADR-0025).
+	$(GABARIT) pipeline --pr-number $(PR)
+
 merge-pr: ## Merge pull request PR=N into daily after review and CI (ADR-0005).
 	$(GABARIT) merge-pr --pr-number $(PR)
 
@@ -109,11 +122,11 @@ verify-protection: ## Verify the GitHub merge settings and branch protections (A
 
 probe-merge: ## Replay this branch onto BASE=origin/daily, probe each commit (ADR-0008 N5/H5).
 	$(GABARIT) probe-merge --base-ref "$(BASE)"
-night: ## Run the unattended loop: ISSUES="12,13,14", MILESTONES="3,4", or auto-discovery when empty (ADR-0007).
-	$(GABARIT) night --issues "$(ISSUES)" --milestones "$(MILESTONES)"
-day: ## Run the attended day loop: poll the day-control issue, one session per reference (ADR-0015).
-	$(GABARIT) day
+loop: ## Run the unattended loop: poll the loop-control issue (ADR-0015, ADR-0025).
+	$(GABARIT) loop
+loop-pool: ## Run ONE loop agent across the sibling instances under PARENT (rotation, once mode).
+	$(GABARIT) loop-pool --parent "$(PARENT)"
 clean: ## Remove caches, build outputs and mutation cache.
 	rm -rf .pytest_cache .mypy_cache .ruff_cache .mutmut-cache htmlcov \
-		build dist .coverage coverage.xml .review
+		build dist .coverage coverage.xml .review .gates
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
