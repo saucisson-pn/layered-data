@@ -19,6 +19,7 @@
 
 import { type LayerName, type LayerPath, asLayerName, asPathSegment } from "./identifiers.ts";
 import {
+  type Address,
   LayerReference,
   PathReference,
   type RawTree,
@@ -42,6 +43,24 @@ const layerRefsOf = (root: RawTree): LayerName[] => {
     .filter((entry): entry is LayerReference => entry instanceof LayerReference)
     .map((entry) => entry.layer);
 };
+
+/** The concrete address a view designates: the FIRST source of the
+ * address's closure - the most specific address that defines it -
+ * or null when the closure is empty. The checks read through it (a
+ * member's view may resolve elsewhere; the judgment names the
+ * concrete node, specification section 9). */
+export function designatedAddress({
+  space,
+  layer,
+  path,
+}: {
+  space: Space;
+  layer: LayerName;
+  path: LayerPath;
+}): Address | null {
+  const sources = space.closure({ layer, path });
+  return sources.length > 0 ? (sources[0] ?? null) : null;
+}
 
 /** The topological order of the layers (obligation O13): every
  * layer AFTER the layers its root refines - a depth-first walk
