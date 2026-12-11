@@ -6,8 +6,33 @@ import type { JsonValue } from "../models/json.ts";
 /** Maximum accepted request body size. */
 export const MAX_BODY_BYTES = 1024 * 1024;
 
+// Security response headers (issue 24), defined exactly once here and
+// applied to every response of the app server - JSON, static files and
+// errors alike. HSTS deliberately does not belong to this list: TLS
+// terminates at the reverse proxy (docs/deployment.md), and a header
+// must not be duplicated by app and proxy.
+
+/** The security headers applied to every response, as name/value pairs. */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "DENY",
+};
+
+/** Applies the security headers to one response before it is written. */
+export function applySecurityHeaders(response: ServerResponse): void {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    response.setHeader(name, value);
+  }
+}
+
 // Truthful status codes, as named constants.
 export const HTTP_STATUS_OK = 200;
+
+/** The Allow header of a static document path: HEAD is served as GET (issue 24). */
+export const ALLOW_GET_HEAD = "GET, HEAD";
 export const HTTP_STATUS_FOUND = 302;
 export const HTTP_STATUS_CREATED = 201;
 export const HTTP_STATUS_UNAUTHORIZED = 401;

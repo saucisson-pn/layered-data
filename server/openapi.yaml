@@ -5,6 +5,10 @@
 # they answer the generic 404 unknown API route.
 # The /auth/* endpoints (issues 18-19, ADR-0103 draft) are always
 # registered; with AUTH_DISABLED=1 /auth/login and /auth/callback answer
+# Server-wide HTTP behavior (issue 24): every response carries the
+# security headers (set once, in server/infrastructure/server.ts) and
+# every served path answers HEAD as the GET it describes (200, no
+# body); a wrong verb answers 405 with a truthful Allow header.
 # 400 and /auth/me answers the development identity. When auth is
 # enabled, every /api/* route except the public ones requires one
 # credential: the sid session cookie, a Bearer JWT (RS256, verified

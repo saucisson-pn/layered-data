@@ -3,7 +3,7 @@ import type { StateStore } from "../services/ports.ts";
 import type { RequestAuth } from "./auth/credentials.ts";
 
 /** HTTP methods the router distinguishes. */
-export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE" | "HEAD";
 
 /** Route table key: "<METHOD> <pathname>". */
 export type RouteKey = `${HttpMethod} ${string}`;
@@ -109,6 +109,12 @@ export function matchRoute(options: MatchRouteOptions): RouteMatch {
     // the Allow header states each allowed method once.
     .filter((method, index, all) => all.indexOf(method) === index)
     .sort();
+  // HEAD is answered as the GET it describes (issue 24), so a path that
+  // allows GET truthfully allows HEAD too.
+  if (allowedMethods.includes("GET") && !allowedMethods.includes("HEAD")) {
+    allowedMethods.push("HEAD");
+    allowedMethods.sort();
+  }
   if (allowedMethods.length > 0) {
     return { kind: "method-not-allowed", allowedMethods };
   }
