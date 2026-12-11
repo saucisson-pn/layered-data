@@ -12,6 +12,9 @@ import type { StoreKey, StoreNamespace } from "./store.ts";
 // use stays fully local. Wire field names are snake_case, matching the
 // ledger shape of engineering-rules N8.4; an unknown schema_version is
 // rejected loudly at read time (engineering-rules F5), never coerced.
+// The validators follow the verdict contract's reject pattern: a
+// never-returning function only narrows control flow when it is a
+// module-level declaration called directly - never through a parameter.
 
 /** The schema version this contract writes; unknown versions are rejected on read. */
 export const USER_SCHEMA_VERSION = 1;
@@ -122,46 +125,17 @@ function rejectOwnership(options: RejectOptions): never {
   throw new InvalidLayerOwnershipError({ payload: options.payload, violation: options.violation });
 }
 
-/** Reads the object half of an untrusted payload, rejecting non-objects. */
-function objectOf(value: JsonValue, reject: (options: RejectOptions) => never): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    reject({ payload: value, violation: "record must be a JSON object" });
-  }
-  // Justification: typeof and the null/array checks narrow to a record.
-  return value as Record<string, unknown>;
-}
-
-/** Reads one non-empty trimmed string field, rejecting everything else. */
-function readNonEmptyString(
-  options: { readonly record: Record<string, unknown>; readonly field: string; readonly violation: string },
-  reject: (rejectOptions: RejectOptions) => never,
-): string {
-  const raw = readField({ record: options.record, field: options.field });
-  if (typeof raw !== "string" || raw.trim() === "") {
-    reject({ payload: options.record, violation: options.violation });
-  }
-  return raw;
-}
-
-/** Reads one ISO timestamp field, rejecting non-timestamps. */
-function readTimestamp(
-  options: { readonly record: Record<string, unknown>; readonly field: string; readonly violation: string },
-  reject: (rejectOptions: RejectOptions) => never,
-): string {
-  const raw = readField({ record: options.record, field: options.field });
-  if (typeof raw !== "string" || !ISO_TIMESTAMP_PATTERN.test(raw) || Number.isNaN(Date.parse(raw))) {
-    reject({ payload: options.record, violation: options.violation });
-  }
-  return raw;
-}
-
 /**
  * Validates a stored JSON value into a UserRecord, throwing
  * InvalidUserRecordError on an unknown schema_version (loud, per
  * engineering-rules F5) or any violated field rule.
  */
 export function parseUserRecord(value: JsonValue): UserRecord {
-  const record = objectOf(value, rejectUser);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    rejectUser({ payload: value, violation: "record must be a JSON object" });
+  }
+  // Justification: typeof and the null/array checks narrow to a record.
+  const record = value as Record<string, unknown>;
   const schemaVersion = readField({ record, field: "schema_version" });
   if (schemaVersion !== USER_SCHEMA_VERSION) {
     rejectUser({ payload: value, violation: `unsupported schema_version: ${JSON.stringify(schemaVersion)}` });
@@ -170,21 +144,28 @@ export function parseUserRecord(value: JsonValue): UserRecord {
   if (role !== "user" && role !== "admin") {
     rejectUser({ payload: value, violation: "role must be user or admin" });
   }
+  const subject = readField({ record, field: "subject" });
+  if (typeof subject !== "string" || subject.trim() === "") {
+    rejectUser({ payload: value, violation: "subject must be a non-empty string" });
+  }
+  const displayName = readField({ record, field: "display_name" });
+  if (typeof displayName !== "string" || displayName.trim() === "") {
+    rejectUser({ payload: value, violation: "display_name must be a non-empty string" });
+  }
+  const createdAt = readField({ record, field: "created_at" });
+  if (
+    typeof createdAt !== "string" ||
+    !ISO_TIMESTAMP_PATTERN.test(createdAt) ||
+    Number.isNaN(Date.parse(createdAt))
+  ) {
+    rejectUser({ payload: value, violation: "created_at must be an ISO 8601 UTC timestamp" });
+  }
   return {
     schemaVersion: USER_SCHEMA_VERSION,
-    subject: readNonEmptyString(
-      { record, violation: "subject must be a non-empty string", field: "subject" },
-      rejectUser,
-    ),
-    displayName: readNonEmptyString(
-      { record, violation: "display_name must be a non-empty string", field: "display_name" },
-      rejectUser,
-    ),
+    subject,
+    displayName,
     role,
-    createdAt: readTimestamp(
-      { record, violation: "created_at must be an ISO 8601 UTC timestamp", field: "created_at" },
-      rejectUser,
-    ),
+    createdAt,
   };
 }
 
@@ -195,25 +176,36 @@ export function parseUserRecord(value: JsonValue): UserRecord {
  * door in issue 29; the record contract requires a non-empty name.
  */
 export function parseLayerOwnershipRecord(value: JsonValue): LayerOwnershipRecord {
-  const record = objectOf(value, rejectOwnership);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    rejectOwnership({ payload: value, violation: "record must be a JSON object" });
+  }
+  // Justification: typeof and the null/array checks narrow to a record.
+  const record = value as Record<string, unknown>;
   const schemaVersion = readField({ record, field: "schema_version" });
   if (schemaVersion !== LAYER_OWNERSHIP_SCHEMA_VERSION) {
     rejectOwnership({ payload: value, violation: `unsupported schema_version: ${JSON.stringify(schemaVersion)}` });
   }
+  const layerName = readField({ record, field: "layer_name" });
+  if (typeof layerName !== "string" || layerName.trim() === "") {
+    rejectOwnership({ payload: value, violation: "layer_name must be a non-empty string" });
+  }
+  const ownerSubject = readField({ record, field: "owner_subject" });
+  if (typeof ownerSubject !== "string" || ownerSubject.trim() === "") {
+    rejectOwnership({ payload: value, violation: "owner_subject must be a non-empty string" });
+  }
+  const ownedSince = readField({ record, field: "owned_since" });
+  if (
+    typeof ownedSince !== "string" ||
+    !ISO_TIMESTAMP_PATTERN.test(ownedSince) ||
+    Number.isNaN(Date.parse(ownedSince))
+  ) {
+    rejectOwnership({ payload: value, violation: "owned_since must be an ISO 8601 UTC timestamp" });
+  }
   return {
     schemaVersion: LAYER_OWNERSHIP_SCHEMA_VERSION,
-    layerName: readNonEmptyString(
-      { record, violation: "layer_name must be a non-empty string", field: "layer_name" },
-      rejectOwnership,
-    ),
-    ownerSubject: readNonEmptyString(
-      { record, violation: "owner_subject must be a non-empty string", field: "owner_subject" },
-      rejectOwnership,
-    ),
-    ownedSince: readTimestamp(
-      { record, violation: "owned_since must be an ISO 8601 UTC timestamp", field: "owned_since" },
-      rejectOwnership,
-    ),
+    layerName,
+    ownerSubject,
+    ownedSince,
   };
 }
 
