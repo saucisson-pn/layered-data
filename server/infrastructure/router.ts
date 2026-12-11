@@ -38,9 +38,38 @@ export interface MatchRouteOptions {
   readonly pathname: string;
 }
 
-// Pure routing decision: exact "METHOD path" match first, then 405 with
-// the allowed methods when the path exists under another verb, else
-// 404. Truthful status codes are the adapter's job.
+// Pure routing decision: exact "METHOD path" match first, then the
+// parametric keys ("METHOD path/:param", issue 23) segment by segment
+// in registration order, then 405 with the allowed methods when the
+// path exists under another verb (exact or parametric), else 404.
+// Truthful status codes are the adapter's job.
+
+/**
+ * Matches a parametric pattern ("/api/layers/:name") against a
+ * pathname, segment by segment. A parameter segment (":name") matches
+ * any non-empty segment; every other segment must match exactly.
+ */
+function parametricMatch(pattern: string, pathname: string): boolean {
+  const patternSegments = pattern.split("/");
+  const pathSegments = pathname.split("/");
+  if (patternSegments.length !== pathSegments.length) {
+    return false;
+  }
+  for (let index = 0; index < patternSegments.length; index++) {
+    const patternSegment = patternSegments[index] ?? "";
+    const pathSegment = pathSegments[index] ?? "";
+    if (patternSegment.startsWith(":")) {
+      if (pathSegment === "") {
+        return false;
+      }
+      continue;
+    }
+    if (patternSegment !== pathSegment) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /**
  * Matches a request against the route table. The method is an untrusted
@@ -56,10 +85,28 @@ export function matchRoute(options: MatchRouteOptions): RouteMatch {
   if (handler !== undefined) {
     return { kind: "handler", handler };
   }
+  for (const [key, keyHandler] of routes) {
+    const separator = key.indexOf(" ");
+    const keyMethod = key.slice(0, separator);
+    const keyPath = key.slice(separator + 1);
+    if (keyMethod !== method || !keyPath.includes("/:")) {
+      continue;
+    }
+    if (parametricMatch(keyPath, pathname)) {
+      return { kind: "handler", handler: keyHandler };
+    }
+  }
   const allowedMethods = [...routes.keys()]
-    .filter((key) => key.slice(key.indexOf(" ") + 1) === pathname)
+    .filter((key) => {
+      const separator = key.indexOf(" ");
+      const keyPath = key.slice(separator + 1);
+      return keyPath.includes("/:") ? parametricMatch(keyPath, pathname) : keyPath === pathname;
+    })
     // Justification: every key was built from an HttpMethod member.
     .map((key) => key.slice(0, key.indexOf(" ")) as HttpMethod)
+    // Two parametric patterns of one method can match the same pathname:
+    // the Allow header states each allowed method once.
+    .filter((method, index, all) => all.indexOf(method) === index)
     .sort();
   if (allowedMethods.length > 0) {
     return { kind: "method-not-allowed", allowedMethods };
