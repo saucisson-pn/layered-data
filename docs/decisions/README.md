@@ -81,3 +81,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0103](adr-0103-oidc-authentication.md) | OIDC authentication: sid cookie + Bearer JWT (local JWKS validation) + Bearer PAT (introspection), AUTH_DISABLED local-only |
 | [0104](adr-0104-optional-accounts.md) | Optional user accounts: users and layer ownership as records of the one state store, keyed by OIDC subject, anonymous stays fully local |
 | [0105](adr-0105-access-code-credential.md) | Access-code credential: x-access-code as the fourth credential, hashed keyed lookup, consent accounts, minimal administration behind the effective admin role |
+| [0106](adr-0106-what-is-a-formalism.md) | What a formalism is: one versioned layer named @owner/name, drafts born namespaced, the bare-name space is the kernel's alone (end of built-in shadowing, draft) |
