@@ -10,6 +10,7 @@ import { createOidcClient } from "../../../server/infrastructure/auth/oidc.ts";
 import { createSessionStore } from "../../../server/infrastructure/auth/sessions.ts";
 import { createCredentialChecker } from "../../../server/infrastructure/auth/credentials.ts";
 import { createMemoryStore } from "../../../server/infrastructure/store/memory.ts";
+import { createRateLimiter } from "../../../server/services/rateLimit.ts";
 import { setLogSink } from "../../../server/infrastructure/logger.ts";
 import type { LogCall } from "../../../server/infrastructure/logger.ts";
 import type { AuthConfig } from "../../../server/models/settings.ts";
@@ -75,7 +76,13 @@ async function bootApp(idp: Awaited<ReturnType<typeof startFakeIdp>>): Promise<B
     sessionTtlSeconds: 3600,
   };
   const checker = createCredentialChecker({ config: auth, jwks, oidc, sessions });
-  const routes = buildRouteTable({ dailyReviewEnabled: true, auth, checker, authRoutes: { jwks, oidc, sessions } });
+  const routes = buildRouteTable({
+    dailyReviewEnabled: true,
+    auth,
+    checker,
+    authRoutes: { jwks, oidc, sessions },
+    rateLimiter: createRateLimiter({ store, limit: 120, windowSeconds: 60 }),
+  });
   const server = createAppServer({ routes, context: { store }, staticRoot: "/nonexistent" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;

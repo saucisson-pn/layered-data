@@ -36,9 +36,17 @@ void describe("openapi contract document", () => {
     }
     assert.ok(OPENAPI.includes("$ref: \"#/components/schemas/AuthIdentity\""));
     assert.ok(OPENAPI.includes("enum: [session, jwt, pat]"));
-    assert.ok(OPENAPI.includes("unauthorized, internal"));
+    assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
     // The three credential-required /auth routes plus both verdict
     // operations pin the 401 response of issue 19.
     assert.equal(OPENAPI.split('"401":').length - 1, 5);
+  });
+
+  void it("documents the 429 rate limit and its Retry-After on both verdict operations", () => {
+    // Issue 25: the two /api/review-verdicts operations answer a typed
+    // 429 rate-limited with a Retry-After header in seconds.
+    assert.equal(OPENAPI.split('"429":').length - 1, 2);
+    assert.ok(OPENAPI.includes("Retry-After:"));
+    assert.ok(OPENAPI.includes("rate-limited"));
   });
 });

@@ -10,6 +10,7 @@ import { createOidcClient } from "./infrastructure/auth/oidc.ts";
 import type { OidcClient } from "./infrastructure/auth/oidc.ts";
 import { createSessionStore } from "./infrastructure/auth/sessions.ts";
 import { createCredentialChecker } from "./infrastructure/auth/credentials.ts";
+import { createRateLimiter } from "./services/rateLimit.ts";
 import { loadConfig } from "./models/settings.ts";
 
 // Composition root and server entry point: builds the store, the auth
@@ -45,11 +46,19 @@ if (!config.auth.disabled && config.auth.issuer !== undefined) {
   }
 }
 const checker = createCredentialChecker({ config: config.auth, jwks, oidc, sessions });
+// The per-identity rate limiter over the same store as every other
+// server-side state: durable and shared across instances (issue 25).
+const rateLimiter = createRateLimiter({
+  store,
+  limit: config.rateLimit.limit,
+  windowSeconds: config.rateLimit.windowSeconds,
+});
 const routes = buildRouteTable({
   dailyReviewEnabled: config.dailyReviewEnabled,
   auth: config.auth,
   checker,
   authRoutes: { jwks, oidc, sessions },
+  rateLimiter,
 });
 const server = createAppServer({
   routes,
