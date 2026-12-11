@@ -66,12 +66,12 @@ jobs:
           path: .mutmut-cache
           if-no-files-found: ignore
 
-  mutate-node:
-    name: product mutation run (issue 03)
+  mutate-kernel:
+    name: kernel mutation run (issue 17)
     needs: gate
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -85,5 +85,37 @@ jobs:
       - name: Install the locked npm graph
         run: npm ci
 
-      - name: Run the product mutation harness (real mutants, real tests)
-        run: npm run mutate
+      # The kernel group: src/domain judged by the three
+      # specification wrappers, one mutant at a time in an isolated
+      # workspace (sources, harnesses and corpus copied, the npm
+      # graph symlinked). The threshold is the measured floor
+      # documented in harnesses/mutation/mutate.ts - never weakened.
+      - name: Run the kernel mutation group (real mutants, real tests)
+        run: npm run mutate -- kernel
+
+  mutate-app:
+    name: product mutation run (issue 03)
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: daily
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26
+
+      - name: Install the locked npm graph
+        run: npm ci
+
+      # The app group: src/models and src/services judged by the
+      # whole product suite. Since the workspace carries the npm
+      # graph and the corpus, a kill means the suite genuinely
+      # failed - surviving mutants become issues for the next
+      # working day (ADR-0004).
+      - name: Run the app mutation group (real mutants, real tests)
+        run: npm run mutate -- app

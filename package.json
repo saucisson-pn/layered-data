@@ -17,10 +17,11 @@
     "lint": "oxlint .",
     "structure": "node harnesses/structure-check.ts",
     "test": "node --test \"harnesses/**/*.test.ts\" && npm run i18n:check",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-include=src/domain/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\" harnesses/specification/harness.ts harnesses/space/harness.ts harnesses/language/harness.ts",
     "mutate": "node harnesses/mutation/mutate.ts",
     "i18n:extract": "node harnesses/i18n/extract.ts",
-    "i18n:check": "node harnesses/i18n/check.ts"
+    "i18n:check": "node harnesses/i18n/check.ts",
+    "bench": "node --expose-gc harnesses/bench/bench.ts formalisms"
   },
   "dependencies": {
     "i18next": "27.2.11",
