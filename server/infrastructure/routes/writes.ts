@@ -1,7 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { HttpError } from "../../models/errors.ts";
-import { isLayerName } from "../../models/layers.ts";
-import type { LayerName } from "../../models/layers.ts";
+import { isBareFormalismName, isUserFormalismName, userFormalismName, NAMESPACE_MARKER } from "../../../src/domain/formalismNames.ts";
+import type { FormalismName } from "../../../src/domain/formalismNames.ts";
+import { subjectNamespace } from "../../models/users.ts";
 import type { RouteHandler } from "../router.ts";
 import type { RequestAuth } from "../auth/credentials.ts";
 import type { CorpusCatalog } from "../corpus.ts";
@@ -26,23 +27,47 @@ import { sharedLayerToJson } from "../../models/sharedLayers.ts";
 import { editorSessionToJson } from "../../models/editorSessions.ts";
 import type { JsonValue } from "../../models/json.ts";
 
-// The write door of issue 29: PUT /api/layers/:name and the session
+// The write door of issues 29 and 30: PUT /api/layers/:owner/:name
+// (the formalism publish, @owner/name on the wire) and the session
 // gesture endpoint, both behind the credential middleware - the
 // identity is resolved before the handler runs, and the anonymous
 // caller never passes the checker. The door owns the truthful status
-// codes: 400 invalid-layer-name (the wire name the .ld grammar
-// cannot write), 401 unauthenticated, 403 on a built-in layer and on
-// another account's layer (original ADR-0103 rebuilt), 400 on a
-// body that is not one complete layer source block, 201/200 on the
-// accepted publish, 422 on a staging refusal, 409 on a stale session
-// base. The built-in signature travels explicitly into every
-// protocol call (staging, act), so the refusal cannot be forgotten
-// by a caller; the door itself also refuses the built-in name before
-// any body is read. Neither the account's subject nor any drafted
-// source is logged beyond the layer's name.
+// codes: 400 invalid-layer-name (a segment the .ld grammar cannot
+// write), 401 unauthenticated, 403 on another account's namespace
+// (the owner segment is the authenticated subject's own namespace,
+// ADR-0106), 400 on a body that is not one complete formalism source
+// block or not exactly the named formalism, 201/200 on the accepted
+// publish, 422 on a staging refusal, 409 on a stale session base. A
+// bare name (the kernel's own space) is not writable at all: the
+// router answers its truth (a 405 with the read verb), and the
+// staging refuses any bare claim from a source with the dedicated
+// namespace-refused verdict. The built-in signature travels
+// explicitly into every protocol call (staging, act), so the
+// refusal cannot be forgotten by a caller. Neither the account's
+// subject nor any drafted source is logged beyond the formalism's
+// name.
 
 /** The path prefix the publish handler is registered under. */
 const LAYER_PATH_PREFIX = "/api/layers/";
+
+/** The two segments the publish path carries: the @owner segment and the name segment. */
+interface PublishPath {
+  readonly owner: string;
+  readonly name: string;
+}
+
+/**
+ * Reads the @owner and name segments of the pathname the parametric
+ * router matched (/api/layers/:owner/:name).
+ */
+function publishPathFromPathname(pathname: string): PublishPath {
+  const rest = pathname.slice(LAYER_PATH_PREFIX.length);
+  const separatorAt = rest.indexOf("/");
+  if (separatorAt <= 0) {
+    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-layer-name", message: "the publish path is /api/layers/@owner/name" });
+  }
+  return { owner: rest.slice(0, separatorAt), name: rest.slice(separatorAt + 1) };
+}
 
 /** A built-in refusal verdict (the signature refusals, not the diagnostics). */
 type BuiltInVerdict = Extract<StagingVerdict, { readonly code: "built-in-occupied" | "built-in-edited" }>;
@@ -54,23 +79,18 @@ function isBuiltInVerdict(verdict: StagingVerdict): verdict is BuiltInVerdict {
 
 /** Fields of createWriteRoutes. */
 export interface CreateWriteRoutesOptions {
-  /** The boot-time built-in catalog: the door's 403s and the protocol's signature. */
+  /** The boot-time built-in catalog: the protocol's signature. */
   readonly corpus: CorpusCatalog;
 }
 
-/** The write route handlers of issue 29. */
+/** The write route handlers of issues 29 and 30. */
 export interface WriteRoutes {
   readonly publish: RouteHandler;
   readonly gesture: RouteHandler;
 }
 
-/** Reads the layer name from the pathname the parametric router matched. */
-function layerNameFromPath(pathname: string): string {
-  return pathname.slice(LAYER_PATH_PREFIX.length);
-}
-
 /** Returns the built-in signature of the catalog: the names the protocols refuse to touch. */
-function builtinLayerNames(corpus: CorpusCatalog): readonly LayerName[] {
+function builtinLayerNames(corpus: CorpusCatalog): readonly string[] {
   return corpus.listLayers().map((layer) => layer.name);
 }
 
@@ -86,6 +106,9 @@ function stagingVerdictsToJson(verdicts: readonly StagingVerdict[]): JsonValue {
           ? { code: verdict.diagnostic.code }
           : { code: verdict.diagnostic.code, parameters: verdict.diagnostic.parameters };
       return { code: verdict.code, diagnostic };
+    }
+    if (verdict.code === "namespace-refused") {
+      return { code: verdict.code, layer: verdict.layer, owner: verdict.owner };
     }
     return { code: verdict.code, layer: verdict.layer };
   });
@@ -157,32 +180,34 @@ function sendStagingRefusal(options: { readonly response: ServerResponse; readon
   });
 }
 
-/** Creates the write route handlers of issue 29 over one catalog. */
+/** Creates the write route handlers of issues 29 and 30 over one catalog. */
 export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoutes {
   const { corpus } = options;
   const logger = (level: "DEBUG", event: string, fields: Record<string, unknown>) => logEvent({ level, event, fields });
   const readonlyLayerNames = builtinLayerNames(corpus);
   const publish: RouteHandler = async ({ request, response, context, auth }) => {
     logEvent({ level: "DEBUG", event: "layers.publish.enter", fields: { method: request.method } });
-    const name = layerNameFromPath(requestPathname(request));
-    if (!isLayerName(name)) {
+    const path = publishPathFromPathname(requestPathname(request));
+    if (!path.owner.startsWith(NAMESPACE_MARKER) || !isBareFormalismName(path.owner.slice(NAMESPACE_MARKER.length)) || !isBareFormalismName(path.name)) {
       throw new HttpError({
         status: HTTP_STATUS_BAD_REQUEST,
         code: "invalid-layer-name",
-        message: "the layer name is not a name the language can write",
+        message: "the formalism name is not a @owner/name the language can write",
       });
     }
     const subject = requireSubject(auth);
-    // The built-in refusal at the door, before any body is read.
-    if (corpus.layerByName(name) !== undefined) {
+    // The owner segment is the authenticated subject's own namespace:
+    // nobody publishes inside another account's namespace (ADR-0106).
+    if (path.owner !== NAMESPACE_MARKER + subjectNamespace(subject)) {
       throw new HttpError({
         status: HTTP_STATUS_FORBIDDEN,
         code: "forbidden",
-        message: `the layer ${name} is built-in and read-only`,
+        message: "the owner segment is not your namespace",
       });
     }
+    const name: FormalismName = userFormalismName({ owner: path.owner.slice(NAMESPACE_MARKER.length), layer: path.name });
     const source = parseSourceBody(await readJsonBody({ request, limitBytes: MAX_BODY_BYTES }));
-    const staging = stageLayerAddition({ source, readonlyLayerNames });
+    const staging = stageLayerAddition({ source, ownerNamespace: subjectNamespace(subject), readonlyLayerNames, logger });
     if (!staging.ok) {
       const builtIn = staging.verdicts.find(isBuiltInVerdict);
       if (builtIn !== undefined) {
@@ -195,13 +220,13 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
       sendStagingRefusal({ response, verdicts: staging.verdicts });
       return;
     }
-    // The unit of writing: the source must write exactly the named layer.
+    // The unit of writing: the source must write exactly the named formalism.
     const claimedName = staging.claimedNames[0];
     if (staging.claimedNames.length !== 1 || claimedName !== name) {
       throw new HttpError({
         status: HTTP_STATUS_BAD_REQUEST,
         code: "invalid-layer-source",
-        message: `the source must write exactly the layer ${name}`,
+        message: `the source must write exactly the formalism ${name}`,
       });
     }
     const outcome = await publishLayer({
@@ -215,7 +240,7 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     });
     if (outcome.outcome === "refused") {
       // Defense in depth: the act refused what the door accepted -
-      // the built-in refusal again, with the verdicts on the wire.
+      // the refusals again, with the verdicts on the wire.
       sendStagingRefusal({ response, verdicts: outcome.verdicts });
       return;
     }
@@ -223,7 +248,7 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
       throw new HttpError({
         status: HTTP_STATUS_FORBIDDEN,
         code: "forbidden",
-        message: `the layer ${name} is owned by another account`,
+        message: `the formalism ${name} is owned by another account`,
       });
     }
     // The account subject of an access-code account embeds the code hash - never logged.
@@ -242,25 +267,26 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     logEvent({ level: "DEBUG", event: "editor.gesture.enter", fields: { method: request.method } });
     const subject = requireSubject(auth);
     const body = parseGestureBody(await readJsonBody({ request, limitBytes: MAX_BODY_BYTES }));
-    const staging = stageLayerAddition({ source: body.source, readonlyLayerNames });
+    const staging = stageLayerAddition({ source: body.source, ownerNamespace: subjectNamespace(subject), readonlyLayerNames, logger });
     if (!staging.ok) {
       sendStagingRefusal({ response, verdicts: staging.verdicts });
       return;
     }
-    // The unit of writing: one complete layer block per gesture.
+    // The unit of writing: one complete formalism block per gesture,
+    // claimed under the caller's own namespace.
     const claimedName = staging.claimedNames[0];
     if (claimedName === undefined || staging.claimedNames.length !== 1) {
       throw new HttpError({
         status: HTTP_STATUS_BAD_REQUEST,
         code: "invalid-gesture",
-        message: "the gesture source must write exactly one layer",
+        message: "the gesture source must write exactly one formalism",
       });
     }
-    if (!isLayerName(claimedName)) {
+    if (!isUserFormalismName(claimedName)) {
       throw new HttpError({
         status: HTTP_STATUS_BAD_REQUEST,
         code: "invalid-layer-name",
-        message: "the layer name is not a name the language can write",
+        message: "the formalism name is not a @owner/name the language can write",
       });
     }
     const outcome = await applyGesture({

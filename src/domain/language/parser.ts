@@ -231,6 +231,26 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
     position++;
     return token.text;
   };
+  // The name of a declared layer (rebuild item 30, ADR-0106): a bare
+  // identifier for the kernel's own formalisms, `@owner/name` for a
+  // user formalism. The token shape is judged here; the name rules
+  // (formalismNames.ts) judge the same text at the server boundaries.
+  const parseLayerName = (): string => {
+    const marker = tokens[position];
+    if (marker === undefined || marker.kind !== "@") {
+      return eat("id").text;
+    }
+    const owner = tokens[position + 1];
+    const separator = tokens[position + 2];
+    const layerToken = tokens[position + 3];
+    if (owner?.kind !== "id" || separator?.kind !== "/" || layerToken?.kind !== "id") {
+      throw new InterruptSignal(
+        fact({ code: "layer-name-expected", parameters: { line: marker.line, got: "@ " + (owner?.text ?? "") } }),
+      );
+    }
+    position += 4;
+    return `@${owner.text}/${layerToken.text}`;
+  };
   const readStringField = ({ field, line }: { field: string; line: number }): string => {
     eat("=");
     const value = parseValue();
@@ -573,7 +593,7 @@ export function parseLanguage({ source }: { source: string }): ParsedLanguage {
       if (token.text !== LAYER_KEYWORD) {
         throw new InterruptSignal(fact({ code: "layer-expected", parameters: { line: token.line, got: token.text } }));
       }
-      const name = eat("id").text;
+      const name = parseLayerName();
       let refines: LanguageValue[] | null = null;
       if (peek()?.kind === "id" && peek()?.text === REFINES_KEYWORD) {
         position++;
