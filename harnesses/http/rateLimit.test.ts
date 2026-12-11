@@ -158,7 +158,7 @@ void describe("rate limiting on the review-verdicts routes", () => {
     // the verdict budget is spent.
     const me = await probe({ port: first.port, path: "/auth/me" });
     assert.equal(me.status, 200);
-    assert.equal(JSON.parse(me.body).subject, "dev-local");
+    assert.equal((JSON.parse(me.body) as { subject: string }).subject, "dev-local");
   });
 
   void it("allows the identity again once the window rolls over", async () => {
@@ -172,7 +172,7 @@ void describe("rate limiting on the review-verdicts routes", () => {
     assert.equal(afterWindow.status, 201);
     const listed = await probe({ port: first.port, path: VERDICTS_PATH });
     assert.equal(listed.status, 200);
-    assert.equal(JSON.parse(listed.body).total, 4);
+    assert.equal((JSON.parse(listed.body) as { total: number }).total, 4);
   });
 
   void it("shares the budget across server instances through the store", async () => {
