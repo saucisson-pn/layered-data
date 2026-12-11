@@ -9,12 +9,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CALLBACK_ROUTE_KEY,
+  CREATE_USER_ROUTE_KEY,
   HEALTH_ROUTE_KEY,
+  LIST_ADMIN_USERS_ROUTE_KEY,
   LIST_REVIEW_VERDICTS_ROUTE_KEY,
   LOGIN_ROUTE_KEY,
   LOGOUT_ROUTE_KEY,
   ME_ROUTE_KEY,
   RECORD_REVIEW_VERDICTS_ROUTE_KEY,
+  REVOKE_ADMIN_USER_ROUTE_KEY,
   buildRouteTable,
 } from "../../server/infrastructure/routes/table.ts";
 import { setLogSink } from "../../server/infrastructure/logger.ts";
@@ -135,12 +138,16 @@ void describe("review verdicts API", () => {
 
   void it("builds the route table behind the flag", () => {
     const authKeys = [LOGIN_ROUTE_KEY, CALLBACK_ROUTE_KEY, ME_ROUTE_KEY, LOGOUT_ROUTE_KEY];
+    // The user surface of issue 28 is always registered: the consent
+    // route is public, the admin routes are credential-checked.
+    const userKeys = [CREATE_USER_ROUTE_KEY, LIST_ADMIN_USERS_ROUTE_KEY, REVOKE_ADMIN_USER_ROUTE_KEY];
     const off = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: false });
-    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY, ...authKeys]);
+    assert.deepEqual([...off.keys()], [HEALTH_ROUTE_KEY, ...authKeys, ...userKeys]);
     const on = buildRouteTable({ ...testAuthDeps(), dailyReviewEnabled: true });
     assert.deepEqual([...on.keys()], [
       HEALTH_ROUTE_KEY,
       ...authKeys,
+      ...userKeys,
       LIST_REVIEW_VERDICTS_ROUTE_KEY,
       RECORD_REVIEW_VERDICTS_ROUTE_KEY,
     ]);
