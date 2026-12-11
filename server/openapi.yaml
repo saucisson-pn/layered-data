@@ -460,8 +460,372 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+  /api/users:
+    post:
+      summary: The consent account creation behind a self-chosen access code (public by design)
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name, access_code]
+              properties:
+                display_name:
+                  type: string
+                  minLength: 1
+                  description: The chosen display name, trimmed
+                access_code:
+                  type: string
+                  minLength: 8
+                  description: The self-chosen access code (at least 8 characters); only its SHA-256 hash is ever stored
+      responses:
+        "201":
+          description: The created account record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRecord"
+        "400":
+          description: The payload violates the account contract
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "409":
+          description: The access code is already taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/admin/users:
+    get:
+      summary: List every account record (admin role only)
+      operationId: listAdminUsers
+      responses:
+        "200":
+          description: Every account record, sorted by creation instant then subject
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UserRecord"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The caller does not hold the effective admin role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/admin/users/revoke:
+    post:
+      summary: Revoke one account - the user record and every access code resolving to the subject (admin role only)
+      operationId: revokeAdminUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject]
+              properties:
+                subject:
+                  type: string
+                  minLength: 1
+                  description: The subject of the account to revoke
+      responses:
+        "200":
+          description: The revocation outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked, subject, access_codes_revoked]
+                properties:
+                  revoked:
+                    type: boolean
+                    enum: [true]
+                  subject:
+                    type: string
+                  access_codes_revoked:
+                    type: integer
+                    description: How many access codes resolved to the revoked subject
+        "400":
+          description: The payload violates the revocation contract
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The caller does not hold the effective admin role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: No account record exists for the subject
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/layers/{name}:
+    put:
+      summary: Publish one layer to the shared store under its own name (issue 29)
+      description: The write door of issue 29 - per-user ownership at the door (400 invalid name, 401 unauthenticated, 403 on a built-in layer and on another account's layer) and at the protocol level (the staging refuses the built-in signature itself, built-in-occupied / built-in-edited). The unit of writing is one complete layer source block; the source must write exactly the named layer.
+      operationId: publishLayer
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The layer name, one identifier token as the .ld grammar writes it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source:
+                  type: string
+                  minLength: 1
+                  description: The complete source block of the layer
+      responses:
+        "201":
+          description: The layer was published and claimed by the caller (first write of the name)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLayerRecord"
+        "200":
+          description: The layer was replaced by its owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLayerRecord"
+        "400":
+          description: The name is not writable by the grammar, or the body is not one complete source block of exactly that layer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The layer is built-in, or is owned by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "422":
+          description: The staging protocol refused the source (verdicts travel beside the error)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, verdicts]
+                properties:
+                  error:
+                    $ref: "#/components/schemas/ErrorPayload"
+                  verdicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StagingVerdict"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/editor-sessions/gesture:
+    post:
+      summary: Apply one gesture to the caller's editor session (issue 29)
+      description: The session write endpoint in its final shape (original ADR-0110, rebuilt per-user): the staging judges the drafted source against the built-in signature, a stale base_version is a conflict carrying the current snapshot, an accepted gesture replaces the same-name addition and moves the version. The session record is a StateStore record keyed by the authenticated subject; the SSE stream, presence and journal arrive with the editor (issue 41).
+      operationId: applyEditorGesture
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, base_version]
+              properties:
+                source:
+                  type: string
+                  minLength: 1
+                  description: The drafted layer's complete source block, writing exactly one layer
+                base_version:
+                  type: integer
+                  minimum: 0
+                  description: The session version the client saw
+      responses:
+        "200":
+          description: The gesture was applied; the session snapshot is the answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditorSessionRecord"
+        "400":
+          description: The body is not one source block with a non-negative base_version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "409":
+          description: The base_version is stale; the current session snapshot travels with the answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, session]
+                properties:
+                  error:
+                    $ref: "#/components/schemas/ErrorPayload"
+                  session:
+                    $ref: "#/components/schemas/EditorSessionRecord"
+        "422":
+          description: The staging protocol refused the drafted source (verdicts travel beside the error)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, verdicts]
+                properties:
+                  error:
+                    $ref: "#/components/schemas/ErrorPayload"
+                  verdicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StagingVerdict"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
 components:
   schemas:
+    SharedLayerRecord:
+      type: object
+      description: The stored, versioned record of one published shared layer (issue 29)
+      required: [schema_version, name, owner_subject, source, updated_at]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        name:
+          type: string
+          description: The layer's own name, the key of its claim
+        owner_subject:
+          type: string
+          description: The subject of the account that first wrote the layer
+        source:
+          type: string
+          description: The complete source block of the layer
+        updated_at:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+    EditorSessionRecord:
+      type: object
+      description: The stored, versioned record of one account's editor session (issue 29)
+      required: [schema_version, subject, version, additions, updated_at]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        subject:
+          type: string
+        version:
+          type: integer
+          minimum: 0
+          description: The optimistic-locking version; one accepted gesture moves it by one
+        additions:
+          type: array
+          items:
+            type: object
+            required: [name, source]
+            properties:
+              name:
+                type: string
+                description: The drafted layer's claimed name
+              source:
+                type: string
+                description: The drafted layer's complete source block
+        updated_at:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+    StagingVerdict:
+      type: object
+      description: One refusal verdict of the staging protocol (issue 29, original ADR-0103)
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [built-in-occupied, built-in-edited, source-diagnostic]
+        layer:
+          type: string
+          description: The claimed or edited layer name (built-in verdicts)
+        diagnostic:
+          type: object
+          description: The kernel parse fact (source-diagnostic verdicts)
+          required: [code]
+          properties:
+            code:
+              type: string
+            parameters:
+              type: object
+              additionalProperties:
+                oneOf:
+                  - type: string
+                  - type: number
     AuthIdentity:
       type: object
       required: [subject, via, role]
@@ -512,7 +876,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, unauthorized, rate-limited, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-gesture, session-version-conflict, staging-refused, unauthorized, rate-limited, internal)
             message:
               type: string
     ReviewVerdictInput:

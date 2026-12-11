@@ -38,9 +38,32 @@ void describe("openapi contract document", () => {
     assert.ok(OPENAPI.includes("enum: [session, jwt, pat, access-code]"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
     // The three credential-required /auth routes, both verdict
-    // operations and the two admin routes pin the 401 response of
-    // issue 19; POST /api/users is public by design and pins none.
-    assert.equal(OPENAPI.split('"401":').length - 1, 7);
+    // operations, the two admin routes and the two write endpoints pin
+    // the 401 response; POST /api/users is public by design and pins none.
+    assert.equal(OPENAPI.split('"401":').length - 1, 11);
+  });
+
+  void it("documents the write surface of issue 29 and its truthful codes", () => {
+    for (const path of ["  /api/layers/{name}:", "  /api/editor-sessions/gesture:"]) {
+      assert.ok(OPENAPI.includes(path), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: publishLayer", "operationId: applyEditorGesture"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    assert.ok(OPENAPI.includes('$ref: "#/components/schemas/SharedLayerRecord"'));
+    assert.ok(OPENAPI.includes('$ref: "#/components/schemas/EditorSessionRecord"'));
+    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, source-diagnostic]"));
+    for (const code of ["invalid-layer-name", "invalid-layer-source", "invalid-gesture", "session-version-conflict", "staging-refused"]) {
+      assert.ok(OPENAPI.includes(code), `missing ${code}`);
+    }
+    // Both write endpoints sit behind the credential middleware and
+    // document their 401; the built-in and ownership refusals answer
+    // the same 403 code as the rest of the surface.
+    const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
+    assert.ok(publishSection.includes("403"));
+    assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
+    // Same global count as above: 11 pinned 401 responses in total.
+    assert.equal(OPENAPI.split('"401":').length - 1, 11);
   });
 
   void it("documents the user surface of issue 28 and its truthful codes", () => {

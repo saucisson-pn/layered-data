@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { CONSOLE_SINK, logEvent, setLogSink } from "./infrastructure/logger.ts";
+import { createCorpusCatalog } from "./infrastructure/corpus.ts";
 import { buildRouteTable } from "./infrastructure/routes/table.ts";
 import { createAppServer } from "./infrastructure/server.ts";
 import { createMemoryStore } from "./infrastructure/store/memory.ts";
@@ -24,7 +25,8 @@ import { loadConfig } from "./models/settings.ts";
 // is the second entry point, the agent-side verdict sync.
 setLogSink(CONSOLE_SINK);
 const DEFAULT_STATIC_ROOT = fileURLToPath(new URL("../dist/", import.meta.url));
-const config = loadConfig({ env: process.env, defaults: { staticRoot: DEFAULT_STATIC_ROOT } });
+const DEFAULT_CORPUS_ROOT = fileURLToPath(new URL("../formalisms/", import.meta.url));
+const config = loadConfig({ env: process.env, defaults: { staticRoot: DEFAULT_STATIC_ROOT, corpusRoot: DEFAULT_CORPUS_ROOT } });
 // Durable store when DATABASE_URL is set (required in production by
 // loadConfig), in-memory fallback for local dev (issue 06).
 const store =
@@ -46,6 +48,10 @@ if (!config.auth.disabled && config.auth.issuer !== undefined) {
   }
 }
 const checker = createCredentialChecker({ config: config.auth, store, jwks, oidc, sessions });
+// The boot-time snapshot of the built-in corpus (issue 23's catalog):
+// the write door of issue 29 judges names against it - the built-in
+// signature the staging protocol refuses to touch.
+const corpus = createCorpusCatalog({ corpusRoot: config.corpusRoot });
 // The per-identity rate limiter over the same store as every other
 // server-side state: durable and shared across instances (issue 25).
 const rateLimiter = createRateLimiter({
@@ -58,6 +64,7 @@ const routes = buildRouteTable({
   auth: config.auth,
   checker,
   authRoutes: { jwks, oidc, sessions },
+  corpus,
   rateLimiter,
 });
 const server = createAppServer({
