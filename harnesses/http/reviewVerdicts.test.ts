@@ -205,7 +205,7 @@ void describe("review verdicts API", () => {
   void it("answers a wrong verb with 405 and the allow header", async () => {
     const result = await probe({ port: first.port, path: VERDICTS_PATH, method: "PUT", body: "{}" });
     assert.equal(result.status, 405);
-    assert.equal(result.allow, "GET, POST");
+    assert.equal(result.allow, "GET, HEAD, POST");
   });
 
   void it("lists the recorded verdicts for the agent read path, paginated", async () => {

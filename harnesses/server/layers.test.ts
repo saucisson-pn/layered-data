@@ -131,9 +131,9 @@ void describe("parametric routing", () => {
   void it("answers 405 with the allowed methods of the matched pattern", () => {
     const match = matchRoute({ routes, method: "POST", pathname: "/api/layers/alpha" });
     assert.ok(match.kind === "method-not-allowed");
-    assert.deepEqual(match.kind === "method-not-allowed" ? match.allowedMethods : [], ["DELETE", "GET"]);
+    assert.deepEqual(match.kind === "method-not-allowed" ? match.allowedMethods : [], ["DELETE", "GET", "HEAD"]);
     const exactMiss = matchRoute({ routes, method: "POST", pathname: "/api/layers" });
     assert.ok(exactMiss.kind === "method-not-allowed");
-    assert.deepEqual(exactMiss.kind === "method-not-allowed" ? exactMiss.allowedMethods : [], ["GET"]);
+    assert.deepEqual(exactMiss.kind === "method-not-allowed" ? exactMiss.allowedMethods : [], ["GET", "HEAD"]);
   });
 });

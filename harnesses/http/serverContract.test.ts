@@ -293,10 +293,10 @@ void describe("the server contract (issue 26)", () => {
     void it("answers a known path under the wrong verb with 405 and its Allow header", async () => {
       const deleted = await probe({ port: matrix.port, path: "/api/review-verdicts", method: "DELETE" });
       assert.equal(deleted.status, 405);
-      assert.equal(String(deleted.headers.allow), "GET, POST");
+      assert.equal(String(deleted.headers.allow), "GET, HEAD, POST");
       const put = await probe({ port: matrix.port, path: "/auth/me", method: "PUT" });
       assert.equal(put.status, 405);
-      assert.equal(String(put.headers.allow), "GET");
+      assert.equal(String(put.headers.allow), "GET, HEAD");
     });
 
     void it("answers a re-recorded verdict with 409 verdict-already-recorded", async () => {

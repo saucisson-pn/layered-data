@@ -182,7 +182,7 @@ void describe("layer API over real HTTP", () => {
   void it("answers a wrong verb with a pattern-aware 405 and the allow header", async () => {
     const result = await probe({ port: devPort, path: "/api/layers/alpha", method: "DELETE" });
     assert.equal(result.status, 405);
-    assert.equal(result.allow, "GET, PUT");
+    assert.equal(result.allow, "GET, HEAD, PUT");
   });
 
   void it("answers 401 on every layer route when no credential is presented", async () => {
