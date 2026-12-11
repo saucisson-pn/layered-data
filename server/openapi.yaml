@@ -10,6 +10,15 @@
 # credential: the sid session cookie, a Bearer JWT (RS256, verified
 # against the issuer JWKS) or a Bearer personal access token
 # (introspected); otherwise 401.
+# Rate limiting (issue 25): the /api/review-verdicts routes share one
+# fixed-window budget per authenticated identity - RATE_LIMIT_MAX
+# requests per RATE_LIMIT_WINDOW_SECONDS seconds (default 120/60,
+# overridden through the environment). The counters live in the state
+# store, so the budget is shared across server instances. When the
+# budget is spent the route answers 429 rate-limited with a Retry-After
+# header in seconds; the window rolls over on its own, nothing is
+# queued. An unauthenticated request never spends any budget (it
+# answers 401 first).
 openapi: 3.1.0
 info:
   title: Layered Data server
@@ -198,6 +207,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+        "429":
+          description: The per-identity budget of this route is exhausted for the current window (issue 25)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until the fixed window rolls over
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -242,6 +262,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+        "429":
+          description: The per-identity budget of this route is exhausted for the current window (issue 25)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until the fixed window rolls over
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -277,7 +308,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, unauthorized, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, unauthorized, rate-limited, internal)
             message:
               type: string
     ReviewVerdictInput:

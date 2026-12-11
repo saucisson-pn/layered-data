@@ -1,6 +1,10 @@
 import type { AuthConfig } from "../../models/settings.ts";
+import { HttpError } from "../../models/errors.ts";
 import type { CredentialChecker } from "../auth/credentials.ts";
+import { HTTP_STATUS_TOO_MANY_REQUESTS } from "../http.ts";
+import { logEvent } from "../logger.ts";
 import type { RouteHandler, RouteKey } from "../router.ts";
+import type { RateLimiter } from "../../services/rateLimit.ts";
 import { createAuthRoutes } from "./auth.ts";
 import type { CreateAuthRoutesOptions } from "./auth.ts";
 import { healthRouteHandler } from "./health.ts";
@@ -26,6 +30,8 @@ export const LOGIN_ROUTE_KEY: RouteKey = "GET /auth/login";
 export const CALLBACK_ROUTE_KEY: RouteKey = "GET /auth/callback";
 export const ME_ROUTE_KEY: RouteKey = "GET /auth/me";
 export const LOGOUT_ROUTE_KEY: RouteKey = "GET /auth/logout";
+/** The rate-limit scope shared by the two verdict routes (issue 25). */
+export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
 /** Fields of buildRouteTable. */
 export interface BuildRouteTableOptions {
@@ -33,12 +39,48 @@ export interface BuildRouteTableOptions {
   readonly auth: AuthConfig;
   readonly checker: CredentialChecker;
   readonly authRoutes: Omit<CreateAuthRoutesOptions, "config">;
+  /** The per-identity rate limiter of the limited routes (issue 25). */
+  readonly rateLimiter: RateLimiter;
 }
 
 /** Wraps a handler with the credential check, attaching the identity to the call. */
 function protect(handler: RouteHandler, checker: CredentialChecker): RouteHandler {
   return async (call) => {
     const auth = await checker.check(call.request);
+    return handler({ ...call, auth });
+  };
+}
+
+/**
+ * Wraps a handler with the credential check and the per-identity rate
+ * limit (issues 19, 25). The limit is consumed only after a successful
+ * credential check: an unauthenticated request never spends anyone's
+ * budget, and the counter is keyed by the authenticated identity, so
+ * the limit is shared across server instances through the store.
+ */
+function protectWithRateLimit(
+  handler: RouteHandler,
+  checker: CredentialChecker,
+  limiter: RateLimiter,
+  scope: string,
+): RouteHandler {
+  return async (call) => {
+    const auth = await checker.check(call.request);
+    const subject = auth.identity.subject;
+    const decision = await limiter.consume({ subject, scope });
+    if (!decision.allowed) {
+      logEvent({
+        level: "WARNING",
+        event: "rate.limit.exceeded",
+        fields: { subject, scope, retryAfterSeconds: decision.retryAfterSeconds },
+      });
+      throw new HttpError({
+        status: HTTP_STATUS_TOO_MANY_REQUESTS,
+        code: "rate-limited",
+        message: `too many requests on this route, retry after ${decision.retryAfterSeconds} seconds`,
+        headers: { "retry-after": String(decision.retryAfterSeconds) },
+      });
+    }
     return handler({ ...call, auth });
   };
 }
@@ -53,8 +95,16 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
   routes.set(ME_ROUTE_KEY, protect(authHandlers.me, checker));
   routes.set(LOGOUT_ROUTE_KEY, protect(authHandlers.logout, checker));
   if (options.dailyReviewEnabled) {
-    routes.set(LIST_REVIEW_VERDICTS_ROUTE_KEY, protect(listReviewVerdictsHandler, checker));
-    routes.set(RECORD_REVIEW_VERDICTS_ROUTE_KEY, protect(recordReviewVerdictHandler, checker));
+    // The first routes that need the rate limit (issue 25): the two
+    // verdict endpoints share one per-identity budget for their scope.
+    routes.set(
+      LIST_REVIEW_VERDICTS_ROUTE_KEY,
+      protectWithRateLimit(listReviewVerdictsHandler, checker, options.rateLimiter, REVIEW_VERDICTS_RATE_LIMIT_SCOPE),
+    );
+    routes.set(
+      RECORD_REVIEW_VERDICTS_ROUTE_KEY,
+      protectWithRateLimit(recordReviewVerdictHandler, checker, options.rateLimiter, REVIEW_VERDICTS_RATE_LIMIT_SCOPE),
+    );
   }
   return routes;
 }

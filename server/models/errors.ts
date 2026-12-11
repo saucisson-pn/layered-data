@@ -15,6 +15,7 @@ export type HttpErrorCode =
   | "verdict-already-recorded"
   | "invalid-pagination"
   | "unauthorized"
+  | "rate-limited"
   | "internal";
 
 /** Fields of an HttpError. */
@@ -22,6 +23,8 @@ export interface HttpErrorFields {
   readonly status: number;
   readonly code: HttpErrorCode;
   readonly message: string;
+  /** Extra response headers of this error, e.g. the 429's Retry-After (issue 25). */
+  readonly headers?: Readonly<Record<string, string>>;
   readonly cause?: unknown;
 }
 
@@ -29,13 +32,15 @@ export interface HttpErrorFields {
 export class HttpError extends Error {
   readonly status: number;
   readonly code: HttpErrorCode;
+  readonly headers: Readonly<Record<string, string>> | undefined;
 
-  /** @param fields named fields: status, code, message, optional cause */
+  /** @param fields named fields: status, code, message, optional headers and cause */
   constructor(fields: HttpErrorFields) {
     super(fields.message, { cause: fields.cause });
     this.name = "HttpError";
     this.status = fields.status;
     this.code = fields.code;
+    this.headers = fields.headers;
   }
 }
 

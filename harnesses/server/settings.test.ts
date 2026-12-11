@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InvalidConfigError, MissingConfigError } from "../../server/models/errors.ts";
-import { DEFAULT_HOST, DEFAULT_PORT, hostAddress, loadConfig } from "../../server/models/settings.ts";
+import {
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  DEFAULT_RATE_LIMIT_MAX,
+  DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+  hostAddress,
+  loadConfig,
+} from "../../server/models/settings.ts";
 
 // Anchor tests of the pure settings domain: defaults, overrides, the
-// typed error on an invalid PORT/HOST, and the DATABASE_URL selection
-// rule of issue 06 (optional locally, required in production).
+// typed error on an invalid PORT/HOST, the DATABASE_URL selection
+// rule of issue 06 (optional locally, required in production), and the
+// rate-limit knobs of issue 25.
 
 /** A complete valid AUTH_* environment for the enabled-auth tests. */
 const AUTH_ENV = {
@@ -156,5 +164,34 @@ void describe("auth config", () => {
     const config = loadConfig({ env: { AUTH_DISABLED: "1" }, defaults: { staticRoot: "/dist" } });
     assert.equal(config.auth.disabled, true);
     assert.equal(config.auth.issuer, undefined);
+  });
+});
+
+void describe("rate-limit config (issue 25)", () => {
+  void it("defaults the per-identity budget to 120 requests per 60 s window", () => {
+    const config = loadConfig({ env: { AUTH_DISABLED: "1" }, defaults: { staticRoot: "/dist" } });
+    assert.deepEqual(config.rateLimit, {
+      limit: DEFAULT_RATE_LIMIT_MAX,
+      windowSeconds: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+    });
+  });
+
+  void it("honours the two positive-integer overrides", () => {
+    const config = loadConfig({
+      env: { AUTH_DISABLED: "1", RATE_LIMIT_MAX: "5", RATE_LIMIT_WINDOW_SECONDS: "30" },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.deepEqual(config.rateLimit, { limit: 5, windowSeconds: 30 });
+  });
+
+  void it("rejects zero, negative, fractional and truncated values with a typed error", () => {
+    for (const bad of ["0", "-1", "1.5", "5e2", "10abc", ""]) {
+      for (const name of ["RATE_LIMIT_MAX", "RATE_LIMIT_WINDOW_SECONDS"]) {
+        assert.throws(
+          () => loadConfig({ env: { AUTH_DISABLED: "1", [name]: bad }, defaults: { staticRoot: "/dist" } }),
+          InvalidConfigError,
+        );
+      }
+    }
   });
 });

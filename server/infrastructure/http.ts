@@ -17,6 +17,7 @@ export const HTTP_STATUS_NOT_FOUND = 404;
 export const HTTP_STATUS_METHOD_NOT_ALLOWED = 405;
 export const HTTP_STATUS_CONFLICT = 409;
 export const HTTP_STATUS_PAYLOAD_TOO_LARGE = 413;
+export const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
 export const HTTP_STATUS_INTERNAL = 500;
 
 /**
@@ -109,9 +110,14 @@ export function sendJson(options: JsonResponse): void {
 // Typed error payload, same shape on every endpoint:
 // {"error": {"code": string, "message": string}}.
 
-/** Sends the typed error payload of an HttpError. */
+/** Sends the typed error payload of an HttpError, with its headers (issue 25's Retry-After). */
 export function sendError(options: { readonly response: ServerResponse; readonly error: HttpError }): void {
   const { response, error } = options;
+  if (error.headers !== undefined) {
+    for (const [name, value] of Object.entries(error.headers)) {
+      response.setHeader(name, value);
+    }
+  }
   sendJson({
     response,
     status: error.status,

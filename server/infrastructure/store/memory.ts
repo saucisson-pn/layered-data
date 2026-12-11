@@ -1,7 +1,7 @@
 import type { JsonValue } from "../../models/json.ts";
 import { NAMESPACE_SEPARATOR } from "../../models/store.ts";
 import type { StoreKey, StoreNamespace } from "../../models/store.ts";
-import type { StateStore } from "../../services/ports.ts";
+import type { CounterEntry, StateStore } from "../../services/ports.ts";
 
 // Permanent local-dev fallback of the store contract: process-local,
 // lost on restart, never used when a durable store is configured.
@@ -26,6 +26,19 @@ export function createMemoryStore(): StateStore {
       }
       data.set(entry.key, entry.value);
       return Promise.resolve(true);
+    },
+    increment(entry: CounterEntry): Promise<number> {
+      const current = data.get(entry.key);
+      if (current === undefined) {
+        data.set(entry.key, entry.delta);
+        return Promise.resolve(entry.delta);
+      }
+      if (typeof current !== "number") {
+        return Promise.reject(new Error(`corrupt counter value for key ${entry.key}`));
+      }
+      const next = current + entry.delta;
+      data.set(entry.key, next);
+      return Promise.resolve(next);
     },
     delete(key: StoreKey): Promise<boolean> {
       return Promise.resolve(data.delete(key));
