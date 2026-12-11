@@ -22,6 +22,8 @@ export const DISABLED_AUTH: AuthConfig = {
   publicBaseUrl: undefined,
   cookieSecure: false,
   sessionTtlSeconds: 86400,
+  sharedAccessCode: undefined,
+  adminSubjects: undefined,
 };
 
 /** Fields of testAuthDeps. */
@@ -38,6 +40,6 @@ export function testAuthDeps(options: TestAuthDepsOptions = {}): {
 } {
   const store = options.store ?? createMemoryStore();
   const sessions = createSessionStore({ store, ttlSeconds: DISABLED_AUTH.sessionTtlSeconds });
-  const checker = createCredentialChecker({ config: DISABLED_AUTH, sessions });
+  const checker = createCredentialChecker({ config: DISABLED_AUTH, store, sessions });
   return { store, auth: DISABLED_AUTH, checker, authRoutes: { sessions } };
 }
