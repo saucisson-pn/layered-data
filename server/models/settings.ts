@@ -69,6 +69,14 @@ export interface AuthConfig {
   /** Whether the session cookie carries the Secure attribute. */
   readonly cookieSecure: boolean;
   readonly sessionTtlSeconds: number;
+  /**
+   * The shared access code (issue 28, ADR-0105 draft): the legacy
+   * shared-code fallback of the x-access-code credential, undefined
+   * when the fallback is off. A secret - never logged.
+   */
+  readonly sharedAccessCode: string | undefined;
+  /** The ADMIN_SUBJECTS bootstrap override, undefined when unset. */
+  readonly adminSubjects: readonly string[] | undefined;
 }
 
 /** Resolved server configuration. */
@@ -237,6 +245,8 @@ function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
       publicBaseUrl: undefined,
       cookieSecure: parseCookieSecure(env, nodeEnv),
       sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
+      sharedAccessCode: parseSharedAccessCode(env),
+      adminSubjects: parseAdminSubjects(env),
     };
   }
   const issuer = parseIssuer(env);
@@ -261,7 +271,33 @@ function parseAuthConfig(options: ParseAuthConfigOptions): AuthConfig {
     publicBaseUrl: parsePublicBaseUrl(env),
     cookieSecure: parseCookieSecure(env, nodeEnv),
     sessionTtlSeconds: parseSessionTtl(env.AUTH_SESSION_TTL_SECONDS),
+    sharedAccessCode: parseSharedAccessCode(env),
+    adminSubjects: parseAdminSubjects(env),
   };
+}
+
+/**
+ * Parses the optional shared access code (ACCESS_CODE): the legacy
+ * shared-code fallback of the x-access-code credential. Unset or
+ * empty means no fallback; the value is a secret and is never logged.
+ */
+function parseSharedAccessCode(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  return optionalValue(env, "ACCESS_CODE");
+}
+
+/**
+ * Parses the optional ADMIN_SUBJECTS bootstrap override: a
+ * comma-separated list of subjects granted the admin role on top of
+ * the record's role, so the first admin exists without hand-editing
+ * the store. Unset or empty means no override.
+ */
+function parseAdminSubjects(env: Readonly<Record<string, string | undefined>>): readonly string[] | undefined {
+  const raw = optionalValue(env, "ADMIN_SUBJECTS");
+  if (raw === undefined) {
+    return undefined;
+  }
+  const subjects = raw.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+  return subjects.length > 0 ? subjects : undefined;
 }
 
 /** Parses the optional session TTL override, defaulting to 24 h. */
