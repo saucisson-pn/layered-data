@@ -16,6 +16,11 @@ export type HttpErrorCode =
   | "invalid-pagination"
   | "invalid-account"
   | "access-code-taken"
+  | "invalid-layer-name"
+  | "invalid-layer-source"
+  | "invalid-gesture"
+  | "session-version-conflict"
+  | "staging-refused"
   | "unauthorized"
   | "internal";
 
@@ -270,5 +275,43 @@ export class AccessCodeTakenError extends Error {
     super(`the access code is already taken: ${fields.accessCodeHash}`, { cause: fields.cause });
     this.name = "AccessCodeTakenError";
     this.accessCodeHash = fields.accessCodeHash;
+  }
+}
+
+/** Fields of an InvalidSharedLayerRecordError. */
+export interface InvalidSharedLayerRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a shared-layer record fails contract validation at the boundary. */
+export class InvalidSharedLayerRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidSharedLayerRecordFields) {
+    super(`invalid shared layer record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidSharedLayerRecordError";
+    this.violation = fields.violation;
+  }
+}
+
+/** Fields of an InvalidEditorSessionRecordError. */
+export interface InvalidEditorSessionRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when an editor-session record fails contract validation at the boundary. */
+export class InvalidEditorSessionRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidEditorSessionRecordFields) {
+    super(`invalid editor session record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidEditorSessionRecordError";
+    this.violation = fields.violation;
   }
 }
