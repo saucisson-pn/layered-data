@@ -1,4 +1,5 @@
 import type { AuthConfig } from "../../models/settings.ts";
+import type { CorpusCatalog } from "../corpus.ts";
 import { HttpError } from "../../models/errors.ts";
 import type { CredentialChecker } from "../auth/credentials.ts";
 import { HTTP_STATUS_TOO_MANY_REQUESTS } from "../http.ts";
@@ -10,6 +11,7 @@ import type { CreateAuthRoutesOptions } from "./auth.ts";
 import { healthRouteHandler } from "./health.ts";
 import { listReviewVerdictsHandler, recordReviewVerdictHandler } from "./reviewVerdicts.ts";
 import { createAdminRoutes, createUserHandler } from "./users.ts";
+import { createWriteRoutes } from "./writes.ts";
 
 // The route table of the app server, built from the resolved config.
 // GET /api/health stays public (the deploy canary reads it); every
@@ -38,6 +40,9 @@ export const LOGOUT_ROUTE_KEY: RouteKey = "GET /auth/logout";
 export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
 export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
 export const REVOKE_ADMIN_USER_ROUTE_KEY: RouteKey = "POST /api/admin/users/revoke";
+/** Route keys of the write API (issue 29). */
+export const PUBLISH_LAYER_ROUTE_KEY: RouteKey = "PUT /api/layers/:name";
+export const GESTURE_ROUTE_KEY: RouteKey = "POST /api/editor-sessions/gesture";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
@@ -47,6 +52,14 @@ export interface BuildRouteTableOptions {
   readonly auth: AuthConfig;
   readonly checker: CredentialChecker;
   readonly authRoutes: Omit<CreateAuthRoutesOptions, "config">;
+  /**
+   * The boot-time built-in catalog (issue 23's corpus.ts). The write
+   * door of issue 29 exists only when the catalog is wired: without
+   * the built-in signature the door refuses to judge names at all,
+   * so it is not registered. Optional so the harnesses that pin the
+   * pre-29 surface keep building the table without a catalog.
+   */
+  readonly corpus?: CorpusCatalog | undefined;
   /** The per-identity rate limiter of the limited routes (issue 25). */
   readonly rateLimiter: RateLimiter;
 }
@@ -106,6 +119,11 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
   const adminHandlers = createAdminRoutes({ config: auth });
   routes.set(LIST_ADMIN_USERS_ROUTE_KEY, protect(adminHandlers.listUsers, checker));
   routes.set(REVOKE_ADMIN_USER_ROUTE_KEY, protect(adminHandlers.revokeUser, checker));
+  if (options.corpus !== undefined) {
+    const writeHandlers = createWriteRoutes({ corpus: options.corpus });
+    routes.set(PUBLISH_LAYER_ROUTE_KEY, protect(writeHandlers.publish, checker));
+    routes.set(GESTURE_ROUTE_KEY, protect(writeHandlers.gesture, checker));
+  }
   if (options.dailyReviewEnabled) {
     // The first routes that need the rate limit (issue 25): the two
     // verdict endpoints share one per-identity budget for their scope.
