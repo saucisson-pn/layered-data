@@ -67,6 +67,21 @@ import {
   readMatchesExpectation,
   formatExpectation,
 } from "../../src/domain/validation.ts";
+import {
+  asDisplayFunction,
+  asDisplayGuard,
+  asGlyph,
+  displayTemplateOf,
+  drawingEntriesOf,
+  drawnGlyphsOf,
+  dressingCountOf,
+  glyphListOf,
+  guardHolds,
+  type DrawingEntry,
+  type DrawnGlyphs,
+  type Glyph,
+  type DisplayGuard,
+} from "../../src/domain/display.ts";
 
 // ---- the assertion kit ------------------------------------------------------
 
@@ -144,6 +159,17 @@ interface Domain {
     readMatchesExpectation: typeof readMatchesExpectation;
     formatExpectation: typeof formatExpectation;
   };
+  display: {
+    asDisplayFunction: typeof asDisplayFunction;
+    asGlyph: typeof asGlyph;
+    asDisplayGuard: typeof asDisplayGuard;
+    glyphListOf: typeof glyphListOf;
+    displayTemplateOf: typeof displayTemplateOf;
+    drawingEntriesOf: typeof drawingEntriesOf;
+    guardHolds: typeof guardHolds;
+    drawnGlyphsOf: typeof drawnGlyphsOf;
+    dressingCountOf: typeof dressingCountOf;
+  };
 }
 
 const realDomain: Domain = {
@@ -152,6 +178,17 @@ const realDomain: Domain = {
   checks: { runChecks, runChecksFirstOrder, registryContractsOf, registryAuditOf, vacantChecksOf },
   formulas: { tryParseFormula, canonicalFormula, evaluateFormula, renderJudgmentMessage },
   validation: { validateSpace, readMatchesExpectation, formatExpectation },
+  display: {
+    asDisplayFunction,
+    asGlyph,
+    asDisplayGuard,
+    glyphListOf,
+    displayTemplateOf,
+    drawingEntriesOf,
+    guardHolds,
+    drawnGlyphsOf,
+    dressingCountOf,
+  },
 };
 
 // ---- assembly helpers -----------------------------------------------------
@@ -544,6 +581,250 @@ const dzAnswersOf = (space: Space): string => {
   }
   return parts.join("\n");
 };
+
+// ---- the display probe world (item 16) ------------------------------------
+
+/** The dv world: a scheme (thing_type, special_type refining it), a
+ * generic lens (the unguarded circle), the guard family (comparison,
+ * member, presence, multi-segment path - each on a lens child of the
+ * generic), the template family (partial override, glyphs block,
+ * empty block, unknown shape), the specificity family (a special
+ * entry, a generic-first ordering, an incomparable tie), and three
+ * models whose members carry the data the guards read (a number, a
+ * zero, an absent key, a numeric string, a sub-address, a scalar
+ * intermediate, a bare node). Every pin below is measured, never
+ * guessed - the world was probed before it was frozen. */
+const DV_SOURCE = [
+  "layer dv-scheme",
+  "  specification",
+  "    thing_type",
+  "      abstract mark",
+  "    special_type refines @dv-scheme/specification/thing_type",
+  "",
+  "layer dv-generic refines @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      display",
+  '        shape = "circle"',
+  '        fill = "#ffffff"',
+  "",
+  "layer dv-lens refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display",
+  '        override fill = "#ff0000"',
+  "",
+  "layer dv-multi refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display",
+  "        glyphs",
+  "          g1",
+  '            shape = "circle"',
+  '            fill = "#00ff00"',
+  "          g2",
+  '            shape = "box"',
+  '            stroke = "#000000"',
+  "",
+  "layer dv-guarded refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display when (mark >= 0)",
+  '        override shape = "ellipse"',
+  '        override fill = "#00ffff"',
+  "",
+  "layer dv-child refines @dv-guarded",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display when (mark > 0)",
+  '        override shape = "box"',
+  '        override fill = "#ff00ff"',
+  "",
+  "layer dv-member refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display when mark in [1, 3]",
+  '        override shape = "rectangle"',
+  '        override fill = "#ffff00"',
+  "",
+  "layer dv-present refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display when mark",
+  '        override shape = "ellipse"',
+  '        override fill = "#654321"',
+  "",
+  "layer dv-deep refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display when sub/deep",
+  '        override shape = "ellipse"',
+  '        override fill = "#123456"',
+  "",
+  "layer dv-unknown refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display",
+  '        override shape = "hexagon"',
+  "",
+  "layer dv-empty refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "      extend display",
+  "        glyphs",
+  "",
+  "layer dv-specific refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend special_type",
+  "      display",
+  '        shape = "box"',
+  '        fill = "#ffaa00"',
+  "",
+  "// the same entries in the other key order: the generic thing_type",
+  "// is redeclared first, so its entry walks before the special one",
+  "layer dv-order refines @dv-generic then @dv-scheme",
+  "  extend specification",
+  "    extend thing_type",
+  "    extend special_type",
+  "      display",
+  '        shape = "box"',
+  '        fill = "#ffaa00"',
+  "",
+  "layer dv-par",
+  "  specification",
+  "    other_type",
+  "",
+  "layer dv-tie refines @dv-generic then @dv-scheme then @dv-par",
+  "  extend specification",
+  "    extend other_type",
+  "      display",
+  '        shape = "line"',
+  '        arrow = "plain"',
+  "",
+  "layer dv-tie-perm refines @dv-generic then @dv-scheme then @dv-par",
+  "  extend specification",
+  "    extend thing_type",
+  "    extend other_type",
+  "      display",
+  '        shape = "line"',
+  '        arrow = "plain"',
+  "",
+  "layer dv-model refines @dv-scheme",
+  "  things",
+  "    t1 refines @dv-scheme/specification/thing_type",
+  "      mark = 2",
+  "    t2 refines @dv-scheme/specification/thing_type",
+  "      mark = 0",
+  "    t3 refines @dv-scheme/specification/thing_type",
+  "    t4 refines @dv-scheme/specification/thing_type",
+  "      mark = 3",
+  "    u2 refines @dv-scheme/specification/thing_type",
+  '      mark = "3"',
+  "    w1 refines @dv-scheme/specification/thing_type",
+  "      sub",
+  "        deep = 1",
+  "    w2 refines @dv-scheme/specification/thing_type",
+  "      sub = 5",
+  "    w3 refines @dv-scheme/specification/thing_type",
+  "",
+  "layer dv-model-s refines @dv-scheme",
+  "  things",
+  "    s1 refines @dv-scheme/specification/special_type",
+  "",
+  "layer dv-model-t refines @dv-scheme then @dv-par",
+  "  things",
+  "    u1 refines @dv-scheme/specification/thing_type then @dv-par/specification/other_type",
+  "      mark = 1",
+].join("\n");
+
+/** One drawn node of the real domain, normalized to plain data (the
+ * corpus passes drive the real functions directly). */
+const drawnPlain = (drawn: DrawnGlyphs | null): unknown =>
+  drawn === null
+    ? null
+    : {
+        glyphs: drawn.glyphs,
+        guarded: drawn.guarded,
+        hit: drawn.hit.map((type) => [type[0], type[1].map((segment) => segment as string)]),
+      };
+
+/** One drawing entry normalized to plain data: the branded addresses
+ * become plain arrays, the glyphs and the guard are data already. */
+interface EntrySnapshot {
+  path: string[];
+  glyphs: Glyph[];
+  guard: DisplayGuard | null;
+  types: Array<[string, string[]]>;
+}
+
+/** One drawn node normalized to plain data. */
+interface DrawnSnapshot {
+  glyphs: Glyph[];
+  guarded: boolean;
+  hit: Array<[string, string[]]>;
+}
+
+const entryPlain = (entry: DrawingEntry): EntrySnapshot => ({
+  path: entry.path.map((segment) => segment as string),
+  glyphs: entry.glyphs,
+  guard: entry.guard,
+  types: entry.types.map((type) => [type[0], type[1].map((segment) => segment as string)]),
+});
+
+/** The entries of one lens under the domain under test. */
+const entriesOf = ({ domain, space, lens }: { domain: Domain; space: Space; lens: string }): EntrySnapshot[] =>
+  domain.display.drawingEntriesOf({ space, lens: asLayerName(lens) }).map(entryPlain);
+
+/** The entry summary a pin reads: path, glyph shapes, guard kind. */
+const entrySummary = (entries: readonly EntrySnapshot[]): unknown =>
+  entries.map((entry) => [
+    entry.path.join("/"),
+    entry.glyphs.map((glyph) => glyph.shape),
+    entry.guard === null ? null : entry.guard.kind,
+  ]);
+
+/** One drawn node under the domain under test, normalized. */
+const drawnOf = ({
+  domain,
+  space,
+  lens,
+  layer,
+  segments,
+}: {
+  domain: Domain;
+  space: Space;
+  lens: string;
+  layer: string;
+  segments: readonly string[];
+}): DrawnSnapshot | null => {
+  const drawn = domain.display.drawnGlyphsOf({
+    space,
+    lens: asLayerName(lens),
+    layer: asLayerName(layer),
+    path: asLayerPath(segments),
+  });
+  return drawn === null
+    ? null
+    : {
+        glyphs: drawn.glyphs,
+        guarded: drawn.guarded,
+        hit: drawn.hit.map((type) => [type[0], type[1].map((segment) => segment as string)]),
+      };
+};
+
+/** The display template of one lens path under the domain under test. */
+const templateOf = ({
+  domain,
+  space,
+  lens,
+  segments,
+}: {
+  domain: Domain;
+  space: Space;
+  lens: string;
+  segments: readonly string[];
+}): Glyph[] | null =>
+  domain.display.displayTemplateOf({ space, lens: asLayerName(lens), path: asLayerPath(segments) });
 
 // ---- the obligations over dedicated spaces ----------------------------------
 
@@ -2232,6 +2513,393 @@ const obligations: Obligation[] = [
       });
     },
   },
+  {
+    id: "D1",
+    title: "the template of one path: a glyphs block is whole at its nearest source, a single-glyph template merges field by field",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace(assemble(DV_SOURCE));
+      // The template of the generic lens: one circle, as written.
+      kit.equal({
+        name: "D1: the generic lens's template is its own circle",
+        actual: templateOf({ domain, space, lens: "dv-generic", segments: ["specification", "thing_type"] }),
+        expected: [{ fill: "#ffffff", shape: "circle" }],
+      });
+      // The partial override inherits the parent's fields, the child
+      // winning each: a lone fill keeps the circle shape - no empty
+      // glyph (issue #287, probe form).
+      kit.equal({
+        name: "D1: a partial override inherits the parent's shape, the child wins each field",
+        actual: templateOf({ domain, space, lens: "dv-lens", segments: ["specification", "thing_type"] }),
+        expected: [{ fill: "#ff0000", shape: "circle" }],
+      });
+      // A glyphs block is read WHOLE at its nearest defining source:
+      // the child's two glyphs in their written order, the parent's
+      // circle not merged in.
+      kit.equal({
+        name: "D1: a child glyphs block wins whole, glyph order preserved",
+        actual: templateOf({ domain, space, lens: "dv-multi", segments: ["specification", "thing_type"] }),
+        expected: [
+          { fill: "#00ff00", shape: "circle" },
+          { stroke: "#000000", shape: "box" },
+        ],
+      });
+      // The guarded template merges like any single-glyph template -
+      // the guard travels beside the display, never inside it.
+      kit.equal({
+        name: "D1: the guarded lens's template merges cleanly",
+        actual: templateOf({ domain, space, lens: "dv-guarded", segments: ["specification", "thing_type"] }),
+        expected: [{ fill: "#00ffff", shape: "ellipse" }],
+      });
+      // The nearest block wins whole even when empty: the parent's
+      // circle does not come back.
+      kit.equal({
+        name: "D1: the nearest glyphs block wins whole, empty included",
+        actual: templateOf({ domain, space, lens: "dv-empty", segments: ["specification", "thing_type"] }),
+        expected: [],
+      });
+      // An unknown shape is not a glyph: the merged template carries
+      // no drawable member, and the narrowing says so.
+      kit.equal({
+        name: "D1: an unknown shape narrows to no glyph",
+        actual: templateOf({ domain, space, lens: "dv-unknown", segments: ["specification", "thing_type"] }),
+        expected: [],
+      });
+      // The glyph vocabulary, read form by form: a single-glyph
+      // template is itself, a glyphs block is its members in order,
+      // a raw array is its items, invalid glyphs dropped, a non-
+      // display narrows to nothing.
+      kit.equal({
+        name: "D1: a single-glyph template reads as one glyph",
+        actual: domain.display.glyphListOf({ fill: "#ffffff", shape: "circle" }),
+        expected: [{ fill: "#ffffff", shape: "circle" }],
+      });
+      kit.equal({
+        name: "D1: a glyphs block reads as its members, in order",
+        actual: domain.display.glyphListOf({ glyphs: { a: { shape: "box" }, b: { shape: "line", arrow: "plain" } } }),
+        expected: [{ shape: "box" }, { shape: "line", arrow: "plain" }],
+      });
+      kit.equal({
+        name: "D1: a raw array reads item by item, the invalid dropped",
+        actual: domain.display.glyphListOf([{ shape: "circle" }, { shape: "hexagon" }]),
+        expected: [{ shape: "circle" }],
+      });
+      kit.equal({
+        name: "D1: a non-display narrows to no glyph",
+        actual: domain.display.glyphListOf("ellipse"),
+        expected: [],
+      });
+      // The members of the closed vocabulary keep their own fields;
+      // a display function stays DATA (the compiled __fn
+      // dictionary), never evaluated here.
+      kit.equal({
+        name: "D1: a line glyph keeps its arrow and ports",
+        actual: domain.display.asGlyph({ stroke: "#111111", shape: "line", arrow: "plain", ports: 2 }),
+        expected: { stroke: "#111111", shape: "line", arrow: "plain", ports: 2 },
+      });
+      kit.equal({
+        name: "D1: a circle's radius may be a display function, kept as data",
+        actual: domain.display.asGlyph({ shape: "circle", r: { __fn: { params: [], code: "5" } } }),
+        expected: { shape: "circle", r: { params: [], code: "5" } },
+      });
+      kit.equal({
+        name: "D1: an unknown shape is not a glyph (the narrowing)",
+        actual: domain.display.asGlyph({ shape: "hexagon" }),
+        expected: null,
+      });
+      kit.equal({
+        name: "D1: a display function narrows from its compiled form",
+        actual: domain.display.asDisplayFunction({ __fn: { params: ["x"], code: "x + 1" } }),
+        expected: { params: ["x"], code: "x + 1" },
+      });
+      kit.equal({
+        name: "D1: a broken display function narrows to nothing",
+        actual: domain.display.asDisplayFunction({ __fn: { params: "x", code: "y" } }),
+        expected: null,
+      });
+      kit.equal({
+        name: "D1: a plain value is not a display function",
+        actual: domain.display.asDisplayFunction(5),
+        expected: null,
+      });
+    },
+  },
+  {
+    id: "D2",
+    title: "the first winning guard takes the node - the entries walk child-first",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace(assemble(DV_SOURCE));
+      // The entries of the guarded child, in walk order: the child's
+      // guarded box, the parent's guarded ellipse, the generic
+      // unguarded circle - then the same three inherited along the
+      // special_type path (its closure crosses thing_type's chain).
+      kit.equal({
+        name: "D2: the guarded child's entries walk child-first, guards beside their displays",
+        actual: entrySummary(entriesOf({ domain, space, lens: "dv-child" })),
+        expected: [
+          ["specification/thing_type", ["box"], "compare"],
+          ["specification/thing_type", ["ellipse"], "compare"],
+          ["specification/thing_type", ["circle"], null],
+          ["specification/special_type", ["box"], "compare"],
+          ["specification/special_type", ["ellipse"], "compare"],
+          ["specification/special_type", ["circle"], null],
+        ],
+      });
+      // The node mark = 2 satisfies both guards: the CHILD's entry
+      // wins - the first winning guard, not the strictest.
+      kit.equal({
+        name: "D2: two guards hold and the child's entry wins",
+        actual: drawnOf({ domain, space, lens: "dv-child", layer: "dv-model", segments: ["things", "t1"] }),
+        expected: {
+          glyphs: [{ fill: "#ff00ff", shape: "box" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      kit.equal({
+        name: "D2: mark = 3 satisfies the child's guard too",
+        actual: drawnOf({ domain, space, lens: "dv-child", layer: "dv-model", segments: ["things", "t4"] }),
+        expected: {
+          glyphs: [{ fill: "#ff00ff", shape: "box" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // The closed-set guard: a member of the set, a non-member.
+      kit.equal({
+        name: "D2: the member guard holds on a member of its closed set",
+        actual: drawnOf({ domain, space, lens: "dv-member", layer: "dv-model", segments: ["things", "t4"] }),
+        expected: {
+          glyphs: [{ fill: "#ffff00", shape: "rectangle" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      kit.equal({
+        name: "D2: the member guard does not hold on a non-member",
+        actual: drawnOf({ domain, space, lens: "dv-member", layer: "dv-model", segments: ["things", "t1"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // The presence guard is presence, not truthiness: mark = 0 is
+      // absent from nobody - the zero value is present.
+      kit.equal({
+        name: "D2: presence holds on the value zero (presence is not truthiness)",
+        actual: drawnOf({ domain, space, lens: "dv-present", layer: "dv-model", segments: ["things", "t2"] }),
+        expected: {
+          glyphs: [{ fill: "#654321", shape: "ellipse" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+    },
+  },
+  {
+    id: "D3",
+    title: "when no guard holds, the most recent guard's fall leaves the node to the unguarded fallback",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace(assemble(DV_SOURCE));
+      // mark = 0 fails the child's guard, holds the parent's: the
+      // parent's guarded entry dresses the node.
+      kit.equal({
+        name: "D3: the child's guard falls, the parent's holds",
+        actual: drawnOf({ domain, space, lens: "dv-child", layer: "dv-model", segments: ["things", "t2"] }),
+        expected: {
+          glyphs: [{ fill: "#00ffff", shape: "ellipse" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // No mark at all: every guard falls, the generic unguarded
+      // entry dresses the node.
+      kit.equal({
+        name: "D3: no guard holds, the unguarded generic entry dresses the node",
+        actual: drawnOf({ domain, space, lens: "dv-child", layer: "dv-model", segments: ["things", "t3"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      kit.equal({
+        name: "D3: a guard on an absent key retains nothing (presence form)",
+        actual: drawnOf({ domain, space, lens: "dv-present", layer: "dv-model", segments: ["things", "t3"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // The audit over the whole container: eight members, all
+      // dressed, three by a guard (t1, t2, t4 - the numbers).
+      kit.equal({
+        name: "D3: the dressing audit counts the container, dressed and guarded",
+        actual: domain.display.dressingCountOf({
+          space,
+          lens: asLayerName("dv-child"),
+          model: asLayerName("dv-model"),
+          container: "things",
+        }),
+        expected: { total: 8, dressed: 8, guarded: 3 },
+      });
+      // A container the model does not carry: no audit, never a
+      // crash, never a silent zero.
+      kit.equal({
+        name: "D3: a missing container answers no audit",
+        actual: domain.display.dressingCountOf({
+          space,
+          lens: asLayerName("dv-child"),
+          model: asLayerName("dv-model"),
+          container: "nothere",
+        }),
+        expected: null,
+      });
+    },
+  },
+  {
+    id: "D4",
+    title: "the fallback is the most specific unguarded entry - order-invariant where specificity decides, the first stays on an incomparable tie",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace(assemble(DV_SOURCE));
+      // The special entry covers the generic one (special_type refines
+      // thing_type): the special box wins.
+      kit.equal({
+        name: "D4: the more specific unguarded entry wins",
+        actual: drawnOf({ domain, space, lens: "dv-specific", layer: "dv-model-s", segments: ["things", "s1"] }),
+        expected: {
+          glyphs: [{ fill: "#ffaa00", shape: "box" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "special_type"]]],
+        },
+      });
+      // The same answers under the other key order (the generic
+      // redeclared first): specificity, not order, decides.
+      kit.equal({
+        name: "D4: the same winner under the other key order - the answer is order-invariant",
+        actual: drawnOf({ domain, space, lens: "dv-order", layer: "dv-model-s", segments: ["things", "s1"] }),
+        expected: {
+          glyphs: [{ fill: "#ffaa00", shape: "box" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "special_type"]]],
+        },
+      });
+      // The incomparable tie: the node's chain carries two types
+      // neither of which covers the other - the FIRST entry stays
+      // (the order is the semantics, ADR-0100).
+      kit.equal({
+        name: "D4: on an incomparable tie the first entry stays",
+        actual: drawnOf({ domain, space, lens: "dv-tie", layer: "dv-model-t", segments: ["things", "u1"] }),
+        expected: {
+          glyphs: [{ shape: "line", arrow: "plain" }],
+          guarded: false,
+          hit: [["dv-par", ["specification", "other_type"]]],
+        },
+      });
+      kit.equal({
+        name: "D4: the permuted tie answers the other first entry (the order is the semantics)",
+        actual: drawnOf({ domain, space, lens: "dv-tie-perm", layer: "dv-model-t", segments: ["things", "u1"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+    },
+  },
+  {
+    id: "D5",
+    title: "the kernel stays total: absent keys, non-numbers, broken paths, unknown shapes - never a crash, never a silent dress",
+    run: ({ kit, domain }) => {
+      const space = domain.makeSpace(assemble(DV_SOURCE));
+      // A comparison on a non-number does not hold - not a crash,
+      // not a coercion: the fallback dresses the node.
+      kit.equal({
+        name: "D5: a comparison on the string \"3\" does not hold",
+        actual: drawnOf({ domain, space, lens: "dv-guarded", layer: "dv-model", segments: ["things", "u2"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // A multi-segment guard path descends the address views.
+      kit.equal({
+        name: "D5: a multi-segment guard path descends the sub-address",
+        actual: drawnOf({ domain, space, lens: "dv-deep", layer: "dv-model", segments: ["things", "w1"] }),
+        expected: {
+          glyphs: [{ fill: "#123456", shape: "ellipse" }],
+          guarded: true,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // A scalar intermediate breaks the path: the guard does not
+      // hold, the node falls back.
+      kit.equal({
+        name: "D5: a scalar intermediate breaks the guard path",
+        actual: drawnOf({ domain, space, lens: "dv-deep", layer: "dv-model", segments: ["things", "w2"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // The unknown shape contributes no entry of its own: only the
+      // inherited circles remain, and the generic lens dresses.
+      kit.equal({
+        name: "D5: an unknown shape template contributes no entry",
+        actual: entrySummary(entriesOf({ domain, space, lens: "dv-unknown" })),
+        expected: [
+          ["specification/thing_type", ["circle"], null],
+          ["specification/special_type", ["circle"], null],
+        ],
+      });
+      kit.equal({
+        name: "D5: an unknown shape never dresses - the generic entry does",
+        actual: drawnOf({ domain, space, lens: "dv-unknown", layer: "dv-model", segments: ["things", "w3"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      kit.equal({
+        name: "D5: an empty glyphs block contributes no entry either",
+        actual: drawnOf({ domain, space, lens: "dv-empty", layer: "dv-model", segments: ["things", "w3"] }),
+        expected: {
+          glyphs: [{ fill: "#ffffff", shape: "circle" }],
+          guarded: false,
+          hit: [["dv-scheme", ["specification", "thing_type"]]],
+        },
+      });
+      // The guard narrowing: the three kinds read, everything else -
+      // a broken kind, a bad path, an unknown operator - is no guard.
+      kit.equal({
+        name: "D5: the three guard kinds narrow from their compiled forms",
+        actual: [
+          domain.display.asDisplayGuard({ kind: "presence", path: ["accepting"] }),
+          domain.display.asDisplayGuard({ kind: "member", path: ["mark"], values: [1, 3] }),
+          domain.display.asDisplayGuard({ kind: "compare", path: ["mark"], operator: ">", value: 0 }),
+        ],
+        expected: [
+          { kind: "presence", path: ["accepting"] },
+          { kind: "member", path: ["mark"], values: [1, 3] },
+          { kind: "compare", path: ["mark"], operator: ">", value: 0 },
+        ],
+      });
+      kit.equal({
+        name: "D5: a broken guard narrows to nothing",
+        actual: [
+          domain.display.asDisplayGuard({ kind: "wat", path: ["x"] }),
+          domain.display.asDisplayGuard({ kind: "presence", path: "accepting" }),
+          domain.display.asDisplayGuard({ kind: "compare", path: ["mark"], operator: "~", value: 0 }),
+          domain.display.asDisplayGuard("mark"),
+        ],
+        expected: [null, null, null, null],
+      });
+    },
+  },
 
 ];
 
@@ -2336,7 +3004,7 @@ const serializeDump = (dump: DumpEntry[]): string =>
 interface Mutation {
   id: string;
   obligation: string;
-  file: "space.ts" | "desugaring.ts" | "checks.ts" | "formulas.ts" | "validation.ts";
+  file: "space.ts" | "desugaring.ts" | "checks.ts" | "formulas.ts" | "validation.ts" | "display.ts";
   find: string;
   replace: string;
 }
@@ -2393,6 +3061,23 @@ const loadPatchedDomain = async (mutation: Mutation): Promise<Domain> => {
         canonicalFormula: module.canonicalFormula,
         evaluateFormula: module.evaluateFormula,
         renderJudgmentMessage: module.renderJudgmentMessage,
+      },
+    };
+  }
+  if (mutation.file === "display.ts") {
+    const module = (await import(moduleUrl)) as typeof import("../../src/domain/display.ts");
+    return {
+      ...realDomain,
+      display: {
+        asDisplayFunction: module.asDisplayFunction,
+        asGlyph: module.asGlyph,
+        asDisplayGuard: module.asDisplayGuard,
+        glyphListOf: module.glyphListOf,
+        displayTemplateOf: module.displayTemplateOf,
+        drawingEntriesOf: module.drawingEntriesOf,
+        guardHolds: module.guardHolds,
+        drawnGlyphsOf: module.drawnGlyphsOf,
+        dressingCountOf: module.dressingCountOf,
       },
     };
   }
@@ -2792,6 +3477,90 @@ const mutations: Mutation[] = [
     find: "    if (!refinements.some((existing) => entriesEqual({ first: existing, second: entry }))) {",
     replace: "    if (refinements.some((existing) => entriesEqual({ first: existing, second: entry }))) {",
   },
+  // display.ts: the field merge inverts - the parent wins each field,
+  // the partial override loses its own.
+  {
+    id: "DV1-merge-inverted",
+    obligation: "D1",
+    file: "display.ts",
+    find: "merged = { ...display, ...(merged ?? {}) };",
+    replace: "merged = { ...(merged ?? {}), ...display };",
+  },
+  // display.ts: the glyphs of a block read in the reverse order.
+  {
+    id: "DV2-glyph-order",
+    obligation: "D1",
+    file: "display.ts",
+    find: "        const glyph = asGlyph(glyphsBlock[key]);\n        if (glyph !== null) glyphs.push(glyph);",
+    replace: "        const glyph = asGlyph(glyphsBlock[key]);\n        if (glyph !== null) glyphs.unshift(glyph);",
+  },
+  // display.ts: the guard walk takes the LAST winning guard instead of
+  // the first.
+  {
+    id: "DV3-guard-reversed",
+    obligation: "D2",
+    file: "display.ts",
+    find: "  for (const match of matches) {\n    if (match.guard !== null && guardHolds({ space, layer, path, guard: match.guard })) {",
+    replace: "  for (const match of [...matches].reverse()) {\n    if (match.guard !== null && guardHolds({ space, layer, path, guard: match.guard })) {",
+  },
+  // display.ts: the closed-set membership inverts.
+  {
+    id: "DV4-member-inverted",
+    obligation: "D2",
+    file: "display.ts",
+    find: "return guard.values.some((expected) => expected === read.value);",
+    replace: "return guard.values.some((expected) => expected !== read.value);",
+  },
+  // display.ts: an absent key satisfies a presence guard.
+  {
+    id: "DV5-presence-unsatisfied",
+    obligation: "D3",
+    file: "display.ts",
+    find: "    if (index === segments.length - 1) return { found: value !== null, value };",
+    replace: "    if (index === segments.length - 1) return { found: true, value };",
+  },
+  // display.ts: the ordering comparisons coerce - no number check.
+  {
+    id: "DV6-compare-coerced",
+    obligation: "D5",
+    file: "display.ts",
+    find: "  if (typeof left !== \"number\" || typeof right !== \"number\") return false;",
+    replace: "  if (false) return false;",
+  },
+  // display.ts: the entry sources walk parent-first, so a parent's
+  // guard wins over the child's.
+  {
+    id: "DV7-entries-reversed",
+    obligation: "D2",
+    file: "display.ts",
+    find: "  for (const source of space.closure({ layer: lens, path })) {\n    const [sourceLayer, sourcePath] = source;\n    const node = space.raw({ layer: sourceLayer, path: sourcePath });\n    if (!isDictionary(node) || !(\"display\" in node)) continue;\n    const display = node[\"display\"];",
+    replace: "  for (const source of [...space.closure({ layer: lens, path })].reverse()) {\n    const [sourceLayer, sourcePath] = source;\n    const node = space.raw({ layer: sourceLayer, path: sourcePath });\n    if (!isDictionary(node) || !(\"display\" in node)) continue;\n    const display = node[\"display\"];",
+  },
+  // display.ts: the fallback's specificity inverts - the LESS specific
+  // unguarded entry wins.
+  {
+    id: "DV8-specificity-inverted",
+    obligation: "D4",
+    file: "display.ts",
+    find: "      coversAddresses({ space, covering: match.hit, covered: best.hit }) &&",
+    replace: "      coversAddresses({ space, covering: best.hit, covered: match.hit }) &&",
+  },
+  // display.ts: the fallback forgets its first unguarded match.
+  {
+    id: "DV9-fallback-first-dropped",
+    obligation: "D3",
+    file: "display.ts",
+    find: "    if (best === null) {\n      best = { glyphs: match.glyphs, hit: match.hit };\n      continue;\n    }",
+    replace: "    if (best === null) {\n      continue;\n    }",
+  },
+  // display.ts: an unknown shape becomes a glyph.
+  {
+    id: "DV10-unknown-admitted",
+    obligation: "D5",
+    file: "display.ts",
+    find: "  if (typeof shape !== \"string\" || !GLYPH_SHAPES.includes(shape)) return null;",
+    replace: "  if (typeof shape !== \"string\") return null;",
+  },
 
 ];
 
@@ -2881,11 +3650,13 @@ const kitCorpus = makeKit();
 const kitTheorems = makeKit();
 const kitChecks = makeKit();
 const kitValidation = makeKit();
+const kitDisplay = makeKit();
 let corpusSkipped = false;
 let censusLine = "census: SKIPPED";
 let theoremsLine = "theorems: SKIPPED";
 let checksLine = "checks: SKIPPED";
 let validationLine = "validation: SKIPPED";
+let displayLine = "display: SKIPPED";
 
 if (!fs.existsSync(corpusDirectory)) {
   corpusSkipped = true;
@@ -3143,6 +3914,140 @@ if (!fs.existsSync(corpusDirectory)) {
       outcome.statistics.betrayed + " betrayed, " + outcome.statistics.couples + " couples readable";
   }
 
+  // The display pass (item 16, corpus form): the five lenses of the
+  // corpus pose their drawing entries (the guarded multi-glyph rings
+  // of the automaton lens included), the partial override of the
+  // logic gates inherits its circle (#287, the corpus witness), and
+  // the dinner dresses every member through its type entry - the
+  // specificity decides, never the generic circle, and the same
+  // place under the generic lens answers the circle.
+  {
+    const lenses = ["graph-display", "kahn-display", "petrinet-display", "logic-circuit-display", "automaton-display"];
+    const lensSummaries = lenses.map((lens) => {
+      const entries = drawingEntriesOf({ space, lens: asLayerName(lens) });
+      return {
+        lens,
+        entries: entries.length,
+        guarded: entries.filter((entry) => entry.guard !== null).length,
+        multiGlyph: entries.filter((entry) => entry.glyphs.length > 1).length,
+      };
+    });
+    kitDisplay.equal({
+      name: "display: the five lenses pose their measured entries (guarded and multi-glyph counted)",
+      actual: lensSummaries,
+      expected: [
+        { lens: "graph-display", entries: 2, guarded: 0, multiGlyph: 0 },
+        { lens: "kahn-display", entries: 14, guarded: 0, multiGlyph: 0 },
+        { lens: "petrinet-display", entries: 16, guarded: 0, multiGlyph: 0 },
+        { lens: "logic-circuit-display", entries: 16, guarded: 0, multiGlyph: 0 },
+        { lens: "automaton-display", entries: 5, guarded: 1, multiGlyph: 1 },
+      ],
+    });
+    kitDisplay.equal({
+      name: "display: the automaton lens's guarded entry carries its two rings and the presence guard",
+      actual: (() => {
+        const guarded = drawingEntriesOf({ space, lens: asLayerName("automaton-display") }).find(
+          (entry) => entry.guard !== null,
+        );
+        return guarded === undefined ? null : entryPlain(guarded);
+      })(),
+      expected: {
+        path: ["specification", "state_type"],
+        glyphs: [
+          { fill: "#ffffff", stroke: "#455555", shape: "circle" },
+          { stroke: "#455555", shape: "circle", r: 11 },
+        ],
+        guard: { kind: "presence", path: ["accepting"] },
+        types: [
+          ["omega-automaton", ["specification", "state_type"]],
+          ["automaton-scheme", ["specification", "state_type"]],
+        ],
+      },
+    });
+    kitDisplay.equal({
+      name: "display: the place template merges the lens's fields over the inherited one",
+      actual: displayTemplateOf({ space, lens: asLayerName("petrinet-display"), path: asLayerPath(["specification", "place_type"]) }),
+      expected: [{ fill: "#ffffff", stroke: "#455555", label: "identifier", shape: "ellipse" }],
+    });
+    kitDisplay.equal({
+      name: "display: the transition template merges the same way",
+      actual: displayTemplateOf({ space, lens: asLayerName("petrinet-display"), path: asLayerPath(["specification", "transition_type"]) }),
+      expected: [{ fill: "#455555", stroke: "#455555", label: "identifier", shape: "rectangle" }],
+    });
+    kitDisplay.equal({
+      name: "display: the inherited vertex template reads through the lens (#287's parent side)",
+      actual: displayTemplateOf({ space, lens: asLayerName("petrinet-display"), path: asLayerPath(["specification", "vertex_type"]) }),
+      expected: [{ fill: "#ffffff", stroke: "#455555", shape: "circle" }],
+    });
+    kitDisplay.equal({
+      name: "display: the gate's partial override inherits the circle (#287, corpus witness)",
+      actual: displayTemplateOf({ space, lens: asLayerName("logic-circuit-display"), path: asLayerPath(["specification", "gate_type"]) }),
+      expected: [{ fill: "#ffffff", stroke: "#455555", label: "kind", shape: "circle" }],
+    });
+    const dinnerDressing = dressingCountOf({
+      space,
+      lens: asLayerName("petrinet-display"),
+      model: asLayerName("pn-philosophers-5"),
+      container: "vertices",
+    });
+    kitDisplay.equal({
+      name: "display: the dinner dresses its 25 vertices, none by a guard",
+      actual: dinnerDressing,
+      expected: { total: 25, dressed: 25, guarded: 0 },
+    });
+    kitDisplay.equal({
+      name: "display: the places and transitions audits agree with the alias",
+      actual: [
+        dressingCountOf({ space, lens: asLayerName("petrinet-display"), model: asLayerName("pn-philosophers-5"), container: "places" }),
+        dressingCountOf({ space, lens: asLayerName("petrinet-display"), model: asLayerName("pn-philosophers-5"), container: "transitions" }),
+      ],
+      expected: [
+        { total: 15, dressed: 15, guarded: 0 },
+        { total: 10, dressed: 10, guarded: 0 },
+      ],
+    });
+    kitDisplay.equal({
+      name: "display: a place of the dinner wears the ellipse, its type's entry the winner",
+      actual: drawnPlain(
+        drawnGlyphsOf({ space, lens: asLayerName("petrinet-display"), layer: asLayerName("pn-philosophers-5"), path: asLayerPath(["places", "philo1.think1"]) }),
+      ),
+      expected: {
+        glyphs: [{ fill: "#ffffff", stroke: "#455555", label: "identifier", shape: "ellipse" }],
+        guarded: false,
+        hit: [["petrinet-scheme", ["specification", "place_type"]]],
+      },
+    });
+    kitDisplay.equal({
+      name: "display: the same place under the generic lens wears the circle",
+      actual: drawnPlain(
+        drawnGlyphsOf({ space, lens: asLayerName("graph-display"), layer: asLayerName("pn-philosophers-5"), path: asLayerPath(["places", "philo1.think1"]) }),
+      ),
+      expected: {
+        glyphs: [{ fill: "#ffffff", stroke: "#455555", shape: "circle" }],
+        guarded: false,
+        hit: [["multihypergraph", ["specification", "vertex_type"]]],
+      },
+    });
+    kitDisplay.equal({
+      name: "display: a transition wears the rectangle through its type entry, not the generic circle",
+      actual: drawnPlain(
+        drawnGlyphsOf({ space, lens: asLayerName("petrinet-display"), layer: asLayerName("pn-philosophers-5"), path: asLayerPath(["transitions", "philo1.take1"]) }),
+      ),
+      expected: {
+        glyphs: [{ fill: "#455555", stroke: "#455555", label: "identifier", shape: "rectangle" }],
+        guarded: false,
+        hit: [["petrinet-scheme", ["specification", "transition_type"]]],
+      },
+    });
+    displayLine =
+      "display: " + lenses.length + " lenses, " +
+      lensSummaries.reduce((total, summary) => total + summary.entries, 0) + " drawing entries (" +
+      lensSummaries.reduce((total, summary) => total + summary.guarded, 0) + " guarded, " +
+      lensSummaries.reduce((total, summary) => total + summary.multiGlyph, 0) + " multi-glyph), the dinner dresses " +
+      (dinnerDressing === null ? "no" : dinnerDressing.dressed + " of " + dinnerDressing.total) + " vertices, " +
+      (dinnerDressing === null ? "0" : dinnerDressing.guarded) + " guarded";
+  }
+
   // Conservativity (T2, corpus form): removing a layer of the
   // tutorial tree - with its whole posterity, the layers that depend
   // on it - never changes the answers of the layers that stay.
@@ -3295,22 +4200,24 @@ console.log("mutations: " + mutations.length + " wrong kernels, " + caught + " c
 
 const passed =
   kitObligations.passed + kitCorpus.passed + kitTheorems.passed + kitChecks.passed +
-  kitValidation.passed + kitMutations.passed;
+  kitValidation.passed + kitDisplay.passed + kitMutations.passed;
 const failed =
   kitObligations.failed + kitCorpus.failed + kitTheorems.failed + kitChecks.failed +
-  kitValidation.failed + kitMutations.failed;
+  kitValidation.failed + kitDisplay.failed + kitMutations.failed;
 const failures = [
   ...kitObligations.failures,
   ...kitCorpus.failures,
   ...kitTheorems.failures,
   ...kitChecks.failures,
   ...kitValidation.failures,
+  ...kitDisplay.failures,
   ...kitMutations.failures,
 ];
 if (censusLine !== "census: SKIPPED") console.log(censusLine);
 if (theoremsLine !== "theorems: SKIPPED") console.log(theoremsLine);
 if (checksLine !== "checks: SKIPPED") console.log(checksLine);
 if (validationLine !== "validation: SKIPPED") console.log(validationLine);
+if (displayLine !== "display: SKIPPED") console.log(displayLine);
 if (failures.length > 0) {
   console.log("failures:");
   for (const failure of failures) console.log("  - " + failure.replace(/\n {2}/g, "\n    "));
