@@ -43,8 +43,8 @@ void describe("openapi contract document", () => {
     assert.equal(OPENAPI.split('"401":').length - 1, 14);
   });
 
-  void it("documents the write surface of issue 29 and its truthful codes", () => {
-    for (const path of ["  /api/layers/{name}:", "  /api/editor-sessions/gesture:"]) {
+  void it("documents the write surface of issues 29 and 30 and its truthful codes", () => {
+    for (const path of ["  /api/layers/{owner}/{name}:", "  /api/editor-sessions/gesture:"]) {
       assert.ok(OPENAPI.includes(path), `missing path ${path}`);
     }
     for (const operation of ["operationId: publishLayer", "operationId: applyEditorGesture"]) {
@@ -52,14 +52,17 @@ void describe("openapi contract document", () => {
     }
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/SharedLayerRecord"'));
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/EditorSessionRecord"'));
-    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, source-diagnostic]"));
-    for (const code of ["invalid-layer-name", "invalid-layer-source", "invalid-gesture", "session-version-conflict", "staging-refused"]) {
+    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic]"));
+    for (const code of ["invalid-layer-name", "invalid-layer-source", "invalid-gesture", "session-version-conflict", "staging-refused", "namespace-refused"]) {
       assert.ok(OPENAPI.includes(code), `missing ${code}`);
     }
+    // The draft status of the published formalism (issue 30) is part
+    // of the record contract.
+    assert.ok(OPENAPI.includes("enum: [draft]"));
     // Both write endpoints sit behind the credential middleware and
-    // document their 401; the built-in and ownership refusals answer
+    // document their 401; the namespace and ownership refusals answer
     // the same 403 code as the rest of the surface.
-    const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
+    const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{owner}/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
     assert.ok(publishSection.includes("403"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
     // Same global count as above: 14 pinned 401 responses in total.

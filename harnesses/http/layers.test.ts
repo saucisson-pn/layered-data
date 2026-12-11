@@ -182,7 +182,9 @@ void describe("layer API over real HTTP", () => {
   void it("answers a wrong verb with a pattern-aware 405 and the allow header", async () => {
     const result = await probe({ port: devPort, path: "/api/layers/alpha", method: "DELETE" });
     assert.equal(result.status, 405);
-    assert.equal(result.allow, "GET, HEAD, PUT");
+    // Issue 30: the publish verb moved to /api/layers/:owner/:name, so
+    // a bare layer name carries the read verb alone (HEAD answered as GET).
+    assert.equal(result.allow, "GET, HEAD");
   });
 
   void it("answers 401 on every layer route when no credential is presented", async () => {

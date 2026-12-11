@@ -717,19 +717,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
-  /api/layers/{name}:
+  /api/layers/{owner}/{name}:
     put:
-      summary: Publish one layer to the shared store under its own name (issue 29)
-      description: The write door of issue 29 - per-user ownership at the door (400 invalid name, 401 unauthenticated, 403 on a built-in layer and on another account's layer) and at the protocol level (the staging refuses the built-in signature itself, built-in-occupied / built-in-edited). The unit of writing is one complete layer source block; the source must write exactly the named layer.
+      summary: Publish one formalism to the shared store under its @owner/name (issues 29 and 30)
+      description: The write door of issues 29 and 30 - per-user ownership at the door (400 invalid segments, 401 unauthenticated, 403 on another account's namespace) and at the protocol level (the staging refuses the built-in signature itself and refuses any claim outside the caller's namespace, built-in-occupied / built-in-edited / namespace-refused). The owner segment is the authenticated subject's own namespace (ADR-0106); a bare name is the kernel's space and is not writable - the router answers it with the read verb. The unit of writing is one complete formalism source block; the source must write exactly the named formalism.
       operationId: publishLayer
       parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^@[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The owner namespace segment, the authenticated subject's own namespace
         - name: name
           in: path
           required: true
           schema:
             type: string
             pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
-          description: The layer name, one identifier token as the .ld grammar writes it
+          description: The formalism's own name segment, one identifier token as the .ld grammar writes it
       requestBody:
         required: true
         content:
@@ -741,22 +748,22 @@ paths:
                 source:
                   type: string
                   minLength: 1
-                  description: The complete source block of the layer
+                  description: The complete source block of the formalism
       responses:
         "201":
-          description: The layer was published and claimed by the caller (first write of the name)
+          description: The formalism was published and claimed by the caller (first write of the name, always a draft until the freeze of M6)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SharedLayerRecord"
         "200":
-          description: The layer was replaced by its owner
+          description: The formalism was replaced by its owner
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SharedLayerRecord"
         "400":
-          description: The name is not writable by the grammar, or the body is not one complete source block of exactly that layer
+          description: A segment is not writable by the grammar, or the body is not one complete source block of exactly that formalism
           content:
             application/json:
               schema:
@@ -768,7 +775,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
         "403":
-          description: The layer is built-in, or is owned by another account
+          description: The owner segment is not the caller's namespace, or the formalism is owned by another account
           content:
             application/json:
               schema:
@@ -795,8 +802,8 @@ paths:
                 $ref: "#/components/schemas/ErrorPayload"
   /api/editor-sessions/gesture:
     post:
-      summary: Apply one gesture to the caller's editor session (issue 29)
-      description: The session write endpoint in its final shape (original ADR-0110, rebuilt per-user): the staging judges the drafted source against the built-in signature, a stale base_version is a conflict carrying the current snapshot, an accepted gesture replaces the same-name addition and moves the version. The session record is a StateStore record keyed by the authenticated subject; the SSE stream, presence and journal arrive with the editor (issue 41).
+      summary: Apply one gesture to the caller's editor session (issues 29 and 30)
+      description: The session write endpoint in its final shape (original ADR-0110, rebuilt per-user): the staging judges the drafted source against the caller's own namespace (a draft is born namespaced, ADR-0106) and against the built-in signature, a stale base_version is a conflict carrying the current snapshot, an accepted gesture replaces the same-name addition and moves the version. The session record is a StateStore record keyed by the authenticated subject; the SSE stream, presence and journal arrive with the editor (issue 41).
       operationId: applyEditorGesture
       requestBody:
         required: true
@@ -809,7 +816,7 @@ paths:
                 source:
                   type: string
                   minLength: 1
-                  description: The drafted layer's complete source block, writing exactly one layer
+                  description: The drafted formalism's complete source block, writing exactly one @owner/name formalism of the caller's namespace
                 base_version:
                   type: integer
                   minimum: 0
@@ -869,32 +876,38 @@ components:
   schemas:
     SharedLayerRecord:
       type: object
-      description: The stored, versioned record of one published shared layer (issue 29)
-      required: [schema_version, name, owner_subject, source, updated_at]
+      description: The stored, versioned record of one published formalism (issues 29 and 30)
+      required: [schema_version, name, owner_subject, status, source, updated_at]
       properties:
         schema_version:
           type: integer
-          enum: [1]
+          enum: [2]
+          description: Version 1 is the pre-status shape of issue 29, read as a draft; writes stamp 2
         name:
           type: string
-          description: The layer's own name, the key of its claim
+          description: The formalism's full @owner/name, the key of its claim
         owner_subject:
           type: string
-          description: The subject of the account that first wrote the layer
+          description: The subject of the account that first wrote the formalism
+        status:
+          type: string
+          enum: [draft]
+          description: The formalism's status; the freeze of M6 adds the published statuses
         source:
           type: string
-          description: The complete source block of the layer
+          description: The complete source block of the formalism
         updated_at:
           type: string
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
     EditorSessionRecord:
       type: object
-      description: The stored, versioned record of one account's editor session (issue 29)
+      description: The stored, versioned record of one account's editor session (issues 29 and 30)
       required: [schema_version, subject, version, additions, updated_at]
       properties:
         schema_version:
           type: integer
-          enum: [1]
+          enum: [2]
+          description: Version 1 is the pre-namespace shape of issue 29 (bare addition names), read as-is; writes stamp 2
         subject:
           type: string
         version:
@@ -909,24 +922,27 @@ components:
             properties:
               name:
                 type: string
-                description: The drafted layer's claimed name
+                description: The drafted formalism's full @owner/name (ADR-0106: a draft is born namespaced)
               source:
                 type: string
-                description: The drafted layer's complete source block
+                description: The drafted formalism's complete source block
         updated_at:
           type: string
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
     StagingVerdict:
       type: object
-      description: One refusal verdict of the staging protocol (issue 29, original ADR-0103)
+      description: One refusal verdict of the staging protocol (issues 29 and 30, original ADR-0103)
       required: [code]
       properties:
         code:
           type: string
-          enum: [built-in-occupied, built-in-edited, source-diagnostic]
+          enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic]
         layer:
           type: string
-          description: The claimed or edited layer name (built-in verdicts)
+          description: The claimed or edited name (the built-in and namespace verdicts)
+        owner:
+          type: string
+          description: The owner namespace the claim had to live under (namespace-refused verdicts)
         diagnostic:
           type: object
           description: The kernel parse fact (source-diagnostic verdicts)
