@@ -1,0 +1,113 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/crates/oxlint/config_schema.json",
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "tools/**",
+    ".night/**",
+    ".review/**",
+    ".day/**",
+    ".venv/**",
+    ".hypothesis/**",
+    ".pytest_cache/**",
+    ".mypy_cache/**",
+    ".ruff_cache/**",
+    ".import_linter_cache/**",
+    "htmlcov/**",
+    "build/**"
+  ],
+  "rules": {
+    "no-restricted-imports": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/models/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "react",
+              "react/**",
+              "react-dom",
+              "react-dom/**",
+              "node:*",
+              "node:**",
+              "../services/**",
+              "../infrastructure/**",
+              "../App.tsx",
+              "../main.tsx",
+              "../../App.tsx",
+              "../../main.tsx"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/services/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "react",
+              "react/**",
+              "react-dom",
+              "react-dom/**",
+              "node:*",
+              "node:**",
+              "../infrastructure/**",
+              "../App.tsx",
+              "../main.tsx",
+              "../../App.tsx",
+              "../../main.tsx"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/infrastructure/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "node:*",
+              "node:**",
+              "../App.tsx",
+              "../main.tsx",
+              "../../App.tsx",
+              "../../main.tsx"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/App.tsx", "src/main.tsx"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["node:*", "node:**"] }]
+      }
+    },
+    {
+      "files": ["server/models/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["node:*", "node:**", "../services/**", "../infrastructure/**"] }
+        ]
+      }
+    },
+    {
+      "files": ["server/services/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["node:*", "node:**", "../infrastructure/**"] }
+        ]
+      }
+    }
+  ]
+}

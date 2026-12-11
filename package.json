@@ -14,7 +14,7 @@
     "start": "node server/main.ts",
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "lint": "eslint .",
+    "lint": "oxlint .",
     "structure": "node harnesses/structure-check.ts",
     "test": "node --test \"harnesses/**/*.test.ts\" && npm run i18n:check",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=src/models/** --test-coverage-include=src/services/** --test-coverage-lines=85 \"harnesses/**/*.test.ts\"",
@@ -29,14 +29,12 @@
     "react-i18next": "18.0.3"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "eslint": "10.16.0",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.75.0",
+    "oxlint": "^1.97.0",
+    "typescript": "7.0.2",
     "vite": "8.4.1"
   }
 }
