@@ -30,7 +30,7 @@ jobs:
       # The product still ships on Node 24 (deploy uses node:24-alpine);
       # CI verifies on the current line.
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26
 
@@ -139,7 +139,7 @@ jobs:
         run: uv run gabarit license-gate
 
       - name: Set up Node for the npm graph
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
