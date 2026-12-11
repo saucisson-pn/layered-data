@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const ESLINT_BIN = "node_modules/.bin/eslint";
+const OXLINT_BIN = "node_modules/.bin/oxlint";
 const NEGATIVE_FILE = "src/models/__layer_boundary_negative__.ts";
 
 interface CommandFailure {
@@ -27,12 +27,12 @@ function isCommandFailure(error: unknown): error is CommandFailure {
 
 async function runExpectingFailure(args: string[]): Promise<CommandFailure> {
   try {
-    await run(ESLINT_BIN, args);
+    await run(OXLINT_BIN, args);
   } catch (error) {
     assert.ok(isCommandFailure(error), "expected an execFile failure shape");
     return error;
   }
-  assert.fail(`expected eslint ${args.join(" ")} to fail`);
+  assert.fail(`expected oxlint ${args.join(" ")} to fail`);
 }
 
 // Negative test required by the issue 02 contract: it proves the
@@ -40,7 +40,7 @@ async function runExpectingFailure(args: string[]): Promise<CommandFailure> {
 // written into src/models, linted, and must be rejected with
 // no-restricted-imports; the file is removed afterwards so the tracked
 // tree stays clean. The positive control lints the real source tree.
-void describe("ESLint layer boundaries", () => {
+void describe("Oxlint layer boundaries", () => {
   void it("rejects a React import in the domain layer", async () => {
     writeFileSync(
       NEGATIVE_FILE,
@@ -67,7 +67,7 @@ void describe("ESLint layer boundaries", () => {
   });
 
   void it("accepts the clean source tree", async () => {
-    const { stdout } = await run(ESLINT_BIN, ["src", "server", "harnesses"]);
-    assert.equal(stdout, "");
+    // oxlint prints a summary line on success; a zero exit code is the pass.
+    await run(OXLINT_BIN, ["src", "server", "harnesses"]);
   });
 });
