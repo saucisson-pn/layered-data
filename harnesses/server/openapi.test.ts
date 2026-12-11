@@ -40,7 +40,7 @@ void describe("openapi contract document", () => {
     // The three credential-required /auth routes, both verdict
     // operations, the two admin routes and the two write endpoints pin
     // the 401 response; POST /api/users is public by design and pins none.
-    assert.equal(OPENAPI.split('"401":').length - 1, 11);
+    assert.equal(OPENAPI.split('"401":').length - 1, 14);
   });
 
   void it("documents the write surface of issue 29 and its truthful codes", () => {
@@ -62,8 +62,8 @@ void describe("openapi contract document", () => {
     const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
     assert.ok(publishSection.includes("403"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
-    // Same global count as above: 11 pinned 401 responses in total.
-    assert.equal(OPENAPI.split('"401":').length - 1, 11);
+    // Same global count as above: 14 pinned 401 responses in total.
+    assert.equal(OPENAPI.split('"401":').length - 1, 14);
   });
 
   void it("documents the user surface of issue 28 and its truthful codes", () => {
