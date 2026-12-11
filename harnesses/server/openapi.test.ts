@@ -35,10 +35,27 @@ void describe("openapi contract document", () => {
       assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
     }
     assert.ok(OPENAPI.includes("$ref: \"#/components/schemas/AuthIdentity\""));
-    assert.ok(OPENAPI.includes("enum: [session, jwt, pat]"));
+    assert.ok(OPENAPI.includes("enum: [session, jwt, pat, access-code]"));
     assert.ok(OPENAPI.includes("unauthorized, internal"));
-    // The three credential-required /auth routes plus both verdict
-    // operations pin the 401 response of issue 19.
-    assert.equal(OPENAPI.split('"401":').length - 1, 5);
+    // The three credential-required /auth routes, both verdict
+    // operations and the two admin routes pin the 401 response of
+    // issue 19; POST /api/users is public by design and pins none.
+    assert.equal(OPENAPI.split('"401":').length - 1, 7);
+  });
+
+  void it("documents the user surface of issue 28 and its truthful codes", () => {
+    for (const path of ["  /api/users:", "  /api/admin/users:", "  /api/admin/users/revoke:"]) {
+      assert.ok(OPENAPI.includes(path), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: createUser", "operationId: listAdminUsers", "operationId: revokeAdminUser"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    assert.ok(OPENAPI.includes("$ref: \"#/components/schemas/UserRecord\""));
+    assert.ok(OPENAPI.includes("invalid-account"));
+    assert.ok(OPENAPI.includes("access-code-taken"));
+    assert.ok(OPENAPI.includes("x-access-code"));
+    // The consent route is public: it documents 400 and 409, never 401.
+    const usersSection = OPENAPI.slice(OPENAPI.indexOf("  /api/users:"), OPENAPI.indexOf("  /api/admin/users:"));
+    assert.ok(!usersSection.includes('"401":'));
   });
 });
