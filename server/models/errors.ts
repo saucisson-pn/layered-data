@@ -195,3 +195,40 @@ export class VerdictAlreadyRecordedError extends Error {
     this.name = "VerdictAlreadyRecordedError";
   }
 }
+/** Fields of an InvalidUserRecordError. */
+export interface InvalidUserRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a user record fails contract validation at the boundary. */
+export class InvalidUserRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidUserRecordFields) {
+    super(`invalid user record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidUserRecordError";
+    this.violation = fields.violation;
+  }
+}
+
+/** Fields of an InvalidLayerOwnershipError. */
+export interface InvalidLayerOwnershipFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a layer-ownership record fails contract validation at the boundary. */
+export class InvalidLayerOwnershipError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidLayerOwnershipFields) {
+    super(`invalid layer ownership: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidLayerOwnershipError";
+    this.violation = fields.violation;
+  }
+}
