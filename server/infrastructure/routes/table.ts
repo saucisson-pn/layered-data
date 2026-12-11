@@ -12,6 +12,7 @@ import { healthRouteHandler } from "./health.ts";
 import { listReviewVerdictsHandler, recordReviewVerdictHandler } from "./reviewVerdicts.ts";
 import { createAdminRoutes, createUserHandler } from "./users.ts";
 import { createWriteRoutes } from "./writes.ts";
+import { createLayerRoutes } from "./layers.ts";
 
 // The route table of the app server, built from the resolved config.
 // GET /api/health stays public (the deploy canary reads it); every
@@ -36,6 +37,11 @@ export const LOGIN_ROUTE_KEY: RouteKey = "GET /auth/login";
 export const CALLBACK_ROUTE_KEY: RouteKey = "GET /auth/callback";
 export const ME_ROUTE_KEY: RouteKey = "GET /auth/me";
 export const LOGOUT_ROUTE_KEY: RouteKey = "GET /auth/logout";
+
+/** Route keys of the layer API (issue 23): whoami, the listing, one layer by name. */
+export const WHOAMI_ROUTE_KEY: RouteKey = "GET /api/whoami";
+export const LIST_LAYERS_ROUTE_KEY: RouteKey = "GET /api/layers";
+export const LAYER_ROUTE_KEY: RouteKey = "GET /api/layers/:name";
 /** Route keys of the user surface (issue 28, ADR-0105 draft). */
 export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
 export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
@@ -114,6 +120,12 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
   routes.set(LOGIN_ROUTE_KEY, authHandlers.login);
   routes.set(CALLBACK_ROUTE_KEY, authHandlers.callback);
   routes.set(ME_ROUTE_KEY, protect(authHandlers.me, checker));
+  if (options.corpus !== undefined) {
+    const layerRoutes = createLayerRoutes({ corpus: options.corpus });
+    routes.set(WHOAMI_ROUTE_KEY, protect(layerRoutes.whoami, checker));
+    routes.set(LIST_LAYERS_ROUTE_KEY, protect(layerRoutes.list, checker));
+    routes.set(LAYER_ROUTE_KEY, protect(layerRoutes.byName, checker));
+  }
   routes.set(LOGOUT_ROUTE_KEY, protect(authHandlers.logout, checker));
   routes.set(CREATE_USER_ROUTE_KEY, createUserHandler);
   const adminHandlers = createAdminRoutes({ config: auth });

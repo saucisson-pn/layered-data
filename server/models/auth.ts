@@ -194,3 +194,12 @@ export function parseJwtClaims(record: Record<string, JsonValue>): JwtClaims {
     email: optionalString("email"),
   };
 }
+
+/**
+ * Serializes an identity to its wire shape, shared by /auth/me and
+ * /api/whoami (issue 23): the optional name and email travel as null,
+ * so one response shape answers every identity.
+ */
+export function authIdentityToJson(identity: AuthIdentity): JsonValue {
+  return { subject: identity.subject, name: identity.name ?? null, email: identity.email ?? null, via: identity.via };
+}
