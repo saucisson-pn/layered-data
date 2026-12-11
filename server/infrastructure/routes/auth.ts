@@ -10,6 +10,7 @@ import { identityFromClaims, verifyRs256Jwt } from "../auth/jwt.ts";
 import { createOpaqueValue, createPkcePair } from "../auth/oidc.ts";
 import type { OidcClient } from "../auth/oidc.ts";
 import type { SessionStore } from "../auth/sessions.ts";
+import { ensureAccount } from "../../services/users.ts";
 
 // The /auth/* routes of issue 18: login redirects to the IdP with
 // code + PKCE S256 + state + nonce; the callback exchanges the code,
@@ -17,6 +18,9 @@ import type { SessionStore } from "../auth/sessions.ts";
 // the httpOnly sid cookie; /auth/me reports the current identity;
 // /auth/logout destroys the session locally and redirects to the
 // RP-initiated logout with id_token_hint. Tokens stay server-side.
+// Since issue 28 (ADR-0105 draft) /auth/me is also the profile door
+// where an authenticated subject's account record is created on
+// demand on first contact, append-only.
 
 /** The pending login state kept between login and callback (state -> pkce verifier + nonce). */
 export interface PendingLogin {
@@ -159,7 +163,7 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
     response.end();
   };
 
-  const me: RouteHandler = ({ response, auth }) => {
+  const me: RouteHandler = async ({ response, auth, context }) => {
     if (auth === undefined) {
       sendJson({
         response,
@@ -169,10 +173,25 @@ export function createAuthRoutes(options: CreateAuthRoutesOptions): {
       return;
     }
     const identity = auth.identity;
+    // The profile door (issue 28, ADR-0105 draft): the account record
+    // is created on demand on first authenticated contact and never
+    // overwritten afterwards; the answer reports the account.
+    const account = await ensureAccount({
+      store: context.store,
+      subject: identity.subject,
+      displayName: identity.name,
+      now: new Date().toISOString(),
+    });
     sendJson({
       response,
       status: HTTP_STATUS_OK,
-      payload: { subject: identity.subject, name: identity.name ?? null, email: identity.email ?? null, via: identity.via },
+      payload: {
+        subject: account.subject,
+        name: account.displayName,
+        email: identity.email ?? null,
+        via: identity.via,
+        role: account.role,
+      },
     });
   };
 
