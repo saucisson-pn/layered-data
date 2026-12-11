@@ -65,6 +65,14 @@ body {
   box-sizing: border-box;
 }
 
+.page-shell__footer {
+  padding: 0.75rem 1rem;
+  background-color: var(--surface-background);
+  color: var(--surface-foreground);
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
 .theme-picker {
   display: flex;
   gap: 0.25rem;
