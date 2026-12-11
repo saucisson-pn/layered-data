@@ -168,6 +168,20 @@ export const TEMPLATES: Record<string, MessageTemplate> = {
     en: ({ parameters }) =>
       LINE_PREFIX + text({ parameters, key: "line" }) + ": expected 'layer', got '" + text({ parameters, key: "got" }) + "'",
   },
+  "layer-name-expected": {
+    en: ({ parameters }) =>
+      LINE_PREFIX +
+      text({ parameters, key: "line" }) +
+      ": a namespaced layer is written @owner/name, got '" +
+      text({ parameters, key: "got" }) +
+      "'",
+    fr: ({ parameters }) =>
+      LINE_PREFIX +
+      text({ parameters, key: "line" }) +
+      " : une couche espacée s'écrit @propriétaire/nom, reçu '" +
+      text({ parameters, key: "got" }) +
+      "'",
+  },
   "act-expected": {
     en: ({ parameters }) =>
       LINE_PREFIX + text({ parameters, key: "line" }) + ": act expected, got '" + text({ parameters, key: "got" }) + "'",
