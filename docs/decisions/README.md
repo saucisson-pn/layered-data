@@ -79,3 +79,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0101](adr-0101-named-connection-points.md) | Named connection points: study, typed end collections, view-level geometry, no kernel change |
 | [0102](adr-0102-daily-review-protocol.md) | Daily review protocol: verdict records in the state store, flag-gated HTTP contract, correction-issue feedback loop |
 | [0103](adr-0103-oidc-authentication.md) | OIDC authentication: sid cookie + Bearer JWT (local JWKS validation) + Bearer PAT (introspection), AUTH_DISABLED local-only |
+| [0104](adr-0104-optional-accounts.md) | Optional user accounts: users and layer ownership as records of the one state store, keyed by OIDC subject, anonymous stays fully local |
