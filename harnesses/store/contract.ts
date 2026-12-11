@@ -79,6 +79,21 @@ export function registerStoreContractTests(options: {
       assert.deepEqual(await store.get(key), { verdict: "accepted" });
     });
 
+    void it("increment counts from an absent key and from an existing counter", async () => {
+      const store = await factory();
+      const key = storeKey("rate-limits/api-1");
+      assert.equal(await store.increment({ key, delta: 1 }), 1);
+      assert.equal(await store.increment({ key, delta: 1 }), 2);
+      assert.equal(await store.increment({ key, delta: 3 }), 5);
+      assert.equal(await store.get(key), 5);
+    });
+
+    void it("increment rejects a non-numeric stored value loudly", async () => {
+      const store = await factory();
+      await store.set({ key: storeKey("rate-limits/bad"), value: "not-a-number" });
+      await assert.rejects(() => store.increment({ key: storeKey("rate-limits/bad"), delta: 1 }));
+    });
+
     void it("deletes a key and reports whether it existed", async () => {
       const store = await factory();
       await store.set({ key: storeKey("editor-sessions/abc"), value: { open: true } });

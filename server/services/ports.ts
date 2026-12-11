@@ -17,6 +17,12 @@ export interface StoreEntry {
   readonly value: JsonValue;
 }
 
+/** Entry of StateStore.increment: the counter key and the added delta. */
+export interface CounterEntry {
+  readonly key: StoreKey;
+  readonly delta: number;
+}
+
 /** The state-store contract every server-side state implements. */
 export interface StateStore {
   readonly kind: StoreKind;
@@ -28,6 +34,14 @@ export interface StateStore {
    * rely on this instead of a check-then-set, which races across awaits.
    */
   setIfAbsent(entry: StoreEntry): Promise<boolean>;
+  /**
+   * Atomically adds delta to the numeric value at key, writing delta
+   * when the key is absent, and returns the new value. Rate-limit
+   * counters (issue 25) rely on this instead of a read-modify-write,
+   * which races across awaits. The stored value must be a number;
+   * anything else fails loudly, it is never coerced.
+   */
+  increment(entry: CounterEntry): Promise<number>;
   delete(key: StoreKey): Promise<boolean>;
   keys(namespace: StoreNamespace): Promise<StoreKey[]>;
 }

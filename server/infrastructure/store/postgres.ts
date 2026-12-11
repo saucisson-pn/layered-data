@@ -3,7 +3,7 @@ import type { JsonValue } from "../../models/json.ts";
 import type { ParsedDatabaseUrl } from "../../models/database.ts";
 import { identifierOf, namespaceOf, storeKey } from "../../models/store.ts";
 import type { StoreKey, StoreNamespace } from "../../models/store.ts";
-import type { StateStore, StoreEntry } from "../../services/ports.ts";
+import type { CounterEntry, StateStore, StoreEntry } from "../../services/ports.ts";
 import { logEvent } from "../logger.ts";
 import { connectPostgres } from "./postgresClient.ts";
 import type { PostgresClient } from "./postgresClient.ts";
@@ -70,6 +70,28 @@ export class PostgresStore implements StateStore {
       params: [namespaceOf(entry.key), identifierOf(entry.key), JSON.stringify(entry.value)],
     });
     return result.rows.length > 0;
+  }
+
+  async increment(entry: CounterEntry): Promise<number> {
+    // One statement, so the read-add-write is atomic on the server:
+    // concurrent increments of one key can never lose an update.
+    const result = await this.client.query({
+      text: `INSERT INTO layered_data.state_store (namespace, identifier, value)
+             VALUES ($1, $2, $3::jsonb)
+             ON CONFLICT (namespace, identifier)
+             DO UPDATE SET value = to_jsonb(((layered_data.state_store.value #>> '{}')::numeric + $4::numeric))
+             RETURNING value #>> '{}'`,
+      params: [namespaceOf(entry.key), identifierOf(entry.key), JSON.stringify(entry.delta), String(entry.delta)],
+    });
+    const raw = result.rows[0]?.[0];
+    if (raw === null || raw === undefined) {
+      throw new Error(`increment returned no counter value for key ${entry.key}`);
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      throw new Error(`corrupt counter value for key ${entry.key}`);
+    }
+    return value;
   }
 
   async delete(key: StoreKey): Promise<boolean> {
