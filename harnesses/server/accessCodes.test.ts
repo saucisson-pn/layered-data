@@ -64,22 +64,31 @@ void describe("access-code credential and user surface", () => {
       const record = buildAccessCodeRecord({ subject: "code-abc", issuedAt: "2026-12-11T10:00:00.000Z" });
       assert.equal(record.schemaVersion, ACCESS_CODE_SCHEMA_VERSION);
       assert.deepEqual(parseAccessCodeRecord(accessCodeRecordToJson(record)), record);
-      const payload = accessCodeRecordToJson(record) as { schema_version?: unknown };
+      const valid: JsonValue = {
+        schema_version: 1,
+        subject: "code-abc",
+        issued_at: "2026-12-11T10:00:00.000Z",
+      };
+      const malformed: readonly JsonValue[] = [
+        "not an object",
+        { ...valid, schema_version: 2 },
+        { ...valid, subject: " " },
+        { ...valid, issued_at: "2026-12-11 10:00" },
+      ];
+      for (const payload of malformed) {
+        assert.throws(() => parseAccessCodeRecord(payload), InvalidAccessCodeRecordError);
+      }
       assert.throws(
-        () => parseAccessCodeRecord({ ...payload, schema_version: 2 } as JsonValue),
+        () => parseAccessCodeRecord({ ...valid, schema_version: 2 }),
         (error: unknown) => error instanceof InvalidAccessCodeRecordError && error.violation.includes("schema_version"),
       );
       assert.throws(
-        () => parseAccessCodeRecord({ ...payload, subject: " " } as JsonValue),
+        () => parseAccessCodeRecord({ ...valid, subject: " " }),
         (error: unknown) => error instanceof InvalidAccessCodeRecordError && error.violation.includes("subject"),
       );
       assert.throws(
-        () => parseAccessCodeRecord({ ...payload, issued_at: "2026-12-11 10:00" } as JsonValue),
+        () => parseAccessCodeRecord({ ...valid, issued_at: "2026-12-11 10:00" }),
         (error: unknown) => error instanceof InvalidAccessCodeRecordError && error.violation.includes("issued_at"),
-      );
-      assert.throws(
-        () => parseAccessCodeRecord("not an object"),
-        (error: unknown) => error instanceof InvalidAccessCodeRecordError,
       );
     });
 
@@ -322,7 +331,14 @@ void describe("access-code credential and user surface", () => {
         : { method, headers: { ...headers, "content-type": "application/json" }, body };
       const response = await fetch(`http://127.0.0.1:${port}${path}`, init);
       const text = await response.text();
-      return { status: response.status, body: text === "" ? undefined : JSON.parse(text) };
+      // The response body is parsed into an explicitly unknown variable,
+      // the http.ts readJsonBody pattern, so no any-typed value flows
+      // through the harness.
+      let parsed: unknown;
+      if (text !== "") {
+        parsed = JSON.parse(text);
+      }
+      return { status: response.status, body: parsed };
     }
 
     void it("serves the consent route and the fourth credential end to end", async () => {
@@ -412,7 +428,7 @@ void describe("access-code credential and user surface", () => {
       }
     });
 
-    void it("exposes the handlers with stable route keys", async () => {
+    void it("exposes the handlers with stable route keys", () => {
       const store = createMemoryStore();
       const config = enabledAuth({});
       const sessions = createSessionStore({ store, ttlSeconds: 3600 });
