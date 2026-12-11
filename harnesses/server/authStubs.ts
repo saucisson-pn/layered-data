@@ -22,6 +22,8 @@ export const DISABLED_AUTH: AuthConfig = {
   publicBaseUrl: undefined,
   cookieSecure: false,
   sessionTtlSeconds: 86400,
+  sharedAccessCode: undefined,
+  adminSubjects: undefined,
 };
 
 /** Fields of testAuthDeps. */
