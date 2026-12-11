@@ -77,6 +77,20 @@ export function storeSlugSource(slug: string): string {
   return source;
 }
 
+/**
+ * The owner segment of a formalism name (rebuild item 30, ADR-0106):
+ * the account's store slug made writable by the .ld grammar. The slug
+ * alphabet is [a-z0-9-], which the grammar writes in an identifier
+ * body; a slug that opens with "-" cannot start an identifier, so the
+ * leading dash becomes "_" - an underscore the slug alphabet never
+ * emits, so the mapping stays injective. Every formalism this account
+ * owns is named `@<subjectNamespace(subject)>/<name>`.
+ */
+export function subjectNamespace(subject: string): string {
+  const slug = storeSlug(subject);
+  return slug.startsWith("-") ? `_${slug.slice(1)}` : slug;
+}
+
 /** Fields of one object-field read on an untrusted payload. */
 interface ReadFieldOptions {
   readonly record: Record<string, unknown>;

@@ -46,8 +46,8 @@ export const LAYER_ROUTE_KEY: RouteKey = "GET /api/layers/:name";
 export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
 export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
 export const REVOKE_ADMIN_USER_ROUTE_KEY: RouteKey = "POST /api/admin/users/revoke";
-/** Route keys of the write API (issue 29). */
-export const PUBLISH_LAYER_ROUTE_KEY: RouteKey = "PUT /api/layers/:name";
+/** Route keys of the write API (issues 29 and 30): the publish path is @owner/name on the wire. */
+export const PUBLISH_LAYER_ROUTE_KEY: RouteKey = "PUT /api/layers/:owner/:name";
 export const GESTURE_ROUTE_KEY: RouteKey = "POST /api/editor-sessions/gesture";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";

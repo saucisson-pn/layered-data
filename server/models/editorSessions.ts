@@ -1,17 +1,19 @@
-import { isLayerName } from "./layers.ts";
-import type { LayerName } from "./layers.ts";
+import { isUserFormalismName } from "../../src/domain/formalismNames.ts";
+import type { FormalismName } from "../../src/domain/formalismNames.ts";
 import { InvalidEditorSessionRecordError } from "./errors.ts";
 import type { JsonValue } from "./json.ts";
 import { NAMESPACE_SEPARATOR, storeKey, storeNamespaceOf } from "./store.ts";
 import type { StoreKey, StoreNamespace } from "./store.ts";
 import { storeSlug } from "./users.ts";
 
-// The editor-session record contract (issue 29): the living additions
-// of one account's editor session as a versioned record of the one
-// StateStore (original ADR-0110, rebuilt per-user: accounts exist
-// since issue 27, so the session is keyed by the authenticated
-// subject instead of shared by the whole workshop). An addition is
-// one drafted layer's complete source block; the version carries the
+// The editor-session record contract (issues 29 and 30): the living
+// additions of one account's editor session as a versioned record
+// of the one StateStore (original ADR-0110, rebuilt per-user:
+// accounts exist since issue 27, so the session is keyed by the
+// authenticated subject instead of shared by the whole workshop). An
+// addition is one drafted formalism's complete source block, named
+// by its full @owner/name (ADR-0106: a draft is born namespaced, so
+// publication never renames it); the version carries the
 // optimistic-locking base of the gesture protocol. Wire field names
 // are snake_case (engineering-rules N8.4); an unknown schema_version
 // is rejected loudly on read (engineering-rules F5), never coerced.
@@ -24,7 +26,7 @@ export const EDITOR_SESSIONS_NAMESPACE: StoreNamespace = storeNamespaceOf("edito
 
 /** One drafted layer of the session: its claimed name and its complete source block. */
 export interface EditorSessionAddition {
-  readonly name: LayerName;
+  readonly name: FormalismName;
   readonly source: string;
 }
 
@@ -98,8 +100,8 @@ export function parseEditorSessionRecord(value: JsonValue): EditorSessionRecord 
     // Justification: the typeof/null/array checks above narrow to a record.
     const addition = rawAddition as Record<string, unknown>;
     const name = readField({ record: addition, field: "name" });
-    if (typeof name !== "string" || !isLayerName(name)) {
-      rejectEditorSession({ payload: rawAddition, violation: "each addition name must be a layer name the grammar can write" });
+    if (typeof name !== "string" || !isUserFormalismName(name)) {
+      rejectEditorSession({ payload: rawAddition, violation: "each addition name must be a user formalism name (@owner/name) the grammar can write" });
     }
     const source = readField({ record: addition, field: "source" });
     if (typeof source !== "string" || source.trim() === "") {

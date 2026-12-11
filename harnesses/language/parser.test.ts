@@ -180,6 +180,17 @@ void describe("parser", () => {
     const { diagnostics } = parseLanguage({ source });
     assert.deepEqual(diagnostics.map((diagnostic) => diagnostic.code), ["nesting-too-deep"]);
   });
+  void it("accepts a namespaced declaration and refuses a malformed one (issue 30, ADR-0106)", () => {
+    const namespaced = parseLanguage({
+      source: "layer @owner/my-layer\n  specification\n    my-layer\n      abstract answer\n",
+    });
+    assert.deepEqual(namespaced.diagnostics, []);
+    assert.deepEqual(namespaced.layers.map((layer) => layer.name), ["@owner/my-layer"]);
+    const bare = parseLanguage({ source: "layer a\n" });
+    assert.deepEqual(bare.layers.map((layer) => layer.name), ["a"]);
+    const malformed = parseLanguage({ source: "layer @owner/\n" });
+    assert.deepEqual(malformed.diagnostics.map((diagnostic) => diagnostic.code), ["layer-name-expected"]);
+  });
   void it("pins the remaining diagnostic codes", () => {
     const cases: [string, string[]][] = [
       ["x a\n", ["layer-expected"]],
