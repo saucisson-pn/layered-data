@@ -314,11 +314,13 @@ void describe("access-code credential and user surface", () => {
       body: string | undefined,
       headers: Record<string, string>,
     ): Promise<{ readonly status: number; readonly body: unknown }> {
-      const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-        method,
-        headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
-        body,
-      });
+      // exactOptionalPropertyTypes: fetch's optional body property
+      // does not admit an explicit undefined, so the body key is set
+      // only when a body exists.
+      const init = body === undefined
+        ? { method, headers }
+        : { method, headers: { ...headers, "content-type": "application/json" }, body };
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, init);
       const text = await response.text();
       return { status: response.status, body: text === "" ? undefined : JSON.parse(text) };
     }
