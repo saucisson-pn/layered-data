@@ -74,8 +74,10 @@ async function bootApp(idp: Awaited<ReturnType<typeof startFakeIdp>>): Promise<B
     publicBaseUrl: undefined,
     cookieSecure: false,
     sessionTtlSeconds: 3600,
+    sharedAccessCode: undefined,
+    adminSubjects: undefined,
   };
-  const checker = createCredentialChecker({ config: auth, jwks, oidc, sessions });
+  const checker = createCredentialChecker({ config: auth, store, jwks, oidc, sessions });
   const routes = buildRouteTable({
     dailyReviewEnabled: true,
     auth,

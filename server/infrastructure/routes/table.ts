@@ -9,13 +9,17 @@ import { createAuthRoutes } from "./auth.ts";
 import type { CreateAuthRoutesOptions } from "./auth.ts";
 import { healthRouteHandler } from "./health.ts";
 import { listReviewVerdictsHandler, recordReviewVerdictHandler } from "./reviewVerdicts.ts";
+import { createAdminRoutes, createUserHandler } from "./users.ts";
 
 // The route table of the app server, built from the resolved config.
 // GET /api/health stays public (the deploy canary reads it); every
 // other /api/* route and /auth/me + /auth/logout run through the
 // credential checker of issue 19 - with AUTH_DISABLED=1 it resolves to
-// the development identity, in production it enforces the three
-// credentials. /auth/login and /auth/callback stay public by design.
+// the development identity, in production it enforces the four
+// credentials (the x-access-code header of issue 28 is the fourth).
+// /auth/login and /auth/callback stay public by design, and so does
+// POST /api/users - the consent account creation of issue 28: the
+// self-chosen access code in its body IS the credential being created.
 // The verdict endpoints additionally sit behind DAILY_REVIEW_ENABLED
 // (issue 08, ADR-0102 draft).
 
@@ -30,6 +34,10 @@ export const LOGIN_ROUTE_KEY: RouteKey = "GET /auth/login";
 export const CALLBACK_ROUTE_KEY: RouteKey = "GET /auth/callback";
 export const ME_ROUTE_KEY: RouteKey = "GET /auth/me";
 export const LOGOUT_ROUTE_KEY: RouteKey = "GET /auth/logout";
+/** Route keys of the user surface (issue 28, ADR-0105 draft). */
+export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
+export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
+export const REVOKE_ADMIN_USER_ROUTE_KEY: RouteKey = "POST /api/admin/users/revoke";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
@@ -94,6 +102,10 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
   routes.set(CALLBACK_ROUTE_KEY, authHandlers.callback);
   routes.set(ME_ROUTE_KEY, protect(authHandlers.me, checker));
   routes.set(LOGOUT_ROUTE_KEY, protect(authHandlers.logout, checker));
+  routes.set(CREATE_USER_ROUTE_KEY, createUserHandler);
+  const adminHandlers = createAdminRoutes({ config: auth });
+  routes.set(LIST_ADMIN_USERS_ROUTE_KEY, protect(adminHandlers.listUsers, checker));
+  routes.set(REVOKE_ADMIN_USER_ROUTE_KEY, protect(adminHandlers.revokeUser, checker));
   if (options.dailyReviewEnabled) {
     // The first routes that need the rate limit (issue 25): the two
     // verdict endpoints share one per-identity budget for their scope.

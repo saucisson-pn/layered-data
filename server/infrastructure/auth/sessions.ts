@@ -52,7 +52,7 @@ export function parseSessionRecord(raw: JsonValue): SessionRecord | undefined {
     return undefined;
   }
   const via = identityRecord.via;
-  if (via !== "session" && via !== "jwt" && via !== "pat") {
+  if (via !== "session" && via !== "jwt" && via !== "pat" && via !== "access-code") {
     return undefined;
   }
   return {

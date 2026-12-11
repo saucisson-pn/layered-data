@@ -29,8 +29,8 @@ export interface AuthIdentity {
   readonly subject: string;
   readonly name: string | undefined;
   readonly email: string | undefined;
-  /** Which credential produced the identity: session, jwt or pat. */
-  readonly via: "session" | "jwt" | "pat";
+  /** Which credential produced the identity: session, jwt, pat or access-code. */
+  readonly via: "session" | "jwt" | "pat" | "access-code";
 }
 
 /** The raw claims of a JWT, as decoded and shape-validated. */

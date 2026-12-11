@@ -165,6 +165,34 @@ void describe("auth config", () => {
     assert.equal(config.auth.disabled, true);
     assert.equal(config.auth.issuer, undefined);
   });
+
+  void it("parses the shared access code and the admin subjects override of issue 28", () => {
+    const withOverrides = loadConfig({
+      env: { ...AUTH_ENV, ACCESS_CODE: "atelier-partage", ADMIN_SUBJECTS: "alice, bob,, carol" },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.equal(withOverrides.auth.sharedAccessCode, "atelier-partage");
+    assert.deepEqual(withOverrides.auth.adminSubjects, ["alice", "bob", "carol"]);
+    const withoutOverrides = loadConfig({ env: { ...AUTH_ENV }, defaults: { staticRoot: "/dist" } });
+    assert.equal(withoutOverrides.auth.sharedAccessCode, undefined);
+    assert.equal(withoutOverrides.auth.adminSubjects, undefined);
+    // The overrides are parsed in the disabled branch too: the values
+    // are inert there (the checker bypasses every credential), but the
+    // config shape stays uniform.
+    const disabled = loadConfig({
+      env: { AUTH_DISABLED: "1", ACCESS_CODE: "atelier-partage", ADMIN_SUBJECTS: "alice" },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.equal(disabled.auth.sharedAccessCode, "atelier-partage");
+    assert.deepEqual(disabled.auth.adminSubjects, ["alice"]);
+    // An ADMIN_SUBJECTS value with no entry left after trimming means
+    // no override at all, not an empty array.
+    const emptySubjects = loadConfig({
+      env: { ...AUTH_ENV, ADMIN_SUBJECTS: " , " },
+      defaults: { staticRoot: "/dist" },
+    });
+    assert.equal(emptySubjects.auth.adminSubjects, undefined);
+  });
 });
 
 void describe("rate-limit config (issue 25)", () => {

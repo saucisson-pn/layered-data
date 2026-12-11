@@ -25,6 +25,8 @@ const CONFIG: AuthConfig = {
   publicBaseUrl: "https://app.example",
   cookieSecure: false,
   sessionTtlSeconds: 3600,
+  sharedAccessCode: undefined,
+  adminSubjects: undefined,
 };
 
 function fakeJwks(): JwksClient {

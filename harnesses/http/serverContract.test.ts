@@ -97,8 +97,10 @@ async function bootContractServer(options: BootContractServerOptions): Promise<C
     publicBaseUrl: undefined,
     cookieSecure: false,
     sessionTtlSeconds: 3600,
+    sharedAccessCode: undefined,
+    adminSubjects: undefined,
   };
-  const checker = createCredentialChecker({ config: auth, jwks, oidc, sessions });
+  const checker = createCredentialChecker({ config: auth, store, jwks, oidc, sessions });
   const server = createAppServer({
     routes: buildRouteTable({
       dailyReviewEnabled: true,
@@ -158,7 +160,7 @@ void describe("the server contract (issue 26)", () => {
       assert.deepEqual(JSON.parse(anonymous.body), {
         error: {
           code: "unauthorized",
-          message: "no acceptable credential: sid cookie, Bearer JWT or Bearer PAT required",
+          message: "no acceptable credential: sid cookie, Bearer JWT, Bearer PAT or x-access-code header required",
         },
       });
     });

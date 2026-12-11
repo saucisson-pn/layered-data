@@ -45,7 +45,7 @@ if (!config.auth.disabled && config.auth.issuer !== undefined) {
     oidc = createOidcClient({ jwks, clientId, clientSecret, apiClientId, apiClientSecret });
   }
 }
-const checker = createCredentialChecker({ config: config.auth, jwks, oidc, sessions });
+const checker = createCredentialChecker({ config: config.auth, store, jwks, oidc, sessions });
 // The per-identity rate limiter over the same store as every other
 // server-side state: durable and shared across instances (issue 25).
 const rateLimiter = createRateLimiter({

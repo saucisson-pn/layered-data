@@ -14,6 +14,8 @@ export type HttpErrorCode =
   | "invalid-verdict"
   | "verdict-already-recorded"
   | "invalid-pagination"
+  | "invalid-account"
+  | "access-code-taken"
   | "unauthorized"
   | "rate-limited"
   | "internal";
@@ -236,5 +238,43 @@ export class InvalidLayerOwnershipError extends Error {
     super(`invalid layer ownership: ${fields.violation}`, { cause: fields.cause });
     this.name = "InvalidLayerOwnershipError";
     this.violation = fields.violation;
+  }
+}
+
+/** Fields of an InvalidAccessCodeRecordError. */
+export interface InvalidAccessCodeRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when an access-code record fails contract validation at the boundary. */
+export class InvalidAccessCodeRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidAccessCodeRecordFields) {
+    super(`invalid access code record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidAccessCodeRecordError";
+    this.violation = fields.violation;
+  }
+}
+
+/** Fields of an AccessCodeTakenError. */
+export interface AccessCodeTakenFields {
+  readonly accessCodeHash: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when creating an account behind an access code that already has one (append-only codes). */
+export class AccessCodeTakenError extends Error {
+  readonly accessCodeHash: string;
+
+  /** @param fields named fields: the already-taken code's hash, optional cause */
+  constructor(fields: AccessCodeTakenFields) {
+    // The hash is a credential: it never enters the message or the logs.
+    super("the access code is already taken", { cause: fields.cause });
+    this.name = "AccessCodeTakenError";
+    this.accessCodeHash = fields.accessCodeHash;
   }
 }
