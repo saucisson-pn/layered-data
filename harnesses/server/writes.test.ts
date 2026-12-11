@@ -4,37 +4,58 @@ import { createMemoryStore } from "../../server/infrastructure/store/memory.ts";
 import { applyGesture, publishLayer } from "../../server/services/writes.ts";
 import { layerOwnershipStoreKey } from "../../server/models/users.ts";
 import { sharedLayerStoreKey } from "../../server/models/sharedLayers.ts";
-import { layerName } from "../../server/models/layers.ts";
-import { editorSessionStoreKey } from "../../server/models/editorSessions.ts";
+import { editorSessionStoreKey, parseEditorSessionRecord } from "../../server/models/editorSessions.ts";
+import { parseSharedLayerRecord } from "../../server/models/sharedLayers.ts";
+import { InvalidEditorSessionRecordError, InvalidSharedLayerRecordError } from "../../server/models/errors.ts";
+import { asLayerName } from "../../src/domain/identifiers.ts";
+import type { LayerName } from "../../src/domain/identifiers.ts";
+import { splitUserFormalismName, userFormalismName } from "../../src/domain/formalismNames.ts";
 
-// Anchor tests of the write acts (issue 29): the ownership claim is
-// the setIfAbsent atomic (the first writer of a name owns it), a
-// refused staging never leaves a claimed-but-empty name behind, the
-// act itself refuses the built-in signature (defense in depth,
-// original ADR-0103 decision 4), and the session gesture moves the
-// version under its optimistic base. All over a real in-memory
-// StateStore, the same contract the durable store implements.
+// Anchor tests of the write acts (issues 29 and 30): the ownership
+// claim is the setIfAbsent atomic (the first writer of a name owns
+// it), a refused staging never leaves a claimed-but-empty name
+// behind, the act itself refuses the built-in signature (defense in
+// depth, original ADR-0103 decision 4), the act derives the owner
+// namespace from the authenticated subject itself so a source writing
+// outside the caller's namespace is refused (ADR-0106), and the
+// session gesture moves the version under its optimistic base. All
+// over a real in-memory StateStore, the same contract the durable
+// store implements.
 
 /** The fixed instant of the store writes, so records are comparable. */
 const NOW = "2026-12-11T15:00:00.000Z";
 
-/** The built-in signature of the tests. */
-const READONLY_LAYER_NAMES = ["alpha", "record"].map(layerName);
+/** The built-in signature of the tests (synthetic where namespaced, see below). */
+const READONLY_LAYER_NAMES: readonly LayerName[] = [asLayerName("alpha"), asLayerName("record")];
+
 const NOOP_LOGGER: (level: "DEBUG", event: string, fields: Record<string, unknown>) => void = () => {};
 
-/** A source block that writes exactly one well-formed layer. */
-function layerSource(name: string): string {
-  return `layer ${name}\n  specification\n    ${name}\n      abstract answer\n`;
+/** The formalism names of the tests, composed the one legal way. */
+const ALICE_LAYER = userFormalismName({ owner: "alice", layer: "my-layer" });
+const BOB_LAYER = userFormalismName({ owner: "bob", layer: "my-layer" });
+const ALICE_DRAFT_ONE = userFormalismName({ owner: "alice", layer: "draft-one" });
+const ALICE_DRAFT_TWO = userFormalismName({ owner: "alice", layer: "draft-two" });
+
+/**
+ * A source block that writes exactly one well-formed layer: the
+ * declaration carries the full formalism name (`@owner/name` for a
+ * user formalism), the specification member carries the name segment
+ * alone, the way the built-in corpus writes its bare names.
+ */
+function layerSource(formalismName: string): string {
+  const segments = splitUserFormalismName(formalismName);
+  const member = segments === null ? formalismName : segments.layer;
+  return `layer ${formalismName}\n  specification\n    ${member}\n      abstract answer\n`;
 }
 
-void describe("the write acts (issue 29)", () => {
+void describe("the write acts (issues 29 and 30)", () => {
   void describe("publishLayer", () => {
-    void it("claims an unowned name atomically and writes the layer record", async () => {
+    void it("claims an unowned formalism atomically and writes the layer record", async () => {
       const store = createMemoryStore();
       const outcome = await publishLayer({
         store,
-        name: layerName("my-layer"),
-        source: layerSource("my-layer"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
         ownerSubject: "alice",
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -43,18 +64,18 @@ void describe("the write acts (issue 29)", () => {
       assert.equal(outcome.outcome, "written");
       // Justification: the outcome check above narrowed the union.
       assert.equal((outcome as { created: boolean }).created, true);
-      const ownership = await store.get(layerOwnershipStoreKey("my-layer"));
+      const ownership = await store.get(layerOwnershipStoreKey("@alice/my-layer"));
       assert.ok(ownership !== undefined);
-      const record = await store.get(sharedLayerStoreKey(layerName("my-layer")));
+      const record = await store.get(sharedLayerStoreKey(ALICE_LAYER));
       assert.ok(record !== undefined);
     });
 
-    void it("lets the owner replace the layer without a new claim", async () => {
+    void it("lets the owner replace the formalism without a new claim", async () => {
       const store = createMemoryStore();
       const first = await publishLayer({
         store,
-        name: layerName("my-layer"),
-        source: layerSource("my-layer"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
         ownerSubject: "alice",
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -63,8 +84,8 @@ void describe("the write acts (issue 29)", () => {
       assert.equal(first.outcome, "written");
       const second = await publishLayer({
         store,
-        name: layerName("my-layer"),
-        source: layerSource("my-layer"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
         ownerSubject: "alice",
         now: "2026-12-11T15:01:00.000Z",
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -72,26 +93,32 @@ void describe("the write acts (issue 29)", () => {
       });
       assert.equal(second.outcome, "written");
       // Justification: the outcome check above narrowed the union.
-      const written = second as { created: boolean; record: { updatedAt: string } };
+      const written = second as { created: boolean; record: { updatedAt: string; status: string } };
       assert.equal(written.created, false);
       assert.equal(written.record.updatedAt, "2026-12-11T15:01:00.000Z");
+      assert.equal(written.record.status, "draft");
     });
 
-    void it("refuses another account's layer and writes nothing", async () => {
+    void it("refuses another account's formalism and writes nothing", async () => {
       const store = createMemoryStore();
       await publishLayer({
         store,
-        name: layerName("my-layer"),
-        source: layerSource("my-layer"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
         ownerSubject: "alice",
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
         logger: NOOP_LOGGER,
       });
+      // A mis-wired caller: bob asks for alice's formalism while his
+      // source stays inside his own namespace (the act's contract
+      // says the source writes the named formalism; the act itself
+      // judges only the namespace, so this pin keeps the last door
+      // honest). The staging passes for bob, the claim does not.
       const outcome = await publishLayer({
         store,
-        name: layerName("my-layer"),
-        source: layerSource("my-layer"),
+        name: ALICE_LAYER,
+        source: layerSource("@bob/other"),
         ownerSubject: "bob",
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -100,19 +127,25 @@ void describe("the write acts (issue 29)", () => {
       assert.equal(outcome.outcome, "owned-by-another");
       // Justification: the outcome check above narrowed the union.
       assert.equal((outcome as { ownerSubject: string }).ownerSubject, "alice");
-      const ownership = await store.get(layerOwnershipStoreKey("my-layer"));
+      const ownership = await store.get(layerOwnershipStoreKey("@alice/my-layer"));
       assert.ok(ownership !== undefined);
+      const record = await store.get(sharedLayerStoreKey(ALICE_LAYER));
+      assert.ok(record !== undefined);
     });
 
     void it("refuses the built-in signature itself, whatever the caller judged (defense in depth)", async () => {
       const store = createMemoryStore();
       const outcome = await publishLayer({
         store,
-        name: layerName("alpha"),
-        source: layerSource("alpha"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
         ownerSubject: "alice",
         now: NOW,
-        readonlyLayerNames: READONLY_LAYER_NAMES,
+        // Synthetic signature on purpose: after ADR-0106 a wired
+        // built-in is bare and can never equal a namespaced claim;
+        // the act still refuses the signature (original ADR-0103
+        // decision 4) and this pin keeps that refusal honest.
+        readonlyLayerNames: [asLayerName("@alice/my-layer")],
         logger: NOOP_LOGGER,
       });
       assert.equal(outcome.outcome, "refused");
@@ -120,15 +153,34 @@ void describe("the write acts (issue 29)", () => {
       const verdicts = (outcome as { verdicts: readonly { code: string; layer?: string }[] }).verdicts;
       assert.deepEqual(verdicts.map((verdict) => verdict.code), ["built-in-occupied"]);
       // The act never wrote: no claim, no record.
-      assert.equal(await store.get(layerOwnershipStoreKey("alpha")), undefined);
-      assert.equal(await store.get(sharedLayerStoreKey(layerName("alpha"))), undefined);
+      assert.equal(await store.get(layerOwnershipStoreKey("@alice/my-layer")), undefined);
+      assert.equal(await store.get(sharedLayerStoreKey(ALICE_LAYER)), undefined);
+    });
+
+    void it("refuses a source claiming a bare name, outside any namespace (ADR-0106)", async () => {
+      const store = createMemoryStore();
+      const outcome = await publishLayer({
+        store,
+        name: ALICE_LAYER,
+        source: layerSource("my-layer"),
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "refused");
+      // Justification: the outcome check above narrowed the union.
+      const verdicts = (outcome as { verdicts: readonly { code: string }[] }).verdicts;
+      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["namespace-refused"]);
+      assert.equal(await store.get(layerOwnershipStoreKey("@alice/my-layer")), undefined);
+      assert.equal(await store.get(sharedLayerStoreKey(ALICE_LAYER)), undefined);
     });
 
     void it("never leaves a claimed-but-empty name behind a refused staging", async () => {
       const store = createMemoryStore();
       const outcome = await publishLayer({
         store,
-        name: layerName("my-layer"),
+        name: ALICE_LAYER,
         source: "layer\n",
         ownerSubject: "alice",
         now: NOW,
@@ -136,8 +188,8 @@ void describe("the write acts (issue 29)", () => {
         logger: NOOP_LOGGER,
       });
       assert.equal(outcome.outcome, "refused");
-      assert.equal(await store.get(layerOwnershipStoreKey("my-layer")), undefined);
-      assert.equal(await store.get(sharedLayerStoreKey(layerName("my-layer"))), undefined);
+      assert.equal(await store.get(layerOwnershipStoreKey("@alice/my-layer")), undefined);
+      assert.equal(await store.get(sharedLayerStoreKey(ALICE_LAYER)), undefined);
     });
   });
 
@@ -147,8 +199,8 @@ void describe("the write acts (issue 29)", () => {
       const outcome = await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-one"),
-        source: layerSource("draft-one"),
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@alice/draft-one"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -158,7 +210,7 @@ void describe("the write acts (issue 29)", () => {
       // Justification: the outcome check above narrowed the union.
       const record = (outcome as { record: { version: number; additions: readonly { name: string }[] } }).record;
       assert.equal(record.version, 1);
-      assert.deepEqual(record.additions.map((addition) => addition.name), ["draft-one"]);
+      assert.deepEqual(record.additions.map((addition) => addition.name), ["@alice/draft-one"]);
       const stored = await store.get(editorSessionStoreKey("alice"));
       assert.ok(stored !== undefined);
     });
@@ -168,8 +220,8 @@ void describe("the write acts (issue 29)", () => {
       await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-one"),
-        source: layerSource("draft-one"),
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@alice/draft-one"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -178,8 +230,8 @@ void describe("the write acts (issue 29)", () => {
       await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-two"),
-        source: layerSource("draft-two"),
+        name: ALICE_DRAFT_TWO,
+        source: layerSource("@alice/draft-two"),
         baseVersion: 1,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -188,8 +240,8 @@ void describe("the write acts (issue 29)", () => {
       const outcome = await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-one"),
-        source: layerSource("draft-one"),
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@alice/draft-one"),
         baseVersion: 2,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -199,7 +251,7 @@ void describe("the write acts (issue 29)", () => {
       // Justification: the outcome check above narrowed the union.
       const record = (outcome as { record: { version: number; additions: readonly { name: string }[] } }).record;
       assert.equal(record.version, 3);
-      assert.deepEqual(record.additions.map((addition) => addition.name), ["draft-two", "draft-one"]);
+      assert.deepEqual(record.additions.map((addition) => addition.name), ["@alice/draft-two", "@alice/draft-one"]);
     });
 
     void it("answers a stale base with a conflict carrying the current snapshot", async () => {
@@ -207,8 +259,8 @@ void describe("the write acts (issue 29)", () => {
       await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-one"),
-        source: layerSource("draft-one"),
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@alice/draft-one"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -217,8 +269,8 @@ void describe("the write acts (issue 29)", () => {
       const outcome = await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-two"),
-        source: layerSource("draft-two"),
+        name: ALICE_DRAFT_TWO,
+        source: layerSource("@alice/draft-two"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -228,12 +280,12 @@ void describe("the write acts (issue 29)", () => {
       // Justification: the outcome check above narrowed the union.
       const record = (outcome as { record: { version: number } }).record;
       assert.equal(record.version, 1);
-      // The session record did not move.
+      // The session record did not move: the stale base conflicts again.
       const outcomeAgain = await applyGesture({
         store,
         subject: "alice",
-        name: layerName("draft-two"),
-        source: layerSource("draft-two"),
+        name: ALICE_DRAFT_TWO,
+        source: layerSource("@alice/draft-two"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -242,13 +294,33 @@ void describe("the write acts (issue 29)", () => {
       assert.equal(outcomeAgain.outcome, "conflict");
     });
 
-    void it("refuses a gesture aimed at a built-in layer (defense in depth)", async () => {
+    void it("refuses a gesture aimed at a signature name (defense in depth)", async () => {
       const store = createMemoryStore();
       const outcome = await applyGesture({
         store,
         subject: "alice",
-        name: layerName("record"),
-        source: layerSource("record"),
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        baseVersion: 0,
+        now: NOW,
+        // Synthetic signature, same as the publish pin.
+        readonlyLayerNames: [asLayerName("@alice/my-layer")],
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "refused");
+      // Justification: the outcome check above narrowed the union.
+      const verdicts = (outcome as { verdicts: readonly { code: string }[] }).verdicts;
+      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["built-in-edited"]);
+      assert.equal(await store.get(editorSessionStoreKey("alice")), undefined);
+    });
+
+    void it("refuses a gesture whose source claims another namespace", async () => {
+      const store = createMemoryStore();
+      const outcome = await applyGesture({
+        store,
+        subject: "alice",
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@bob/draft-one"),
         baseVersion: 0,
         now: NOW,
         readonlyLayerNames: READONLY_LAYER_NAMES,
@@ -257,8 +329,95 @@ void describe("the write acts (issue 29)", () => {
       assert.equal(outcome.outcome, "refused");
       // Justification: the outcome check above narrowed the union.
       const verdicts = (outcome as { verdicts: readonly { code: string }[] }).verdicts;
-      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["built-in-edited"]);
+      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["namespace-refused"]);
       assert.equal(await store.get(editorSessionStoreKey("alice")), undefined);
+    });
+
+    void it("keeps one session per subject, never shared", async () => {
+      const store = createMemoryStore();
+      await applyGesture({
+        store,
+        subject: "alice",
+        name: ALICE_DRAFT_ONE,
+        source: layerSource("@alice/draft-one"),
+        baseVersion: 0,
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      const bobOutcome = await applyGesture({
+        store,
+        subject: "bob",
+        name: BOB_LAYER,
+        source: layerSource("@bob/my-layer"),
+        baseVersion: 0,
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(bobOutcome.outcome, "applied");
+      // Justification: the outcome check above narrowed the union.
+      const record = (bobOutcome as { record: { version: number; additions: readonly { name: string }[] } }).record;
+      assert.equal(record.version, 1);
+      assert.deepEqual(record.additions.map((addition) => addition.name), ["@bob/my-layer"]);
+      const aliceSession = await store.get(editorSessionStoreKey("alice"));
+      assert.ok(aliceSession !== undefined);
+      const aliceParsed = parseEditorSessionRecord(aliceSession);
+      assert.deepEqual(aliceParsed.additions.map((addition) => addition.name), ["@alice/draft-one"]);
+    });
+  });
+
+  void describe("the record contracts' version 1 read path (issue 30)", () => {
+    void it("reads a version 1 shared-layer record as a draft", () => {
+      const parsed = parseSharedLayerRecord({
+        schema_version: 1,
+        name: "my-layer",
+        owner_subject: "alice",
+        source: "layer my-layer\n",
+        updated_at: "2026-12-11T00:00:00.000Z",
+      });
+      assert.equal(parsed.status, "draft");
+      // The v1 bare name is upgraded: namespaced under the owner's own namespace.
+      assert.equal(parsed.name, "@alice/my-layer");
+      assert.equal(parsed.schemaVersion, 2);
+    });
+
+    void it("reads a version 1 session record with bare addition names", () => {
+      const parsed = parseEditorSessionRecord({
+        schema_version: 1,
+        subject: "alice",
+        version: 0,
+        additions: [{ name: "draft-one", source: "layer draft-one\n" }],
+        updated_at: "2026-12-11T00:00:00.000Z",
+      });
+      // The v1 bare addition name is upgraded: namespaced under the session owner's namespace.
+      assert.deepEqual(parsed.additions.map((addition) => addition.name), ["@alice/draft-one"]);
+    });
+
+    void it("still rejects an unknown schema version loudly on both contracts", () => {
+      assert.throws(
+        () =>
+          parseSharedLayerRecord({
+            schema_version: 3,
+            name: "@alice/my-layer",
+            owner_subject: "alice",
+            status: "draft",
+            source: "layer @alice/my-layer\n",
+            updated_at: "2026-12-11T00:00:00.000Z",
+          }),
+        InvalidSharedLayerRecordError,
+      );
+      assert.throws(
+        () =>
+          parseEditorSessionRecord({
+            schema_version: 3,
+            subject: "alice",
+            version: 0,
+            additions: [],
+            updated_at: "2026-12-11T00:00:00.000Z",
+          }),
+        InvalidEditorSessionRecordError,
+      );
     });
   });
 });
