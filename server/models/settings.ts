@@ -37,6 +37,15 @@ export const AUTH_FLAG_ON = "1";
 /** Default session inactivity TTL, in seconds (24 h). */
 export const DEFAULT_SESSION_TTL_SECONDS = 86400;
 
+// The rate-limit block (issue 25): per-identity counters on the API
+// routes that need them, through the state store. Two knobs, both
+// overridable in the environment: the per-window budget of one identity
+// on one limited route, and the fixed-window length.
+/** Default per-identity budget of one limited route, per window. */
+export const DEFAULT_RATE_LIMIT_MAX = 120;
+/** Default rate-limit window, in seconds. */
+export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
+
 /** A validated bind host, produced by hostAddress only. */
 export type Host = string & { readonly __host: "Host" };
 
@@ -71,6 +80,14 @@ export interface AuthConfig {
   readonly sessionTtlSeconds: number;
 }
 
+/** The resolved rate-limit configuration (issue 25). */
+export interface RateLimitConfig {
+  /** How many requests one identity may spend per window on one limited route. */
+  readonly limit: number;
+  /** The fixed-window length, in seconds. */
+  readonly windowSeconds: number;
+}
+
 /** Resolved server configuration. */
 export interface ServerConfig {
   readonly host: Host;
@@ -79,6 +96,7 @@ export interface ServerConfig {
   readonly databaseUrl: ParsedDatabaseUrl | undefined;
   readonly dailyReviewEnabled: boolean;
   readonly auth: AuthConfig;
+  readonly rateLimit: RateLimitConfig;
 }
 
 /** Fields of loadConfig: the environment and the caller-supplied defaults. */
@@ -131,6 +149,18 @@ export function loadConfig(options: LoadConfigOptions): ServerConfig {
     databaseUrl,
     dailyReviewEnabled: rawDailyReview === DAILY_REVIEW_FLAG_ON,
     auth,
+    rateLimit: {
+      limit: parsePositiveInteger({
+        name: "RATE_LIMIT_MAX",
+        raw: env.RATE_LIMIT_MAX,
+        fallback: DEFAULT_RATE_LIMIT_MAX,
+      }),
+      windowSeconds: parsePositiveInteger({
+        name: "RATE_LIMIT_WINDOW_SECONDS",
+        raw: env.RATE_LIMIT_WINDOW_SECONDS,
+        fallback: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+      }),
+    },
   };
 }
 
@@ -277,4 +307,27 @@ function parseSessionTtl(raw: string | undefined): number {
     throw new InvalidConfigError({ name: "AUTH_SESSION_TTL_SECONDS", value: raw });
   }
   return ttl;
+}
+
+/** Fields of parsePositiveInteger. */
+interface ParsePositiveIntegerOptions {
+  readonly name: string;
+  readonly raw: string | undefined;
+  readonly fallback: number;
+}
+
+/**
+ * Parses an optional positive-integer override, falling back to the
+ * default when absent. The strict digits-only parse rejects "5e2" and
+ * "10abc" instead of truncating them (issue 25 knobs).
+ */
+function parsePositiveInteger(options: ParsePositiveIntegerOptions): number {
+  const { name, raw, fallback } = options;
+  if (raw === undefined) {
+    return fallback;
+  }
+  if (!/^\d+$/.test(raw) || Number.parseInt(raw, 10) <= 0) {
+    throw new InvalidConfigError({ name, value: raw });
+  }
+  return Number.parseInt(raw, 10);
 }
