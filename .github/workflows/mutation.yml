@@ -93,6 +93,31 @@ jobs:
       - name: Run the kernel mutation group (real mutants, real tests)
         run: npm run mutate -- kernel
 
+  mutate-classifier:
+    name: classifier mutation run (the version classifier issue)
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: daily
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install the locked npm graph
+        run: npm ci
+
+      # The dedicated classifier gate: one safety-critical file, one
+      # judge, every mutant killed - the measured floor is documented
+      # in harnesses/mutation/mutate.ts, never weakened.
+      - name: Run the classifier mutation group (real mutants, real tests)
+        run: npm run mutate -- classifier
+
   mutate-app:
     name: product mutation run (issue 03)
     needs: gate
