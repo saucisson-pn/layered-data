@@ -15,6 +15,7 @@ import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ToastCode } from "../../src/models/toast.ts";
 import type { ModelEditorSessionPort } from "../../src/services/modelEditorSession.ts";
+import type { LanguageController } from "../../src/services/language.ts";
 import type { AuthState } from "../../src/models/auth.ts";
 import type { ReactElement } from "react";
 
@@ -532,6 +533,55 @@ void describe("the editor page (item 41)", () => {
       // static render): the honest loading state, no form, no canvas.
       assert.ok(markup.includes('data-testid="loading-state"'));
       assert.ok(!markup.includes('data-testid="editor-canvas"'), `no canvas before the session resumes, got: ${markup}`);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+void describe("the preferences page (item 46)", () => {
+  /** Loads one page component through Vite SSR and renders it statically. */
+  async function renderPage(options: { readonly server: ViteDevServer; readonly path: string; readonly name: string; readonly props: Record<string, unknown> }): Promise<string> {
+    const module = (await options.server.ssrLoadModule(resolve(options.path))) as Record<string, (props: Record<string, unknown>) => ReactElement>;
+    const component = module[options.name] as (props: Record<string, unknown>) => ReactElement;
+    return renderToStaticMarkup(createElement(component, options.props));
+  }
+
+  /** A language controller stub: English, recording nothing (static render). */
+  const STUB_LANGUAGE: LanguageController = {
+    getLanguage: () => "en",
+    setLanguage: () => {},
+  };
+
+  void it("asks an anonymous visitor to sign in, in English and in French", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const anonymous: AuthState = { kind: "anonymous" };
+      const markup = await renderPage({ server, path: "src/presentation/pages/PreferencesPage.tsx", name: "PreferencesPage", props: { auth: anonymous, language: STUB_LANGUAGE, theme: STUB_THEME } });
+      assert.ok(markup.includes('data-testid="preferences-page"'), `expected the preferences page, got: ${markup}`);
+      assert.ok(markup.includes("Sign in to set your preferences."), `expected the English prompt, got: ${markup}`);
+      await instance.changeLanguage("fr");
+      const french = await renderPage({ server, path: "src/presentation/pages/PreferencesPage.tsx", name: "PreferencesPage", props: { auth: anonymous, language: STUB_LANGUAGE, theme: STUB_THEME } });
+      assert.ok(french.includes("Connectez-vous pour régler vos préférences."), `expected the French prompt, got: ${french}`);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the language choices and the theme picker for the signed-in visitor", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const authenticated: AuthState = { kind: "authenticated", subject: "alice", name: undefined };
+      const markup = await renderPage({ server, path: "src/presentation/pages/PreferencesPage.tsx", name: "PreferencesPage", props: { auth: authenticated, language: STUB_LANGUAGE, theme: STUB_THEME } });
+      assert.ok(markup.includes('data-testid="preferences-page"'));
+      // The two language radios, each named in its own tongue.
+      assert.ok(markup.includes('type="radio"'), `expected the language radios, got: ${markup}`);
+      assert.ok(markup.includes(">English<") && markup.includes(">Français<"));
+      // The shared theme picker rides the page.
+      assert.ok(markup.includes('data-testid="theme-picker"'), `expected the shared theme picker, got: ${markup}`);
     } finally {
       await server.close();
     }
