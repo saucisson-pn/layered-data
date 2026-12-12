@@ -18,13 +18,14 @@ import { promisify } from "node:util";
 //   node harnesses/mutation/mutate.ts [kernel|app]
 //
 // The groups own their judges: the kernel (src/domain) is judged by
-// the three specification wrappers (the executable specification
-// of items 12 to 16), the application layers (src/models,
-// src/services) by the whole product suite. The kernel threshold is
-// measured, not invented: the score below the constant was measured
-// over the whole src/domain tree at the head that introduced the
-// group, and the threshold stands at the measured floor - never
-// weakened to pass (issue 17).
+// the specification wrappers and the domain judges (the executable
+// specification of items 12 to 16, the versioning and re-pin
+// judges of the versioning milestone), the application layers
+// (src/models, src/services) by the whole product suite. The kernel
+// threshold is measured, not invented: the score below the constant
+// was measured over the whole src/domain tree at the head that
+// introduced the group, and the threshold stands at the measured
+// floor - never weakened to pass (issue 17).
 
 const run = promisify(execFile);
 const ROOT = new URL("../../", import.meta.url).pathname;
@@ -112,6 +113,7 @@ const GROUPS: readonly TargetGroup[] = [
       "harnesses/language/language.test.ts",
       "harnesses/domain/versionClassifier.test.ts",
       "harnesses/domain/versioning.test.ts",
+      "harnesses/domain/repin.test.ts",
     ],
     threshold: KERNEL_THRESHOLD,
     suiteTimeoutMs: 120_000,
