@@ -200,7 +200,7 @@ void describe("HTTP server hardening (issue 24)", () => {
     assert.equal(Object.keys(SECURITY_HEADERS).length, 4);
     assert.equal(
       SECURITY_HEADERS["content-security-policy"],
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
     const result = await probe({ port, path: "/api/health" });
     assert.equal(result.headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
