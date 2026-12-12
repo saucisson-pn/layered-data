@@ -55,7 +55,9 @@
     "filiation": "Filiation",
     "tutorial": "Tutoriel",
     "views": "Vues",
-    "install": "Installation"
+    "install": "Installation",
+    "workshop": "Atelier",
+    "editor": "Éditeur"
   },
   "landing": {
     "tagline": "Des formalismes et des modèles en données en couches - le raffinement, l'héritage, la première définition l'emporte.",
@@ -140,5 +142,54 @@
       "title": "Extension VS Code",
       "pending": "L'extension .ld - la grammaire TextMate, son harnais sur le corpus et le .vsix téléchargeable - arrive avec un item ultérieur de ce jalon ; cette page la servira alors."
     }
+  },
+  "workshop": {
+    "title": "L'atelier",
+    "sign-in-required": "Connectez-vous pour travailler dans l'atelier.",
+    "error": "Les formalismes partagés n'ont pas pu être chargés.",
+    "retry": "Réessayer",
+    "layers": {
+      "panel": "1 · Les couches",
+      "counts": "{{builtins}} couches intégrées · {{shared}} formalismes partagés",
+      "failures": "Échecs de chargement :",
+      "parse-failures": "Sources illisibles :"
+    },
+    "formalism": {
+      "panel": "2 · Le formalisme",
+      "refines": "Raffine (déclaré)",
+      "source": "Source"
+    },
+    "flat": {
+      "panel": "3 · Les données aplaties",
+      "back": "Retour",
+      "key": "Clé",
+      "value": "Valeur",
+      "winner": "Gagnant",
+      "empty": "Aucune clé visible à cette adresse."
+    },
+    "mechanism": {
+      "panel": "4 · Le mécanisme",
+      "empty": "Choisissez une clé dans les données aplaties.",
+      "source": "Source",
+      "raw": "Valeur brute",
+      "closure": "La fermeture (repli)",
+      "statuses": {
+        "provides": "fournit",
+        "transparent": "transparent",
+        "absent": "absent"
+      },
+      "status-col": "Statut"
+    },
+    "cascade": {
+      "panel": "5 · La cascade de résolution",
+      "empty": "La cascade se remplit au fil de la marche.",
+      "chain": "Types raffinés",
+      "no-chain": "Aucun raffinement déclaré à cette adresse."
+    }
+  },
+  "editor": {
+    "title": "L'éditeur",
+    "intro": "L'éditeur graphique de modèles : dessinez un modèle de n'importe quel formalisme, déplacez-le sur un canevas pleine page, et laissez l'atelier le valider pendant l'édition.",
+    "later": "L'éditeur arrive plus loin dans ce jalon (la palette, le canevas et la session partagée reprise) ; l'atelier lit déjà chaque formalisme aujourd'hui."
   }
 }

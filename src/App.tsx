@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
 import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
+import type { SharedLayersSource } from "./services/workshopLayers.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -29,6 +30,8 @@ import { FiliationPage } from "./presentation/pages/FiliationPage.tsx";
 import { TutorialPage } from "./presentation/pages/TutorialPage.tsx";
 import { ViewsPage } from "./presentation/pages/ViewsPage.tsx";
 import { InstallPage } from "./presentation/pages/InstallPage.tsx";
+import { WorkshopPage } from "./presentation/pages/WorkshopPage.tsx";
+import { EditorPage } from "./presentation/pages/EditorPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 
 // Root component of the app shell. Its copy is localized through the
@@ -48,6 +51,7 @@ export interface AppProps {
   readonly authProbe: AuthProbe;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
+  readonly layers: SharedLayersSource;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -56,7 +60,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -67,6 +71,7 @@ interface AppShellProps {
   readonly authProbe: AuthProbe;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
+  readonly layers: SharedLayersSource;
   readonly theme: ThemeController;
 }
 
@@ -148,6 +153,10 @@ function AppShell(props: AppShellProps): ReactElement {
           <ViewsPage corpus={CORPUS} />
         ) : route.kind === "install" ? (
           <InstallPage corpusCount={CORPUS.inventory.counts.layers} />
+        ) : route.kind === "workshop" ? (
+          <WorkshopPage auth={auth} corpus={CORPUS} layers={props.layers} />
+        ) : route.kind === "editor" ? (
+          <EditorPage />
         ) : route.kind === "review" ? (
           <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
         ) : (

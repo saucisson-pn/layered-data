@@ -474,3 +474,300 @@ body {
 .views__links a {
   color: var(--page-foreground);
 }
+
+/* The workshop (item 39): the five panels. The layers list on the
+ * left, the formalism and the flattened data side by side (original
+ * #239), the mechanism and the cascade below - the two deep panels
+ * arrive as lazy chunks. */
+
+.workshop__layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) 1fr;
+  gap: 1.25rem;
+}
+
+.workshop__reading {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.workshop__side-by-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+@media (max-width: 60rem) {
+  .workshop__layout,
+  .workshop__side-by-side {
+    grid-template-columns: 1fr;
+  }
+}
+
+.workshop-panel {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  padding: 0.875rem;
+  min-width: 0;
+}
+
+.workshop-panel h2 {
+  margin: 0 0 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.workshop-panel h3 {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.workshop-panel__note {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: baseline;
+}
+
+.workshop-panel__fact-label {
+  font-weight: 600;
+}
+
+.workshop-panel__refines {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 0.25rem;
+}
+
+.workshop-panel__none {
+  opacity: 0.7;
+}
+
+.workshop-panel__failures {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  color: var(--error);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.workshop-panel__failure {
+  font-family: ui-monospace, monospace;
+}
+
+.workshop-panel__empty {
+  font-size: 0.8125rem;
+  opacity: 0.8;
+  margin: 0.25rem 0;
+}
+
+.workshop-panel__address {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.workshop-panel__source {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--page-background);
+  padding: 0.625rem;
+  font-size: 0.75rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.workshop-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.workshop-layers__item {
+  text-align: left;
+  border: none;
+  border-left: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.375rem;
+  cursor: pointer;
+}
+
+.workshop-layers__item:hover {
+  border-left-color: var(--border);
+}
+
+.workshop-layers__item[aria-current="true"] {
+  border-left-color: var(--accent);
+  background: var(--page-background);
+  font-weight: 600;
+}
+
+.workshop-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.workshop-address__back,
+.workshop-address__segment {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--page-background);
+  color: inherit;
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.375rem;
+  cursor: pointer;
+}
+
+.workshop-address__back:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.workshop-keys,
+.workshop-scan {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.workshop-keys th,
+.workshop-scan th {
+  text-align: left;
+  font-size: 0.6875rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.25rem 0.375rem;
+}
+
+.workshop-keys td,
+.workshop-scan td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.25rem 0.375rem;
+  vertical-align: top;
+}
+
+.workshop-keys__key,
+.workshop-keys__value {
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+}
+
+.workshop-keys__plain-key,
+.workshop-keys__view-key,
+.workshop-keys__view-value {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.workshop-keys__view-key,
+.workshop-keys__view-value {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.workshop-keys__row--selected {
+  background: var(--page-background);
+}
+
+.workshop-keys__label,
+.workshop-scan__source,
+.workshop-scan__raw {
+  font-family: ui-monospace, monospace;
+}
+
+.workshop-keys__label--absent {
+  opacity: 0.6;
+}
+
+.workshop-scan__row--winner {
+  background: var(--page-background);
+  font-weight: 600;
+}
+
+.workshop-scan__pill {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
+}
+
+.workshop-scan__pill--provides {
+  border-color: var(--accent);
+}
+
+.workshop-closure,
+.workshop-cascade,
+.workshop-chain {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.75rem;
+}
+
+.workshop-cascade {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  list-style: none;
+  padding-left: 0;
+}
+
+.workshop-cascade__card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.125rem 0.375rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.workshop-cascade__card--active {
+  border-color: var(--accent);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.workshop-chain__item,
+.workshop-closure__item {
+  font-family: ui-monospace, monospace;
+}
+
+.workshop__error {
+  color: var(--error);
+}
+
+/* The editor door (item 39). */
+
+.editor__later {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.75rem;
+}
+
+.editor__links {
+  display: flex;
+  gap: 1rem;
+}

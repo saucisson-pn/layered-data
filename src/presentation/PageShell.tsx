@@ -28,6 +28,8 @@ const MENU_HREFS: Readonly<Record<MenuEntry, string>> = {
   tutorial: "/tutorial",
   views: "/views",
   install: "/install",
+  workshop: "/workshop",
+  editor: "/editor",
 };
 
 /** Props of the PageShell component. */
@@ -52,6 +54,8 @@ export function PageShell(props: PageShellProps): ReactElement {
     tutorial: t("menu.tutorial"),
     views: t("menu.views"),
     install: t("menu.install"),
+    workshop: t("menu.workshop"),
+    editor: t("menu.editor"),
   };
   return (
     <div className="page-shell" data-testid="page-shell">

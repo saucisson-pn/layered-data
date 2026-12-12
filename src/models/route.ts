@@ -1,15 +1,17 @@
-// Domain model of the client-side route (issues 09 and 38): the shell
-// routes are a closed set matched purely from the pathname. No router
-// library: the matcher is exhaustive on the closed set, and the menu
-// entry of a route is derived, never stored twice - one active menu
-// entry per route (item 38), the Formalisms entry serving both the
-// list and the single formalism page.
+// Domain model of the client-side route (issues 09, 38 and 39): the
+// shell routes are a closed set matched purely from the pathname. No
+// router library: the matcher is exhaustive on the closed set, and
+// the menu entry of a route is derived, never stored twice - one
+// active menu entry per route (item 38), the Formalisms entry serving
+// both the list and the single formalism page. The Workshop and the
+// Editor are two main tabs of their own (item 39, original #216),
+// each with its route, never a sub-tab of a page.
 
-/** The public browsing routes of the Discover pages (item 38). */
-export type MenuEntry = "hierarchy" | "formalisms" | "filiation" | "tutorial" | "views" | "install";
+/** The menu entries: the Discover set, then the two main work tabs (item 39). */
+export type MenuEntry = "hierarchy" | "formalisms" | "filiation" | "tutorial" | "views" | "install" | "workshop" | "editor";
 
 /** Every menu entry, in the menu's stable order. */
-export const MENU_ENTRIES: readonly MenuEntry[] = ["hierarchy", "formalisms", "filiation", "tutorial", "views", "install"];
+export const MENU_ENTRIES: readonly MenuEntry[] = ["hierarchy", "formalisms", "filiation", "tutorial", "views", "install", "workshop", "editor"];
 
 /** The routes of the app shell (item 38 extends the closed set). */
 export type Route =
@@ -21,6 +23,8 @@ export type Route =
   | { readonly kind: "tutorial" }
   | { readonly kind: "views" }
   | { readonly kind: "install" }
+  | { readonly kind: "workshop" }
+  | { readonly kind: "editor" }
   | { readonly kind: "review" }
   | { readonly kind: "not-found" };
 
@@ -72,6 +76,12 @@ export function matchRoute(path: Pathname): Route {
   if (path === "/install") {
     return { kind: "install" };
   }
+  if (path === "/workshop") {
+    return { kind: "workshop" };
+  }
+  if (path === "/editor") {
+    return { kind: "editor" };
+  }
   if (path.startsWith(FORMALISM_PATH_PREFIX)) {
     const layer = path.slice(FORMALISM_PATH_PREFIX.length);
     if (layer !== "" && !layer.includes("/")) {
@@ -102,6 +112,10 @@ export function menuEntryOf(route: Route): MenuEntry | null {
       return "views";
     case "install":
       return "install";
+    case "workshop":
+      return "workshop";
+    case "editor":
+      return "editor";
     case "landing":
     case "review":
     case "not-found":
