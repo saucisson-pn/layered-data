@@ -53,9 +53,16 @@ void describe("openapi contract document", () => {
     }
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/SharedLayerRecord"'));
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/EditorSessionRecord"'));
-    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic]"));
+    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift]"));
     for (const code of ["invalid-layer-name", "invalid-layer-source", "invalid-gesture", "session-version-conflict", "staging-refused", "namespace-refused"]) {
       assert.ok(OPENAPI.includes(code), `missing ${code}`);
+    }
+    // The assembly verdicts of issue 34 (ADR-0108 draft rules 3 to 5)
+    // travel the same component: the diamond names the formalism,
+    // the majors and both diamond paths; the cycle carries its label
+    // chain; the drift names both fingerprints.
+    for (const field of ["formalism:", "majors:", "paths:", "path:", "assembly:", "dependency:", "previous_fingerprint:", "current_fingerprint:"]) {
+      assert.ok(OPENAPI.includes(field), `missing ${field}`);
     }
     // The draft status of the published formalism (issue 30) is part
     // of the record contract.

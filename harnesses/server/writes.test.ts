@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createMemoryStore } from "../../server/infrastructure/store/memory.ts";
 import { applyGesture, publishLayer, setLayerVisibility } from "../../server/services/writes.ts";
+import { stagingVerdictsToJson } from "../../server/infrastructure/routes/writes.ts";
 import { layerOwnershipStoreKey } from "../../server/models/users.ts";
 import { sharedLayerStoreKey } from "../../server/models/sharedLayers.ts";
 import { editorSessionStoreKey, parseEditorSessionRecord } from "../../server/models/editorSessions.ts";
@@ -592,5 +593,37 @@ void describe("the write acts (issues 29 and 30)", () => {
         InvalidEditorSessionRecordError,
       );
     });
+  });
+});
+
+// ---- the assembly verdicts' wire shape (issue 34) ---------------------
+
+void describe("the staging verdicts' wire shape (issue 34)", () => {
+  void it("maps the assembly verdicts to their snake_case wire fields", () => {
+    assert.deepEqual(
+      stagingVerdictsToJson([
+        { code: "version-conflict", formalism: "@x/f", majors: [1, 2], paths: [["c", "a", "@x/f@1"], ["c", "b", "@x/f@2"]] },
+        { code: "major-cycle", path: ["a", "b@2", "a"] },
+        { code: "drift", assembly: "host", dependency: "dep", previousFingerprint: "fp-a", currentFingerprint: "fp-b" },
+      ]),
+      [
+        { code: "version-conflict", formalism: "@x/f", majors: [1, 2], paths: [["c", "a", "@x/f@1"], ["c", "b", "@x/f@2"]] },
+        { code: "major-cycle", path: ["a", "b@2", "a"] },
+        { code: "drift", assembly: "host", dependency: "dep", previous_fingerprint: "fp-a", current_fingerprint: "fp-b" },
+      ],
+    );
+  });
+
+  void it("keeps the established wire shapes of the earlier verdicts", () => {
+    assert.deepEqual(
+      stagingVerdictsToJson([
+        { code: "built-in-occupied", layer: asLayerName("petri") },
+        { code: "namespace-refused", layer: asLayerName("bare-claim"), owner: "alice" as const },
+      ]),
+      [
+        { code: "built-in-occupied", layer: "petri" },
+        { code: "namespace-refused", layer: "bare-claim", owner: "alice" },
+      ],
+    );
   });
 });

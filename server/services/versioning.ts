@@ -16,29 +16,33 @@ import type { StateStore } from "./ports.ts";
 // ADR-0116 rule 2): majors pin in refines, and a bare reference rides
 // the major boundary. Drafts never resolve - a draft has no version
 // record at all, so a formalism that was never frozen answers
-// nothing, structurally. The classifier of issue 33 assigns levels,
-// the assembly of issue 34 polices the diamond and the drift; this
-// service owns the resolution the rest of M6 builds on. A corrupt
-// stored record is rejected loudly by the contract parser, never
-// skipped silently.
+// nothing, structurally. A pinned reference (issue 34) resolves to
+// the latest frozen version of its own major: the pin refuses the
+// major boundary, and within the major the resolution still rides
+// the minors - minor divergence never conflicts (ADR-0108 draft rule
+// 3), it resolves to the newest frozen version of the pinned major.
+// The classifier of issue 33 assigns levels, the assembly of issue 34
+// polices the diamond and the drift; this service owns the resolution
+// the rest of M6 builds on. A corrupt stored record is rejected
+// loudly by the contract parser, never skipped silently.
 
-/** Fields of resolveBareName. */
-export interface ResolveBareNameOptions {
+/** Fields of frozenVersionsOf. */
+interface FrozenVersionsOptions {
   readonly store: StateStore;
   readonly name: FormalismName;
 }
 
 /**
- * Resolves a bare formalism name to its latest frozen version of the
- * latest major (ADR-0108 draft rule 2). Null when the formalism has no
- * frozen version - a draft never resolves. Minor divergence within
- * the latest major resolves to the newest version of that major.
+ * Every frozen version record of one formalism, with its parsed
+ * semver, in the store's key order. The shared walk of both
+ * resolvers: the name filter is the query, the parse is the
+ * contract's, and a vanished record between keys() and get() is a
+ * loud failure, never a silent skip.
  */
-export async function resolveBareName(options: ResolveBareNameOptions): Promise<FormalismVersionRecord | null> {
+async function frozenVersionsOf(options: FrozenVersionsOptions): Promise<Array<{ record: FormalismVersionRecord; semver: SemVer }>> {
   const { store, name } = options;
   const keys = await store.keys(FORMALISM_VERSIONS_NAMESPACE);
-  let latest: FormalismVersionRecord | null = null;
-  let latestSemver: SemVer | null = null;
+  const versions: Array<{ record: FormalismVersionRecord; semver: SemVer }> = [];
   for (const key of keys) {
     const raw = await store.get(key);
     if (raw === undefined) {
@@ -56,7 +60,60 @@ export async function resolveBareName(options: ResolveBareNameOptions): Promise<
     if (outcome.parsed === null) {
       throw new Error(`unparsable semver in a parsed record: ${record.semver}`);
     }
-    const semver = outcome.parsed;
+    versions.push({ record, semver: outcome.parsed });
+  }
+  return versions;
+}
+
+/** Fields of resolveBareName. */
+export interface ResolveBareNameOptions {
+  readonly store: StateStore;
+  readonly name: FormalismName;
+}
+
+/**
+ * Resolves a bare formalism name to its latest frozen version of the
+ * latest major (ADR-0108 draft rule 2). Null when the formalism has no
+ * frozen version - a draft never resolves. Minor divergence within
+ * the latest major resolves to the newest version of that major.
+ */
+export async function resolveBareName(options: ResolveBareNameOptions): Promise<FormalismVersionRecord | null> {
+  const versions = await frozenVersionsOf({ store: options.store, name: options.name });
+  let latest: FormalismVersionRecord | null = null;
+  let latestSemver: SemVer | null = null;
+  for (const { record, semver } of versions) {
+    if (latest === null || latestSemver === null || compareSemVer({ first: semver, second: latestSemver }) > 0) {
+      latest = record;
+      latestSemver = semver;
+    }
+  }
+  return latest;
+}
+
+/** Fields of resolvePinnedName. */
+export interface ResolvePinnedNameOptions {
+  readonly store: StateStore;
+  readonly name: FormalismName;
+  /** The pinned major of the reference (`@owner/name@2`, issue 34); never chosen by the resolved side. */
+  readonly major: number;
+}
+
+/**
+ * Resolves a pinned formalism name to the latest frozen version of
+ * its own major (ADR-0108 draft rule 2): the pin refuses the major
+ * boundary - a newer major never reaches a pinned dependent - and
+ * within the major the resolution rides the minors, the newest
+ * frozen version of that major. Null when the major has no frozen
+ * version: a draft never resolves, pinned or not.
+ */
+export async function resolvePinnedName(options: ResolvePinnedNameOptions): Promise<FormalismVersionRecord | null> {
+  const versions = await frozenVersionsOf({ store: options.store, name: options.name });
+  let latest: FormalismVersionRecord | null = null;
+  let latestSemver: SemVer | null = null;
+  for (const { record, semver } of versions) {
+    if (semver.major !== options.major) {
+      continue;
+    }
     if (latest === null || latestSemver === null || compareSemVer({ first: semver, second: latestSemver }) > 0) {
       latest = record;
       latestSemver = semver;

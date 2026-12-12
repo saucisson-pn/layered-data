@@ -304,6 +304,28 @@ preserved, O6), the `implicits` entries of a node into the
   vacant check). Every posited collection MUST tie back to the
   root.
 
+**Assembly preconditions** (plan items 32 and 34; ADR-0108 draft,
+original ADR-0116 rules 3 to 5). Desugaring presupposes an
+assembled space the versioning policy has already policed:
+
+- **One major per name per closure.** The transitive LRef closure
+  of an assembly contains at most one major per formalism name
+  (§3); a diamond with divergent majors is a `version-conflict`
+  verdict naming the formalism, the divergent majors and both
+  diamond paths. Minor divergence within one major never
+  conflicts, and an unpinned reference never conflicts - the bare
+  name rides the major boundary.
+- **Acyclicity on majors.** The graph of majors - one node per
+  name and pinned major, edges the root LRefs - MUST be acyclic;
+  a cycle (the unpinned instance included) is a `major-cycle`
+  verdict carrying the label chain.
+- **No silent drift.** Every frozen dependency's measured dump is
+  compared with the certified fingerprint the host recorded; a
+  divergence is a `drift` verdict naming the assembly, the
+  dependency and both fingerprints, and requires explicit
+  re-certification of the dependent. Never a silent behavior
+  change.
+
 ---
 
 ## 9. Check execution
