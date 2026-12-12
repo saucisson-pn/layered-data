@@ -1217,7 +1217,7 @@ components:
           description: The formalism-version contract's schema version, born at 1
         name:
           type: string
-          description: The formalism's full @owner/name, the key of its claim
+          description: The formalism's name, the key of its claim - the user formalism's full @owner/name, or the built-in's bare name (the kernel is a set of built-in frozen formalisms, issue 37)
         semver:
           type: string
           pattern: '^\d+\.\d+\.\d+$'
@@ -1248,7 +1248,7 @@ components:
           description: Version 1 is the pre-status shape of issue 29, read as a draft; version 2 is the pre-visibility shape of issue 30, read as private; writes stamp 3
         name:
           type: string
-          description: The formalism's full @owner/name, the key of its claim
+          description: The formalism's name, the key of its claim - the user formalism's full @owner/name, or the built-in's bare name (the kernel is a set of built-in frozen formalisms, issue 37)
         owner_subject:
           type: string
           description: The subject of the account that first wrote the formalism
@@ -1277,7 +1277,7 @@ components:
           description: The record's schema version, stamped 3 on writes
         name:
           type: string
-          description: The formalism's full @owner/name, the key of its claim
+          description: The formalism's name, the key of its claim - the user formalism's full @owner/name, or the built-in's bare name (the kernel is a set of built-in frozen formalisms, issue 37)
         status:
           type: string
           enum: [draft, frozen]

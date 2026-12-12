@@ -85,7 +85,8 @@ contract, not as the original's SQL table later re-scoped.
 6. The schema: one formalism-version record per frozen version, in
    the `layer-versions` namespace of the one StateStore, keyed by
    the formalism's name and semver - schema_version 1 (no earlier
-   shape exists), the name (`@owner/name`), the semver triple, the
+   shape exists), the name (a user formalism's `@owner/name`, or a
+   built-in's bare name - the addendum below), the semver triple, the
    status `frozen`, the full source snapshot of the frozen layer, the
    freeze instant and the certified dump fingerprint (null until the
    assembly measures it). Both store implementations serve it; the
@@ -117,3 +118,36 @@ contract, not as the original's SQL table later re-scoped.
   are the escape hatch, not a pin. Per-account visibility of versions
   follows the formalism's own visibility (ADR-0107): a frozen version
   of a public formalism is public.
+
+## Addendum: the kernel as built-in frozen formalisms (item 37, original #158, #159)
+
+The original unified its trunk and user layers late (original #158);
+the rebuild decides it up front, inside the same rules:
+
+- One freeze mechanism: the built-in corpus is stamped into the same
+  formalism-version records, through the same stamping core as the
+  user freeze - the classifier judges the diff against the last
+  stamped version, the next semver is stamped (1.0.0 for a built-in
+  the store has never seen), the certified dump fingerprint is
+  measured over the assembled corpus. The stamping runs at boot, over
+  the catalog the composition root serves; there is no built-in
+  freeze door on the wire (the corpus is not owned by any account).
+- Idempotent boot: a built-in whose measured fingerprint equals its
+  latest stamped fingerprint is unchanged and writes nothing. An
+  unchanged corpus boots without a single store write; a changed one
+  stamps the classifier's level, and the version numbers only grow -
+  a reverted corpus stamps a new patch, never rewrites history.
+- The record's name field accepts both shapes (rule 6 above): a user
+  formalism's `@owner/name`, or a built-in's bare name. The bare-name
+  resolution answers a built-in exactly like a user formalism; the
+  drift verdicts compare a built-in dependency's certified
+  fingerprint, so a corpus change between two freezes of a dependent
+  is a visible drift, not an invisible swap.
+- The publication flow (original #159) is one flow for both: a draft
+  is born private (ADR-0107), the first freeze is the publication -
+  1.0.0, never a 0.x.y - and the visibility rules alone decide who
+  reads the frozen record; the frozen version stays refinable
+  forever through the fork (item 36). The original's local-mode
+  (anonymous) freeze in browser storage is the workshop client's
+  local-first flow (M7), the same import door as ADR-0107's local
+  layer; the server flow decided here is the one it imports into.

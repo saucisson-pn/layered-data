@@ -15,6 +15,7 @@ import type { SemVerString } from "../../server/models/formalismVersions.ts";
 import { InvalidFormalismVersionRecordError } from "../../server/models/errors.ts";
 import { resolveBareName, resolvePinnedName } from "../../server/services/versioning.ts";
 import { userFormalismName } from "../../src/domain/formalismNames.ts";
+import { asLayerName } from "../../src/domain/identifiers.ts";
 
 // Anchor tests of the formalism-version contract (issue 32, ADR-0108
 // draft): versions are assigned by the workshop, never chosen by the
@@ -119,6 +120,24 @@ void describe("the formalism-version contract (issue 32)", () => {
       assert.deepEqual(readBack, record);
     });
 
+    void it("accepts a built-in's bare name - the kernel is a set of frozen formalisms (issue 37)", () => {
+      const record = buildFormalismVersionRecord({
+        name: asLayerName("alpha"),
+        semver: semver("1.0.0"),
+        source: "layer alpha\n",
+        frozenAt: NOW,
+        dumpFingerprint: "sha256:abcd",
+      });
+      assert.equal(record.name, "alpha");
+      const readBack = parseFormalismVersionRecord(formalismVersionToJson(record));
+      assert.deepEqual(readBack, record);
+      // The store key is injective across both name shapes: a bare
+      // built-in and a user formalism never collide.
+      const bareKey = formalismVersionStoreKey({ name: asLayerName("alpha"), semver: semver("1.0.0") });
+      const userKey = formalismVersionStoreKey({ name: ALICE_LAYER, semver: semver("1.0.0") });
+      assert.notEqual(bareKey, userKey);
+    });
+
     void it("accepts a null dump fingerprint until the assembly measures it", () => {
       const record = buildFormalismVersionRecord({
         name: ALICE_LAYER,
@@ -144,7 +163,11 @@ void describe("the formalism-version contract (issue 32)", () => {
       const record = formalismVersionToJson(
         buildFormalismVersionRecord({ name: ALICE_LAYER, semver: semver("1.0.0"), source: "layer @alice/petri\n", frozenAt: NOW, dumpFingerprint: null }),
       ) as Record<string, unknown>;
-      assert.throws(() => parseFormalismVersionRecord({ ...record, name: "petri" }), InvalidFormalismVersionRecordError);
+      // A bare name is legal since issue 37; the refused names are
+      // those neither rule accepts.
+      assert.throws(() => parseFormalismVersionRecord({ ...record, name: "@alice" }), InvalidFormalismVersionRecordError);
+      assert.throws(() => parseFormalismVersionRecord({ ...record, name: "1petri" }), InvalidFormalismVersionRecordError);
+      assert.throws(() => parseFormalismVersionRecord({ ...record, name: "petri two" }), InvalidFormalismVersionRecordError);
       assert.throws(() => parseFormalismVersionRecord({ ...record, semver: "1.2" }), InvalidFormalismVersionRecordError);
       assert.throws(() => parseFormalismVersionRecord({ ...record, status: "draft" }), InvalidFormalismVersionRecordError);
       assert.throws(() => parseFormalismVersionRecord({ ...record, source: "" }), InvalidFormalismVersionRecordError);
@@ -210,6 +233,25 @@ void describe("the formalism-version contract (issue 32)", () => {
       const key = formalismVersionStoreKey({ name: ALICE_LAYER, semver: semver("1.0.0") });
       await store.set({ key, value: { schema_version: 1, name: "petri" } });
       await assert.rejects(() => resolveBareName({ store, name: ALICE_LAYER }), InvalidFormalismVersionRecordError);
+    });
+  });
+
+  void describe("resolveBareName over the built-in trunk (issue 37)", () => {
+    void it("resolves a built-in's stamped version exactly like a user formalism's", async () => {
+      const store = createMemoryStore();
+      const record = buildFormalismVersionRecord({
+        name: asLayerName("alpha"),
+        semver: semver("1.0.0"),
+        source: "layer alpha\n",
+        frozenAt: NOW,
+        dumpFingerprint: "sha256:abcd",
+      });
+      await store.set({ key: formalismVersionStoreKey({ name: asLayerName("alpha"), semver: semver("1.0.0") }), value: formalismVersionToJson(record) });
+      const resolved = await resolveBareName({ store, name: asLayerName("alpha") });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "1.0.0");
+      assert.equal(resolved.dumpFingerprint, "sha256:abcd");
+      assert.equal(await resolveBareName({ store, name: asLayerName("beta") }), null);
     });
   });
 
