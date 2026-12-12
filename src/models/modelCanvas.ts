@@ -224,6 +224,39 @@ export function addWaypoint(options: AddWaypointOptions): CanvasState {
   };
 }
 
+/** Fields of arcMidpointOf. */
+export interface ArcMidpointOfOptions {
+  readonly state: CanvasState;
+  readonly arcId: string;
+}
+
+/** One point of the canvas's own coordinate space. */
+export interface CanvasPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The midpoint of one arc's first segment (item 42's keyboard path):
+ * between the source element and the first point after it - the
+ * first inflection point when one exists, the target element
+ * otherwise. Null when the arc or its ends are not placed: the
+ * keyboard path answers the live region's honest refusal, never an
+ * invented point.
+ */
+export function arcMidpointOf(options: ArcMidpointOfOptions): CanvasPoint | null {
+  const arc = options.state.arcs.find((candidate) => candidate.id === options.arcId);
+  if (arc === undefined) {
+    return null;
+  }
+  const source = options.state.elements.find((element) => element.id === arc.source);
+  const firstAfter = arc.waypoints[0] ?? options.state.elements.find((element) => element.id === arc.target);
+  if (source === undefined || firstAfter === undefined) {
+    return null;
+  }
+  return { x: (source.x + firstAfter.x) / 2, y: (source.y + firstAfter.y) / 2 };
+}
+
 /** One measured verdict of the canvas, announced in the live region. */
 export interface CanvasVerdict {
   readonly kind: "valid" | "empty" | "arc-missing-ends" | "unknown-type";
