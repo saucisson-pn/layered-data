@@ -1152,12 +1152,12 @@ components:
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
     StagingVerdict:
       type: object
-      description: One refusal verdict of the staging protocol (issues 29 and 30, original ADR-0103)
+      description: One refusal verdict of the staging protocol (issues 29 and 30, original ADR-0103; the assembly verdicts of issue 34, ADR-0108 draft rules 3 to 5)
       required: [code]
       properties:
         code:
           type: string
-          enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic]
+          enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift]
         layer:
           type: string
           description: The claimed or edited name (the built-in and namespace verdicts)
@@ -1177,6 +1177,38 @@ components:
                 oneOf:
                   - type: string
                   - type: number
+        formalism:
+          type: string
+          description: The formalism name with divergent majors in the assembly's closure (version-conflict verdicts)
+        majors:
+          type: array
+          items:
+            type: integer
+          description: The divergent majors, ascending (version-conflict verdicts)
+        paths:
+          type: array
+          description: The diamond paths as label chains, one entry per divergent branch (version-conflict verdicts)
+          items:
+            type: array
+            items:
+              type: string
+        path:
+          type: array
+          description: The label chain of the major-graph cycle, first node repeated at the end (major-cycle verdicts)
+          items:
+            type: string
+        assembly:
+          type: string
+          description: The host assembly that measured the drift (drift verdicts)
+        dependency:
+          type: string
+          description: The dependency whose measured dump no longer matches its certified fingerprint (drift verdicts)
+        previous_fingerprint:
+          type: string
+          description: The certified fingerprint the host recorded (drift verdicts)
+        current_fingerprint:
+          type: string
+          description: The fingerprint the assembly now measures (drift verdicts)
     AuthIdentity:
       type: object
       required: [subject, via, role]

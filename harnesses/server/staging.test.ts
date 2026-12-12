@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { asOwnerNamespace, stageLayerAddition, stageLayerEdition } from "../../server/services/staging.ts";
-import type { StagingOutcome, StagingVerdict } from "../../server/services/staging.ts";
+import { asOwnerNamespace, policeAssembly, stageLayerAddition, stageLayerEdition } from "../../server/services/staging.ts";
+import type { StagingLogger, StagingOutcome, StagingVerdict } from "../../server/services/staging.ts";
 import type { LayerName } from "../../src/domain/identifiers.ts";
 import { asLayerName } from "../../src/domain/identifiers.ts";
 import { isUserFormalismName } from "../../src/domain/formalismNames.ts";
 import type { FormalismName } from "../../src/domain/formalismNames.ts";
+import { LayerReference } from "../../src/domain/addresses.ts";
+import type { RawTree } from "../../src/domain/addresses.ts";
+import { Space } from "../../src/domain/space.ts";
+import { dumpFingerprintOf } from "../../src/domain/versioning.ts";
 
 // Anchor tests of the staging and edition protocol (issues 29 and
 // 30, rebuilt from the original ADR-0103 and ADR-0106): the built-in
@@ -214,5 +218,101 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
       const verdicts = refusedVerdicts(bareClaim);
       assert.deepEqual(verdicts.map(verdictCode), ["namespace-refused"]);
     });
+  });
+});
+
+// ---- the assembly verdicts (issue 34, ADR-0108 draft rules 3 to 5) --
+
+/** The assembled spaces of the assembly tests, built the one legal way. */
+function assemblySpace(trees: Record<string, RawTree>): Space {
+  return new Space(trees);
+}
+
+/** A layer reference, pinned or bare, at the assembly boundary. */
+function assemblyRef(layer: string, major: number | null = null): LayerReference {
+  return new LayerReference({ layer: asLayerName(layer), major });
+}
+
+/** A collected logger, the DEBUG narration pinned below. */
+function collectedLogger(events: Array<{ event: string; fields: Record<string, unknown> }>): StagingLogger {
+  return (_level, event, fields) => { events.push({ event, fields }); };
+}
+
+void describe("policeAssembly (issue 34)", () => {
+  void it("refuses the divergent-major diamond with a version-conflict verdict carrying both diamond paths", () => {
+    const space = assemblySpace({
+      c: { refines: [assemblyRef("a"), assemblyRef("b")] },
+      a: { refines: [assemblyRef("f", 1)] },
+      b: { refines: [assemblyRef("f", 2)] },
+      f: {},
+    });
+    const verdicts = policeAssembly({ space, hostLayer: asLayerName("c"), certifiedFingerprints: {} });
+    assert.deepEqual(verdicts, [
+      {
+        code: "version-conflict",
+        formalism: "f",
+        majors: [1, 2],
+        paths: [
+          ["c", "a", "f@1"],
+          ["c", "b", "f@2"],
+        ],
+      },
+    ]);
+  });
+
+  void it("refuses the major cycle with a major-cycle verdict carrying the label chain", () => {
+    const space = assemblySpace({
+      a: { refines: [assemblyRef("b", 2)] },
+      b: { refines: [assemblyRef("a", 1)] },
+    });
+    const verdicts = policeAssembly({ space, hostLayer: asLayerName("a"), certifiedFingerprints: {} });
+    assert.deepEqual(verdicts, [{ code: "major-cycle", path: ["b@2", "a@1", "b@2"] }]);
+  });
+
+  void it("drifts the dependency whose measured dump moved - the re-certification required, never silent", () => {
+    const space = assemblySpace({
+      host: { refines: [assemblyRef("dep")] },
+      dep: { places: 2 },
+    });
+    const drifted = policeAssembly({
+      space,
+      hostLayer: asLayerName("host"),
+      certifiedFingerprints: { dep: dumpFingerprintOf({ tree: { places: 1 } }) },
+    });
+    assert.equal(drifted.length, 1);
+    // Justification: the length check above narrowed the list to its one verdict.
+    const verdict = drifted[0] as { code: string; assembly: string; dependency: string; previousFingerprint: string; currentFingerprint: string };
+    assert.equal(verdict.code, "drift");
+    assert.equal(verdict.assembly, "host");
+    assert.equal(verdict.dependency, "dep");
+    assert.equal(verdict.previousFingerprint, dumpFingerprintOf({ tree: { places: 1 } }));
+    assert.equal(verdict.currentFingerprint, dumpFingerprintOf({ tree: { places: 2 } }));
+  });
+
+  void it("answers no verdicts for a clean assembly - the empty list is the accept", () => {
+    const space = assemblySpace({
+      host: { refines: [assemblyRef("dep", 1)] },
+      dep: { places: 1 },
+    });
+    const verdicts = policeAssembly({
+      space,
+      hostLayer: asLayerName("host"),
+      certifiedFingerprints: { dep: dumpFingerprintOf({ tree: { places: 1 } }) },
+    });
+    assert.deepEqual(verdicts, []);
+  });
+
+  void it("narrates its sections through the DEBUG sink, enter and exit", () => {
+    const space = assemblySpace({ host: {}, dep: {} });
+    const events: Array<{ event: string; fields: Record<string, unknown> }> = [];
+    policeAssembly({
+      space,
+      hostLayer: asLayerName("host"),
+      certifiedFingerprints: { dep: "fp-a" },
+      logger: collectedLogger(events),
+    });
+    assert.deepEqual(events.map((entry) => entry.event), ["staging.assembly.enter", "staging.assembly.exit"]);
+    assert.deepEqual(events[0]?.fields, { host: "host", layerCount: 2, certifiedCount: 1 });
+    assert.deepEqual(events[1]?.fields, { host: "host", verdictCount: 0 });
   });
 });

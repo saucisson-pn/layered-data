@@ -13,7 +13,7 @@ import {
 } from "../../server/models/formalismVersions.ts";
 import type { SemVerString } from "../../server/models/formalismVersions.ts";
 import { InvalidFormalismVersionRecordError } from "../../server/models/errors.ts";
-import { resolveBareName } from "../../server/services/versioning.ts";
+import { resolveBareName, resolvePinnedName } from "../../server/services/versioning.ts";
 import { userFormalismName } from "../../src/domain/formalismNames.ts";
 
 // Anchor tests of the formalism-version contract (issue 32, ADR-0108
@@ -210,6 +210,52 @@ void describe("the formalism-version contract (issue 32)", () => {
       const key = formalismVersionStoreKey({ name: ALICE_LAYER, semver: semver("1.0.0") });
       await store.set({ key, value: { schema_version: 1, name: "petri" } });
       await assert.rejects(() => resolveBareName({ store, name: ALICE_LAYER }), InvalidFormalismVersionRecordError);
+    });
+  });
+
+  void describe("resolvePinnedName (issue 34)", () => {
+    void it("answers nothing for a major that was never frozen - the pin refuses the boundary both ways", async () => {
+      const store = createMemoryStore();
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("2.0.0") });
+      assert.equal(await resolvePinnedName({ store, name: ALICE_LAYER, major: 1 }), null);
+      assert.equal(await resolvePinnedName({ store, name: ALICE_LAYER, major: 3 }), null);
+    });
+
+    void it("resolves the newest frozen version of the pinned major - the pin refuses the major boundary", async () => {
+      const store = createMemoryStore();
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("1.99.99") });
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("2.1.0") });
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("2.10.0"), fingerprint: "sha256:abcd" });
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("3.0.0") });
+      const resolved = await resolvePinnedName({ store, name: ALICE_LAYER, major: 2 });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "2.10.0");
+      assert.equal(resolved.dumpFingerprint, "sha256:abcd");
+    });
+
+    void it("resolves numerically within the major, never lexicographically", async () => {
+      const store = createMemoryStore();
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("1.9.0") });
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("1.10.0") });
+      const resolved = await resolvePinnedName({ store, name: ALICE_LAYER, major: 1 });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "1.10.0");
+    });
+
+    void it("ignores other formalisms' versions in the pinned major", async () => {
+      const store = createMemoryStore();
+      await freezeVersion({ store, name: BOB_LAYER, version: semver("2.5.0") });
+      await freezeVersion({ store, name: ALICE_LAYER, version: semver("2.1.0") });
+      const resolved = await resolvePinnedName({ store, name: ALICE_LAYER, major: 2 });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "2.1.0");
+    });
+
+    void it("fails loudly on a corrupt stored record instead of skipping it", async () => {
+      const store = createMemoryStore();
+      const key = formalismVersionStoreKey({ name: ALICE_LAYER, semver: semver("1.0.0") });
+      await store.set({ key, value: { schema_version: 1, name: "petri" } });
+      await assert.rejects(() => resolvePinnedName({ store, name: ALICE_LAYER, major: 1 }), InvalidFormalismVersionRecordError);
     });
   });
 });

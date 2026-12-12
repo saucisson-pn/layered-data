@@ -123,7 +123,7 @@ function builtinLayerNames(corpus: CorpusCatalog): readonly LayerName[] {
 }
 
 /** Serializes staging verdicts to their wire shape, beside the typed error object. */
-function stagingVerdictsToJson(verdicts: readonly StagingVerdict[]): JsonValue {
+export function stagingVerdictsToJson(verdicts: readonly StagingVerdict[]): JsonValue {
   return verdicts.map((verdict): JsonValue => {
     if (verdict.code === "source-diagnostic") {
       // Justification: the code and parameters of a kernel fact are
@@ -137,6 +137,21 @@ function stagingVerdictsToJson(verdicts: readonly StagingVerdict[]): JsonValue {
     }
     if (verdict.code === "namespace-refused") {
       return { code: verdict.code, layer: verdict.layer, owner: verdict.owner };
+    }
+    if (verdict.code === "version-conflict") {
+      return { code: verdict.code, formalism: verdict.formalism, majors: [...verdict.majors], paths: verdict.paths.map((path) => [...path]) };
+    }
+    if (verdict.code === "major-cycle") {
+      return { code: verdict.code, path: [...verdict.path] };
+    }
+    if (verdict.code === "drift") {
+      return {
+        code: verdict.code,
+        assembly: verdict.assembly,
+        dependency: verdict.dependency,
+        previous_fingerprint: verdict.previousFingerprint,
+        current_fingerprint: verdict.currentFingerprint,
+      };
     }
     return { code: verdict.code, layer: verdict.layer };
   });
