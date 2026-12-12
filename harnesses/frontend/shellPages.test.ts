@@ -226,10 +226,15 @@ void describe("the public pages (item 38)", () => {
       assert.ok(tutorial.includes("refinement"));
       assert.ok(tutorial.includes("layer graph"));
       assert.ok(tutorial.includes("4 layers"), `expected the measured tutorial counts, got: ${tutorial}`);
-      const install = await renderPage({ server, path: "src/presentation/pages/InstallPage.tsx", name: "InstallPage", props: { corpusCount: 4 } });
+      const install = await renderPage({ server, path: "src/presentation/pages/InstallPage.tsx", name: "InstallPage", props: { corpusCount: 4, extensionVersion: "0.0.0" } });
       assert.ok(install.includes('data-testid="install-page"'));
       assert.ok(install.includes("npm ci"));
-      assert.ok(install.includes("ships with a later item"));
+      // The extension door of item 45: the .vsix download link and the
+      // measured version line, read from the extension's own manifest.
+      assert.ok(install.includes('data-testid="install-extension-download"'), `expected the .vsix download link, got: ${install}`);
+      assert.ok(install.includes('href="/layered-data.vsix"'));
+      assert.ok(install.includes("code --install-extension layered-data.vsix"));
+      assert.ok(install.includes("Extension version 0.0.0"), `expected the measured extension version line, got: ${install}`);
       const views = await renderPage({ server, path: "src/presentation/pages/ViewsPage.tsx", name: "ViewsPage", props: { corpus: CORPUS } });
       assert.ok(views.includes('data-testid="views-page"'));
       assert.ok(views.includes('data-testid="views-later"'));
