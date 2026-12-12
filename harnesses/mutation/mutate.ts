@@ -111,6 +111,7 @@ const GROUPS: readonly TargetGroup[] = [
       "harnesses/space/space.test.ts",
       "harnesses/language/language.test.ts",
       "harnesses/domain/versionClassifier.test.ts",
+      "harnesses/domain/versioning.test.ts",
     ],
     threshold: KERNEL_THRESHOLD,
     suiteTimeoutMs: 120_000,

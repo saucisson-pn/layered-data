@@ -3,6 +3,14 @@ import { isUserFormalismName, splitUserFormalismName } from "../../src/domain/fo
 import type { FormalismName } from "../../src/domain/formalismNames.ts";
 import type { LayerName } from "../../src/domain/identifiers.ts";
 import type { MessageFact } from "../../src/domain/messages.ts";
+import type { Space } from "../../src/domain/space.ts";
+import {
+  closureMajorCycles,
+  conflictPathsInClosure,
+  detectDrift,
+  layerClosurePaths,
+  measuredFingerprintsOf,
+} from "../../src/domain/versioning.ts";
 /** The logging port of the service: the composition root injects the sink. */
 export interface StagingLogger {
   (level: "DEBUG", event: string, fields: Record<string, unknown>): void;
@@ -40,14 +48,23 @@ export function asOwnerNamespace(value: string): OwnerNamespace {
 // the kernel facts, never an exception. The protocol judges nothing
 // else here - the full tribunal over the assembled space lands with
 // the generation loop (issue 54) and the streamed validation (issue
-// 41).
+// 41). The assembly verdicts of the versioning policy (issue 34,
+// ADR-0108 draft rules 3 to 5, the desugaring gate the original's
+// ADR-0116 rule 5 names) extend the protocol's vocabulary here: the
+// diamond, the major cycle and the drift are refusals of the same
+// protocol, judged by policeAssembly over the assembled space - the
+// freeze (issue 36) and the release path (issue 37) are the doors
+// that assemble and call it.
 
 /** The refusal verdicts of the staging protocol, as they travel to the wire. */
 export type StagingVerdict =
   | { readonly code: "built-in-occupied"; readonly layer: LayerName }
   | { readonly code: "built-in-edited"; readonly layer: LayerName }
   | { readonly code: "namespace-refused"; readonly layer: LayerName; readonly owner: OwnerNamespace }
-  | { readonly code: "source-diagnostic"; readonly diagnostic: MessageFact };
+  | { readonly code: "source-diagnostic"; readonly diagnostic: MessageFact }
+  | { readonly code: "version-conflict"; readonly formalism: FormalismName; readonly majors: readonly number[]; readonly paths: readonly (readonly string[])[] }
+  | { readonly code: "major-cycle"; readonly path: readonly string[] }
+  | { readonly code: "drift"; readonly assembly: LayerName; readonly dependency: FormalismName; readonly previousFingerprint: string; readonly currentFingerprint: string };
 
 /** The verdict of one staging: the claimed names, or the refusals. */
 export type StagingOutcome =
@@ -140,4 +157,61 @@ export function stageLayerEdition(options: StageLayerEditionOptions): StagingOut
     return { ok: false, verdicts: [{ code: "built-in-edited", layer: name as unknown as LayerName }] };
   }
   return stageLayerAddition({ source, ownerNamespace, readonlyLayerNames, ...(logger === undefined ? {} : { logger }) });
+}
+
+/** Fields of policeAssembly. */
+export interface PoliceAssemblyOptions {
+  /** The assembled space: the host's tree and the resolved trees of everything its closure reaches. */
+  readonly space: Space;
+  /** The host layer the assembly is policed for - the verdicts speak its closure. */
+  readonly hostLayer: LayerName;
+  /**
+   * The certified fingerprints the host's certification recorded,
+   * dependency name to fingerprint (ADR-0108 draft rule 4): the
+   * assembly measures the same dependencies again and a divergence
+   * is a drift verdict, the required re-certification made visible.
+   */
+  readonly certifiedFingerprints: Readonly<Record<string, string>>;
+  /** The section narration sink, injected by the caller. */
+  readonly logger?: StagingLogger;
+}
+
+/**
+ * Judges an assembled space at the desugaring gate (issue 34,
+ * ADR-0108 draft rules 3 to 5): a diamond with divergent majors is a
+ * version-conflict verdict naming the formalism, the majors and
+ * both diamond paths; a cycle of the major graph is a major-cycle
+ * verdict carrying the label chain; a dependency whose measured dump
+ * no longer matches its certified fingerprint is a drift verdict
+ * naming both fingerprints. A clean assembly answers no verdicts -
+ * the empty list is the protocol's accept, the same vocabulary the
+ * staging verdicts always spoke.
+ */
+export function policeAssembly(options: PoliceAssemblyOptions): readonly StagingVerdict[] {
+  const { space, hostLayer, certifiedFingerprints, logger } = options;
+  logger?.("DEBUG", "staging.assembly.enter", {
+    host: hostLayer,
+    layerCount: Object.keys(space.layers).length,
+    certifiedCount: Object.keys(certifiedFingerprints).length,
+  });
+  const verdicts: StagingVerdict[] = [];
+  for (const conflict of conflictPathsInClosure({ space, layer: hostLayer })) {
+    verdicts.push({ code: "version-conflict", formalism: conflict.formalism, majors: conflict.majors, paths: conflict.paths });
+  }
+  for (const cycle of closureMajorCycles({ space, layer: hostLayer })) {
+    verdicts.push({ code: "major-cycle", path: cycle.path });
+  }
+  const closure = layerClosurePaths({ space, layer: hostLayer });
+  const measured = measuredFingerprintsOf({ space, layers: closure.map((entry) => entry.name) });
+  for (const drift of detectDrift({ certified: certifiedFingerprints, measured, assembly: hostLayer })) {
+    verdicts.push({
+      code: "drift",
+      assembly: drift.assembly,
+      dependency: drift.dependency,
+      previousFingerprint: drift.previousFingerprint,
+      currentFingerprint: drift.currentFingerprint,
+    });
+  }
+  logger?.("DEBUG", "staging.assembly.exit", { host: hostLayer, verdictCount: verdicts.length });
+  return verdicts;
 }
