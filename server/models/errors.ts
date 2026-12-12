@@ -322,3 +322,22 @@ export class InvalidEditorSessionRecordError extends Error {
     this.violation = fields.violation;
   }
 }
+
+/** Fields of an InvalidFormalismVersionRecordError. */
+export interface InvalidFormalismVersionRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a formalism-version record fails contract validation at the boundary. */
+export class InvalidFormalismVersionRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidFormalismVersionRecordFields) {
+    super(`invalid formalism version record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidFormalismVersionRecordError";
+    this.violation = fields.violation;
+  }
+}
