@@ -33,6 +33,12 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   return (
     <span className="auth-panel" data-testid="auth-panel" data-auth-kind="authenticated">
       <span data-testid="auth-user-name">{props.auth.name ?? props.auth.subject}</span>{" "}
+      {/* The account menu of ADR-0109: the name, the preferences page of
+          the account, and the sign-out - one visible group, no hidden
+          dropdown. */}
+      <a href="/preferences" data-testid="auth-preferences">
+        {t("auth.panel.preferences")}
+      </a>{" "}
       <a href="/auth/logout" data-testid="auth-sign-out">
         {t("auth.panel.sign-out")}
       </a>

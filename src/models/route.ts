@@ -13,7 +13,7 @@ export type MenuEntry = "hierarchy" | "formalisms" | "filiation" | "tutorial" | 
 /** Every menu entry, in the menu's stable order. */
 export const MENU_ENTRIES: readonly MenuEntry[] = ["hierarchy", "formalisms", "filiation", "tutorial", "views", "install", "workshop", "editor"];
 
-/** The routes of the app shell (item 38 extends the closed set). */
+/** The routes of the app shell (item 38 extends the closed set; item 46 adds the preferences page of the account). */
 export type Route =
   | { readonly kind: "landing" }
   | { readonly kind: "hierarchy" }
@@ -26,6 +26,7 @@ export type Route =
   | { readonly kind: "workshop" }
   | { readonly kind: "editor" }
   | { readonly kind: "review" }
+  | { readonly kind: "preferences" }
   | { readonly kind: "not-found" };
 
 /** A URL pathname, produced by the pathname validator only. */
@@ -88,14 +89,18 @@ export function matchRoute(path: Pathname): Route {
       return { kind: "formalism", layer };
     }
   }
+  if (path === "/preferences") {
+    return { kind: "preferences" };
+  }
   return { kind: "not-found" };
 }
 
 /**
  * The one active menu entry of a route (item 38): the six public
  * pages carry their own entry, a formalism address highlights the
- * Formalisms entry, and the landing, the review panel and NotFound
- * carry none - no entry is active outside the public pages.
+ * Formalisms entry, and the landing, the review panel, the
+ * preferences page and NotFound carry none - no entry is active
+ * outside the public pages.
  */
 export function menuEntryOf(route: Route): MenuEntry | null {
   switch (route.kind) {
@@ -118,6 +123,7 @@ export function menuEntryOf(route: Route): MenuEntry | null {
       return "editor";
     case "landing":
     case "review":
+    case "preferences":
     case "not-found":
       return null;
   }

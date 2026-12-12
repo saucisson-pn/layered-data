@@ -32,7 +32,8 @@
   "auth": {
     "panel": {
       "sign-in": "Se connecter",
-      "sign-out": "Se déconnecter"
+      "sign-out": "Se déconnecter",
+      "preferences": "Préférences"
     }
   },
   "review": {
@@ -51,6 +52,10 @@
   "menu": {
     "label": "Menu principal",
     "skip": "Aller au contenu",
+    "zone": {
+      "discover": "Découvrir",
+      "workshop": "Atelier"
+    },
     "hierarchy": "Hiérarchie",
     "formalisms": "Formalismes",
     "filiation": "Filiation",
@@ -131,8 +136,15 @@
     "later": "Les vues interactives arrivent avec les panneaux de l'atelier et l'éditeur, plus loin dans ce jalon. Le corpus qu'elles rendront est déjà là et déjà mesuré :",
     "counts": "{{layers}} couches, {{families}} familles, {{generations}} générations."
   },
+  "preferences": {
+    "title": "Préférences",
+    "sign-in-required": "Connectez-vous pour régler vos préférences.",
+    "language": "Langue",
+    "theme": "Thème"
+  },
   "install": {
     "title": "Installation - lancer l'atelier localement",
+    "intro": "L'atelier est un seul dépôt : l'application React, un serveur Node sans dépendance et le corpus de {{count}} fichiers de formalismes. Tout part d'un clone.",
     "intro": "L'atelier est un seul dépôt : l'application React, un serveur Node sans dépendance et le corpus de {{count}} fichiers de formalismes. Tout part d'un clone.",
     "run": {
       "title": "Lancer localement",

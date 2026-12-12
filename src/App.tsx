@@ -11,6 +11,7 @@ import { observeAuth } from "./services/auth.ts";
 import type { AuthProbe } from "./services/auth.ts";
 import type { AuthState } from "./models/auth.ts";
 import type { PullRequestsSource, VerdictsPort } from "./services/reviewPanel.ts";
+import type { LanguageController } from "./services/language.ts";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
@@ -41,6 +42,7 @@ const InstallPage = lazy(async () => ({ default: (await import("./presentation/p
 const WorkshopPage = lazy(async () => ({ default: (await import("./presentation/pages/WorkshopPage.tsx")).WorkshopPage }));
 const EditorPage = lazy(async () => ({ default: (await import("./presentation/pages/EditorPage.tsx")).EditorPage }));
 const ReviewPage = lazy(async () => ({ default: (await import("./presentation/pages/ReviewPage.tsx")).ReviewPage }));
+const PreferencesPage = lazy(async () => ({ default: (await import("./presentation/pages/PreferencesPage.tsx")).PreferencesPage }));
 
 // Root component of the app shell. Its copy is localized through the
 // i18n plumbing of issue 04; the t() keys are string literals so the
@@ -61,6 +63,7 @@ export interface AppProps {
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
+  readonly language: LanguageController;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -69,7 +72,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} language={props.language} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -82,6 +85,7 @@ interface AppShellProps {
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
+  readonly language: LanguageController;
   readonly theme: ThemeController;
 }
 
@@ -170,6 +174,8 @@ function AppShell(props: AppShellProps): ReactElement {
             <EditorPage auth={auth} corpus={CORPUS} session={props.editorSession} />
           ) : route.kind === "review" ? (
             <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
+          ) : route.kind === "preferences" ? (
+            <PreferencesPage auth={auth} language={props.language} theme={props.theme} />
           ) : (
             <NotFoundPage />
           )}

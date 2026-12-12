@@ -189,7 +189,41 @@ body {
 .page-shell__nav {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0.25rem 0.75rem;
+}
+
+/* The zone label of ADR-0109 (item 46): small and quiet, it names the
+ * group - what is public browsing, what is the work area. */
+.page-shell__zone-label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.7;
+  margin-right: -0.25rem;
+}
+
+/* The Preferences page of the account (item 46). */
+.preferences__group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+
+.preferences__group legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.preferences__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-right: 1rem;
 }
 
 .page-shell__nav-link {

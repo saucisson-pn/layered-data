@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
-import { BRAND_NAME } from "../models/brand.ts";
 import type { AppErrorCode } from "../models/errors.ts";
 import { useAppTranslation } from "./i18n.ts";
 
 // Fallback UI of the ErrorBoundary (issue 09): an alert region with the
-// brand heading, the stable error code in a data attribute, and a
-// reload action whose label resolves through the i18n layer.
+// stable error code as its heading and in a data attribute, and a
+// reload action whose label resolves through the i18n layer. The
+// common error shape of ADR-0109 (item 46): a code as the heading,
+// the code in a data attribute, exactly one recovery action - the
+// same contract the 404 page holds.
 
 /** Props of the ErrorFallback component. */
 export interface ErrorFallbackProps {
@@ -21,8 +23,8 @@ function reloadPage(): void {
 export function ErrorFallback(props: ErrorFallbackProps): ReactElement {
   const { t } = useAppTranslation();
   return (
-    <div className="error-fallback" role="alert">
-      <h1>{BRAND_NAME}</h1>
+    <div className="error-fallback error-page" role="alert">
+      <h1>{props.code}</h1>
       <p>
         <code data-error-code={props.code}>{props.code}</code>
       </p>

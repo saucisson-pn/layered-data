@@ -1,8 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 import { BRAND_NAME } from "../models/brand.ts";
 import { PAGE_CONTAINER_MAX_WIDTH_PX } from "../models/layout.ts";
-import { MENU_ENTRIES } from "../models/route.ts";
 import type { MenuEntry } from "../models/route.ts";
+import { ZONE_GROUPS } from "../models/zones.ts";
+import type { Zone } from "../models/zones.ts";
 import type { ResolvedTheme } from "../models/theme.ts";
 import type { AuthState } from "../models/auth.ts";
 import type { ThemeController } from "../services/theme.ts";
@@ -11,14 +12,23 @@ import { AuthPanel } from "./AuthPanel.tsx";
 import { Logo } from "./Logo.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
 
-// The common page shell (issue 09, extended by item 38): header with
-// the logo, the zone navigation (one menu entry per public route -
-// exactly one carries aria-current, derived from the route itself),
-// the theme picker and the auth panel; a main container with the one
+// The common page shell (issue 09, extended by items 38 and 46):
+// header with the logo, the ZONE navigation of ADR-0109 (the Discover
+// group and the Workshop group, each its own labeled nav - exactly one
+// entry carries aria-current, derived from the route itself), the
+// theme picker and the account menu; a main container with the one
 // uniform page width shared by every page; the footer carries the
 // build version (issue 24), injected at build time by vite.config.ts
 // from the package manifest; like the brand name it is product
 // identity, not translatable copy.
+
+/** The zone group label keys: literal t() calls, so the extraction gate sees them. */
+function zoneLabelOf(zone: Zone, t: (key: "menu.zone.discover" | "menu.zone.workshop") => string): string {
+  if (zone === "discover") {
+    return t("menu.zone.discover");
+  }
+  return t("menu.zone.workshop");
+}
 
 /** The href of one menu entry. */
 const MENU_HREFS: Readonly<Record<MenuEntry, string>> = {
@@ -67,18 +77,28 @@ export function PageShell(props: PageShellProps): ReactElement {
         <a href="/" aria-label={BRAND_NAME}>
           <Logo resolved={props.resolved} />
         </a>
-        <nav className="page-shell__nav" aria-label={t("menu.label")}>
-          {MENU_ENTRIES.map((entry) => (
-            <a
-              key={entry}
-              href={MENU_HREFS[entry]}
-              className="page-shell__nav-link"
-              aria-current={props.activeMenuEntry === entry ? "page" : undefined}
-            >
-              {labels[entry]}
-            </a>
-          ))}
-        </nav>
+        {/* The zone navigation of ADR-0109: one labeled nav per zone, the
+            entries grouped by what they are - public browsing first, the
+            work tools second. */}
+        {ZONE_GROUPS.map((group) => (
+          <nav
+            key={group.zone}
+            className="page-shell__nav"
+            aria-label={zoneLabelOf(group.zone, t)}
+          >
+            <span className="page-shell__zone-label">{zoneLabelOf(group.zone, t)}</span>
+            {group.entries.map((entry) => (
+              <a
+                key={entry}
+                href={MENU_HREFS[entry as MenuEntry]}
+                className="page-shell__nav-link"
+                aria-current={props.activeMenuEntry === entry ? "page" : undefined}
+              >
+                {labels[entry as MenuEntry]}
+              </a>
+            ))}
+          </nav>
+        ))}
         <ThemePicker theme={props.theme} />
         <AuthPanel auth={props.auth} />
       </header>
