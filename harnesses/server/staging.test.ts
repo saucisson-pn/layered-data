@@ -60,6 +60,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: FRESH_SOURCE,
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: [],
+        frozenFormalismNames: [],
       });
       assert.equal(staging.ok, true);
       // Justification: the ok check above narrowed the outcome.
@@ -81,6 +82,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         ].join("\n"),
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: [],
+        frozenFormalismNames: [],
       });
       assert.equal(staging.ok, true);
       // Justification: the ok check above narrowed the outcome.
@@ -95,6 +97,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: "layer my-layer\n  specification\n    my-layer\n      abstract answer\n",
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: [],
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(staging);
       assert.deepEqual(verdicts.map(verdictCode), ["namespace-refused"]);
@@ -109,6 +112,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: "layer @bob/their-layer\n  specification\n    their-layer\n      abstract answer\n",
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: [],
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(staging);
       assert.deepEqual(verdicts.map(verdictCode), ["namespace-refused"]);
@@ -128,6 +132,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: "layer @alice/alpha\n  specification\n    alpha\n      abstract answer\n",
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/alpha", "@alice/record"]),
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(staging);
       assert.deepEqual(verdicts.map(verdictCode), ["built-in-occupied"]);
@@ -151,6 +156,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         ].join("\n"),
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/alpha", "@alice/record"]),
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(staging);
       assert.deepEqual(verdicts.map(verdictCode), ["built-in-occupied", "built-in-occupied"]);
@@ -158,8 +164,47 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
       assert.deepEqual(layers, ["@alice/alpha", "@alice/record"]);
     });
 
+    void it("refuses a claim on a frozen formalism's name with the formalism-frozen verdict (issue 36)", () => {
+      const staging = stageLayerAddition({
+        source: FRESH_SOURCE,
+        ownerNamespace: OWNER_NAMESPACE,
+        readonlyLayerNames: [],
+        frozenFormalismNames: [formalism("@alice/my-layer")],
+      });
+      const verdicts = refusedVerdicts(staging);
+      assert.deepEqual(verdicts.map(verdictCode), ["formalism-frozen"]);
+      const frozen = verdicts[0];
+      assert.ok(frozen !== undefined && frozen.code === "formalism-frozen");
+      assert.equal(frozen.layer, "@alice/my-layer");
+    });
+
+    void it("keeps the frozen verdict beside the built-in one, in the source's order", () => {
+      // One source claiming a signature name then a frozen name: the
+      // verdicts speak both refusals, the freeze made read-only is
+      // the same vocabulary the built-in signature always spoke
+      // (issue 36, original #156).
+      const staging = stageLayerAddition({
+        source: [
+          "layer @alice/alpha",
+          "  specification",
+          "    alpha",
+          "      abstract answer",
+          "layer @alice/my-layer",
+          "  specification",
+          "    my-layer",
+          "      abstract answer",
+          "",
+        ].join("\n"),
+        ownerNamespace: OWNER_NAMESPACE,
+        readonlyLayerNames: syntheticSignature(["@alice/alpha"]),
+        frozenFormalismNames: [formalism("@alice/my-layer")],
+      });
+      const verdicts = refusedVerdicts(staging);
+      assert.deepEqual(verdicts.map(verdictCode), ["built-in-occupied", "formalism-frozen"]);
+    });
+
     void it("refuses a source the grammar cannot parse through source-diagnostic verdicts", () => {
-      const staging = stageLayerAddition({ source: "layer\n", ownerNamespace: OWNER_NAMESPACE, readonlyLayerNames: [] });
+      const staging = stageLayerAddition({ source: "layer\n", ownerNamespace: OWNER_NAMESPACE, readonlyLayerNames: [], frozenFormalismNames: [] });
       const verdicts = refusedVerdicts(staging);
       assert.ok(verdicts.length > 0);
       for (const verdict of verdicts) {
@@ -178,6 +223,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: FRESH_SOURCE,
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/alpha"]),
+        frozenFormalismNames: [],
       });
       assert.equal(staging.ok, true);
     });
@@ -193,6 +239,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: FRESH_SOURCE,
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/record"]),
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(staging);
       assert.deepEqual(verdicts.map(verdictCode), ["built-in-edited"]);
@@ -201,12 +248,30 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
       assert.equal(edited.layer, "@alice/record");
     });
 
+    void it("refuses an edition aimed at a frozen formalism with the formalism-frozen verdict (issue 36)", () => {
+      // The fork is the way out (original #157): the protocol's
+      // refusal names the freeze, never a bare 403.
+      const staging = stageLayerEdition({
+        name: formalism("@alice/my-layer"),
+        source: FRESH_SOURCE,
+        ownerNamespace: OWNER_NAMESPACE,
+        readonlyLayerNames: [],
+        frozenFormalismNames: [formalism("@alice/my-layer")],
+      });
+      const verdicts = refusedVerdicts(staging);
+      assert.deepEqual(verdicts.map(verdictCode), ["formalism-frozen"]);
+      const frozen = verdicts[0];
+      assert.ok(frozen !== undefined && frozen.code === "formalism-frozen");
+      assert.equal(frozen.layer, "@alice/my-layer");
+    });
+
     void it("judges the edited source like an addition for a living formalism", () => {
       const staging = stageLayerEdition({
         name: formalism("@alice/my-layer"),
         source: FRESH_SOURCE,
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/alpha"]),
+        frozenFormalismNames: [],
       });
       assert.equal(staging.ok, true);
       const bareClaim = stageLayerEdition({
@@ -214,6 +279,7 @@ void describe("the staging and edition protocol (issues 29 and 30)", () => {
         source: "layer my-layer\n  specification\n    my-layer\n      abstract answer\n",
         ownerNamespace: OWNER_NAMESPACE,
         readonlyLayerNames: syntheticSignature(["@alice/alpha"]),
+        frozenFormalismNames: [],
       });
       const verdicts = refusedVerdicts(bareClaim);
       assert.deepEqual(verdicts.map(verdictCode), ["namespace-refused"]);

@@ -26,6 +26,8 @@ import { logEvent } from "../logger.ts";
 import { asOwnerNamespace, stageLayerAddition } from "../../services/staging.ts";
 import type { StagingVerdict } from "../../services/staging.ts";
 import { applyGesture, publishLayer, setLayerVisibility } from "../../services/writes.ts";
+import { forkFormalism, freezeFormalism, frozenFormalismNamesOf } from "../../services/freeze.ts";
+import { formalismVersionToJson } from "../../models/formalismVersions.ts";
 import type { FormalismVisibility } from "../../models/sharedLayers.ts";
 import { sharedLayerToJson } from "../../models/sharedLayers.ts";
 import { editorSessionToJson } from "../../models/editorSessions.ts";
@@ -60,6 +62,12 @@ const LAYER_PATH_PREFIX = "/api/layers/";
 /** The trailing segment of the visibility act's path (issue 31). */
 const VISIBILITY_PATH_SEGMENT = "visibility";
 
+/** The trailing segment of the freeze act's path (issue 36). */
+const FREEZE_PATH_SEGMENT = "freeze";
+
+/** The trailing segment of the fork act's path (issue 36). */
+const FORK_PATH_SEGMENT = "fork";
+
 /** The two segments the publish path carries: the @owner segment and the name segment. */
 interface PublishPath {
   readonly owner: string;
@@ -80,19 +88,28 @@ function publishPathFromPathname(pathname: string): PublishPath {
 }
 
 /**
+ * Reads the @owner and name segments of an act's path
+ * (/api/layers/:owner/:name/<segment>): the same two segments as the
+ * publish door, behind the act's own trailing segment.
+ */
+function layerActPathFromPathname(pathname: string, segment: string): PublishPath {
+  const rest = pathname.slice(LAYER_PATH_PREFIX.length);
+  const separatorAt = rest.indexOf("/");
+  const trailingAt = rest.lastIndexOf("/");
+  if (separatorAt <= 0 || trailingAt === separatorAt || rest.slice(trailingAt + 1) !== segment) {
+    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-layer-name", message: `the act path is /api/layers/@owner/name/${segment}` });
+  }
+  return { owner: rest.slice(0, separatorAt), name: rest.slice(separatorAt + 1, trailingAt) };
+}
+
+/**
  * Reads the @owner and name segments of the visibility act's path
  * (/api/layers/:owner/:name/visibility, issue 31): the same two
  * segments as the publish door, behind the act's own trailing
  * segment.
  */
 function visibilityPathFromPathname(pathname: string): PublishPath {
-  const rest = pathname.slice(LAYER_PATH_PREFIX.length);
-  const separatorAt = rest.indexOf("/");
-  const trailingAt = rest.lastIndexOf("/");
-  if (separatorAt <= 0 || trailingAt === separatorAt || rest.slice(trailingAt + 1) !== VISIBILITY_PATH_SEGMENT) {
-    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-layer-name", message: "the visibility path is /api/layers/@owner/name/visibility" });
-  }
-  return { owner: rest.slice(0, separatorAt), name: rest.slice(separatorAt + 1, trailingAt) };
+  return layerActPathFromPathname(pathname, VISIBILITY_PATH_SEGMENT);
 }
 
 /** A built-in refusal verdict (the signature refusals, not the diagnostics). */
@@ -109,11 +126,13 @@ export interface CreateWriteRoutesOptions {
   readonly corpus: CorpusCatalog;
 }
 
-/** The write route handlers of issues 29, 30 and 31. */
+/** The write route handlers of issues 29, 30, 31 and 36. */
 export interface WriteRoutes {
   readonly publish: RouteHandler;
   readonly gesture: RouteHandler;
   readonly visibility: RouteHandler;
+  readonly freeze: RouteHandler;
+  readonly fork: RouteHandler;
 }
 
 /** Returns the built-in signature of the catalog: the names the protocols refuse to touch. */
@@ -268,7 +287,10 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     }
     const name: FormalismName = userFormalismName({ owner: path.owner.slice(NAMESPACE_MARKER.length), layer: path.name });
     const source = parseSourceBody(await readJsonBody({ request, limitBytes: MAX_BODY_BYTES }));
-    const staging = stageLayerAddition({ source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, logger });
+    // The frozen signature travels into the door's own staging too
+    // (issue 36): the refusal cannot be forgotten by a caller.
+    const frozenFormalismNames = await frozenFormalismNamesOf({ store: context.store });
+    const staging = stageLayerAddition({ source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, frozenFormalismNames, logger });
     if (!staging.ok) {
       const builtIn = staging.verdicts.find(isBuiltInVerdict);
       if (builtIn !== undefined) {
@@ -328,7 +350,11 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     logEvent({ level: "DEBUG", event: "editor.gesture.enter", fields: { method: request.method } });
     const subject = requireSubject(auth);
     const body = parseGestureBody(await readJsonBody({ request, limitBytes: MAX_BODY_BYTES }));
-    const staging = stageLayerAddition({ source: body.source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, logger });
+    // The frozen signature travels into the door's own staging too
+    // (issue 36): a gesture aimed at a frozen formalism's name is
+    // refused here first, by the act again.
+    const frozenFormalismNames = await frozenFormalismNamesOf({ store: context.store });
+    const staging = stageLayerAddition({ source: body.source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, frozenFormalismNames, logger });
     if (!staging.ok) {
       sendStagingRefusal({ response, verdicts: staging.verdicts });
       return;
@@ -440,5 +466,130 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     });
     sendJson({ response, status: HTTP_STATUS_OK, payload: sharedLayerToJson(outcome.record) });
   };
-  return { publish, gesture, visibility };
+  const freeze: RouteHandler = async ({ request, response, context, auth }) => {
+    logEvent({ level: "DEBUG", event: "layers.freeze.enter", fields: { method: request.method } });
+    const path = layerActPathFromPathname(requestPathname(request), FREEZE_PATH_SEGMENT);
+    if (!path.owner.startsWith(NAMESPACE_MARKER) || !isBareFormalismName(path.owner.slice(NAMESPACE_MARKER.length)) || !isBareFormalismName(path.name)) {
+      throw new HttpError({
+        status: HTTP_STATUS_BAD_REQUEST,
+        code: "invalid-layer-name",
+        message: "the formalism name is not a @owner/name the language can write",
+      });
+    }
+    const subject = requireSubject(auth);
+    // The owner segment is the authenticated subject's own namespace:
+    // freezing is part of ownership, nobody freezes inside another
+    // account's namespace (ADR-0106, issue 36).
+    if (path.owner !== NAMESPACE_MARKER + subjectNamespace(subject)) {
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: "the owner segment is not your namespace",
+      });
+    }
+    const name: FormalismName = userFormalismName({ owner: path.owner.slice(NAMESPACE_MARKER.length), layer: path.name });
+    const outcome = await freezeFormalism({
+      store: context.store,
+      name,
+      ownerSubject: subject,
+      now: new Date().toISOString(),
+      readonlyLayerNames,
+      // Justification: the catalog serves built-in layers only; the mapping restates the catalog entry as the assembly's inline source.
+      builtinLayerSources: corpus.listLayers().map((layer) => ({ name: layer.name, source: layer.source })),
+      logger,
+    });
+    if (outcome.outcome === "unclaimed") {
+      throw new HttpError({
+        status: HTTP_STATUS_NOT_FOUND,
+        code: "not-found",
+        message: `no formalism named ${name} in your namespace`,
+      });
+    }
+    if (outcome.outcome === "owned-by-another") {
+      // Defense in depth: the door's namespace check already refused
+      // any foreign segment, so this branch is unreachable through
+      // the wire and stays truthful for a future caller.
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: `the formalism ${name} is owned by another account`,
+      });
+    }
+    if (outcome.outcome === "refused") {
+      // The protocol's verdicts travel beside the typed error,
+      // exactly like the publish door's refusals - the freeze never
+      // answers a bare status without its reasons (original #156).
+      sendStagingRefusal({ response, verdicts: outcome.verdicts });
+      return;
+    }
+    logEvent({
+      level: "INFO",
+      event: "layers.frozen",
+      fields: { name, semver: outcome.version.semver },
+    });
+    sendJson({ response, status: HTTP_STATUS_OK, payload: formalismVersionToJson(outcome.version) });
+  };
+  const fork: RouteHandler = async ({ request, response, context, auth }) => {
+    logEvent({ level: "DEBUG", event: "layers.fork.enter", fields: { method: request.method } });
+    const path = layerActPathFromPathname(requestPathname(request), FORK_PATH_SEGMENT);
+    if (!path.owner.startsWith(NAMESPACE_MARKER) || !isBareFormalismName(path.owner.slice(NAMESPACE_MARKER.length)) || !isBareFormalismName(path.name)) {
+      throw new HttpError({
+        status: HTTP_STATUS_BAD_REQUEST,
+        code: "invalid-layer-name",
+        message: "the formalism name is not a @owner/name the language can write",
+      });
+    }
+    const subject = requireSubject(auth);
+    // The owner segment is the authenticated subject's own namespace:
+    // forking is part of ownership (ADR-0106, issue 36).
+    if (path.owner !== NAMESPACE_MARKER + subjectNamespace(subject)) {
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: "the owner segment is not your namespace",
+      });
+    }
+    const name: FormalismName = userFormalismName({ owner: path.owner.slice(NAMESPACE_MARKER.length), layer: path.name });
+    const outcome = await forkFormalism({
+      store: context.store,
+      name,
+      ownerSubject: subject,
+      now: new Date().toISOString(),
+      readonlyLayerNames,
+      logger,
+    });
+    if (outcome.outcome === "unclaimed") {
+      throw new HttpError({
+        status: HTTP_STATUS_NOT_FOUND,
+        code: "not-found",
+        message: `no formalism named ${name} in your namespace`,
+      });
+    }
+    if (outcome.outcome === "owned-by-another") {
+      // Defense in depth: the door's namespace check already refused
+      // any foreign segment, so this branch is unreachable through
+      // the wire and stays truthful for a future caller.
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: `the formalism ${name} is owned by another account`,
+      });
+    }
+    if (outcome.outcome === "not-frozen") {
+      // A draft is already the working copy of its next version -
+      // nothing to fork, the conflict names the record's state.
+      throw new HttpError({
+        status: HTTP_STATUS_CONFLICT,
+        code: "formalism-not-frozen",
+        message: `the formalism ${name} is not frozen; a draft is already the working copy`,
+      });
+    }
+    logEvent({
+      level: "INFO",
+      event: "layers.forked",
+      fields: { name },
+    });
+    sendJson({ response, status: HTTP_STATUS_OK, payload: sharedLayerToJson(outcome.record) });
+  };
+  return { publish, gesture, visibility, freeze, fork };
 }

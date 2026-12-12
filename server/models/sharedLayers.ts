@@ -35,8 +35,15 @@ export const SHARED_LAYER_SCHEMA_VERSION = 3;
 /** The schema versions this contract reads; versions 1 and 2 are the pre-visibility shapes, always private. */
 const READABLE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
 
-/** The statuses a formalism record can carry; the freeze of M6 adds the published statuses. */
-export type FormalismStatus = "draft";
+/** The statuses a formalism record can carry: a draft is the owner's
+ * living working copy, a frozen record is the freeze's read-only
+ * snapshot of its last certified version (issue 36, original #155) -
+ * the fork reopens a frozen record as the working copy of its next
+ * version. The value space grew inside schema version 3 (issue 36):
+ * every record version 3 ever wrote stays valid, the shape is
+ * unchanged, only the closed set of the status field gained its
+ * second member. */
+export type FormalismStatus = "draft" | "frozen";
 
 /**
  * The visibility of one formalism record (issue 31, ADR-0107 draft):
@@ -143,8 +150,8 @@ export function parseSharedLayerRecord(value: JsonValue): SharedLayerRecord {
   }
   const statusField = schemaVersion === 1 ? "draft" : readField({ record, field: "status" });
   let status: FormalismStatus;
-  if (statusField === "draft") {
-    status = "draft";
+  if (statusField === "draft" || statusField === "frozen") {
+    status = statusField;
   } else {
     rejectSharedLayer({ payload: value, violation: `unsupported status: ${JSON.stringify(statusField)}` });
   }

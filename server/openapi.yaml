@@ -31,7 +31,14 @@
 # the caller's own formalisms at any visibility plus the public ones
 # of others. POST /api/layers/{owner}/{name}/visibility moves the
 # owner's own formalism between private and public - the only mover
-# of visibility; editing never silently un-shares.
+# of visibility; editing never silently un-shares. POST
+# /api/layers/{owner}/{name}/freeze (issue 36) snapshots the owner's
+# draft into an immutable version record stamped by the workshop's
+# classifier and makes the live record read-only; POST
+# /api/layers/{owner}/{name}/fork reopens a frozen formalism as the
+# draft of its next version - the fork is the way out of the
+# formalism-frozen refusal, the frozen version stays refinable
+# forever.
 # Rate limiting (issue 25): the /api/review-verdicts routes share one
 # fixed-window budget per authenticated identity - RATE_LIMIT_MAX
 # requests per RATE_LIMIT_WINDOW_SECONDS seconds (default 120/60,
@@ -991,6 +998,140 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+  /api/layers/{owner}/{name}/freeze:
+    post:
+      summary: Freeze the owner's own formalism into an immutable version (issue 36)
+      description: 'The freeze verb (issue 36, ADR-0108 draft rule 1, original #155): the owner segment must be the caller''s own namespace (else 403) and the formalism must be the caller''s claimed draft (else 404). The act assembles the draft with the built-in corpus it refines and polices the assembly first - a diamond, a major cycle or a drift is a 422 carrying the protocol''s verdicts, never a stamped record - then classifies the diff against the previous frozen version (the level is computed, never declared), stamps the next semver (1.0.0 for a first freeze), measures the certified dump''s fingerprint and answers with the immutable version record. The live record moves to the frozen status: read-only from then on, the fork the only way back to a draft, and the staging protocol''s frozen signature refuses any later claim on the name with the formalism-frozen verdict (original #156, #157). No request body.'
+      operationId: freezeFormalism
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^@[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The owner namespace segment, the authenticated subject's own namespace
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The formalism's own name segment, one identifier token as the .ld grammar writes it
+      responses:
+        "200":
+          description: The stamped immutable version record (the freeze is the only writer of these)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormalismVersionRecord"
+        "400":
+          description: A segment is not writable by the grammar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The owner segment is not the caller's namespace, or the formalism is owned by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: The caller claims no formalism at that name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "422":
+          description: The protocol refused the freeze - the formalism is already frozen (fork is the way out), the source does not parse, or the policed assembly carries a diamond, a major cycle or a drift (verdicts travel beside the error)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, verdicts]
+                properties:
+                  error:
+                    $ref: "#/components/schemas/ErrorPayload"
+                  verdicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StagingVerdict"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/layers/{owner}/{name}/fork:
+    post:
+      summary: Reopen the owner's own frozen formalism as the draft of its next version (issue 36)
+      description: 'The fork (issue 36, original #157): the owner segment must be the caller''s own namespace (else 403) and the formalism must be the caller''s claimed frozen record (else 404; a draft answers 409 formalism-not-frozen - a draft is already the working copy). The source is carried forward unchanged - the fork is the way out of the formalism-frozen refusal, never a rewrite - the status moves back to draft, and the next freeze classifies the edited draft against the last frozen version and stamps the superior semver. The frozen version itself stays immutable and refinable forever. No request body.'
+      operationId: forkFormalism
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^@[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The owner namespace segment, the authenticated subject's own namespace
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The formalism's own name segment, one identifier token as the .ld grammar writes it
+      responses:
+        "200":
+          description: The reopened record in its full shape (the owner's own record, status back to draft)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLayerRecord"
+        "400":
+          description: A segment is not writable by the grammar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The owner segment is not the caller's namespace, or the formalism is owned by another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: The caller claims no formalism at that name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "409":
+          description: The formalism is not frozen; a draft is already the working copy of its next version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
   /api/editor-sessions/gesture:
     post:
       summary: Apply one gesture to the caller's editor session (issues 29 and 30)
@@ -1065,6 +1206,37 @@ paths:
                 $ref: "#/components/schemas/ErrorPayload"
 components:
   schemas:
+    FormalismVersionRecord:
+      type: object
+      description: One immutable frozen version of one formalism (issues 32 and 36, ADR-0108 draft); the freeze is the only writer, a stamped version is never edited or deleted
+      required: [schema_version, name, semver, status, source, frozen_at, dump_fingerprint]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+          description: The formalism-version contract's schema version, born at 1
+        name:
+          type: string
+          description: The formalism's full @owner/name, the key of its claim
+        semver:
+          type: string
+          pattern: '^\d+\.\d+\.\d+$'
+          description: The workshop-assigned semantic version - 1.0.0 for a first freeze, the classifier's level incremented for every later one (the author never declares a number)
+        status:
+          type: string
+          enum: [frozen]
+          description: A version record is born frozen - a draft has no version record at all
+        source:
+          type: string
+          description: The complete source snapshot of the frozen layer
+        frozen_at:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+          description: The freeze instant
+        dump_fingerprint:
+          type: string
+          nullable: true
+          description: The fingerprint of the certified dump, measured over the assembled tree at freeze time (ADR-0108 draft rule 4); null only for records that predate the measurement
     SharedLayerRecord:
       type: object
       description: The stored, versioned record of one published formalism (issues 29 to 31)
@@ -1082,8 +1254,8 @@ components:
           description: The subject of the account that first wrote the formalism
         status:
           type: string
-          enum: [draft]
-          description: The formalism's status; the freeze of M6 adds the published statuses
+          enum: [draft, frozen]
+          description: The formalism's status (issue 36) - a draft is the owner's living working copy, a frozen record is the freeze's read-only snapshot; the fork reopens a frozen record as the draft of its next version
         visibility:
           type: string
           enum: [private, public]
@@ -1108,8 +1280,8 @@ components:
           description: The formalism's full @owner/name, the key of its claim
         status:
           type: string
-          enum: [draft]
-          description: The formalism's status; the freeze of M6 adds the published statuses
+          enum: [draft, frozen]
+          description: The formalism's status (issue 36) - a draft is the owner's living working copy, a frozen record is the freeze's read-only snapshot; the fork reopens a frozen record as the draft of its next version
         visibility:
           type: string
           enum: [private, public]
@@ -1157,10 +1329,10 @@ components:
       properties:
         code:
           type: string
-          enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift]
+          enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift, formalism-frozen]
         layer:
           type: string
-          description: The claimed or edited name (the built-in and namespace verdicts)
+          description: The claimed or edited name (the built-in, namespace and frozen verdicts)
         owner:
           type: string
           description: The owner namespace the claim had to live under (namespace-refused verdicts)
@@ -1259,7 +1431,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-visibility, invalid-gesture, session-version-conflict, staging-refused, unauthorized, rate-limited, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-visibility, invalid-gesture, session-version-conflict, staging-refused, formalism-not-frozen, unauthorized, rate-limited, internal)
             message:
               type: string
     ReviewVerdictInput:

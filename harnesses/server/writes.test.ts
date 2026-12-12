@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createMemoryStore } from "../../server/infrastructure/store/memory.ts";
 import { applyGesture, publishLayer, setLayerVisibility } from "../../server/services/writes.ts";
+import { freezeFormalism } from "../../server/services/freeze.ts";
 import { stagingVerdictsToJson } from "../../server/infrastructure/routes/writes.ts";
 import { layerOwnershipStoreKey } from "../../server/models/users.ts";
 import { sharedLayerStoreKey } from "../../server/models/sharedLayers.ts";
@@ -493,6 +494,78 @@ void describe("the write acts (issues 29 and 30)", () => {
       assert.ok(aliceSession !== undefined);
       const aliceParsed = parseEditorSessionRecord(aliceSession);
       assert.deepEqual(aliceParsed.additions.map((addition) => addition.name), ["@alice/draft-one"]);
+    });
+  });
+
+  void describe("the frozen signature's defense in depth (issue 36)", () => {
+    /** Publishes and freezes alice's formalism, the fixture the refusals build on. */
+    async function publishAndFreeze(options: {
+      readonly store: ReturnType<typeof createMemoryStore>;
+    }): Promise<void> {
+      const published = await publishLayer({
+        store: options.store,
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(published.outcome, "written");
+      const frozen = await freezeFormalism({
+        store: options.store,
+        name: ALICE_LAYER,
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        builtinLayerSources: [],
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(frozen.outcome, "frozen");
+    }
+
+    void it("refuses an edition of a frozen formalism through publishLayer - the fork is the way out", async () => {
+      const store = createMemoryStore();
+      await publishAndFreeze({ store });
+      const outcome = await publishLayer({
+        store,
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "refused");
+      // Justification: the outcome check above narrowed the union.
+      const verdicts = (outcome as { verdicts: readonly { code: string; layer?: string }[] }).verdicts;
+      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["formalism-frozen"]);
+      assert.equal(verdicts[0]?.layer, ALICE_LAYER);
+      // The refused edition left the record frozen, source untouched.
+      const raw = await store.get(sharedLayerStoreKey(ALICE_LAYER));
+      assert.ok(raw !== undefined);
+      assert.equal(parseSharedLayerRecord(raw).status, "frozen");
+    });
+
+    void it("refuses a gesture aimed at a frozen formalism the same way", async () => {
+      const store = createMemoryStore();
+      await publishAndFreeze({ store });
+      const outcome = await applyGesture({
+        store,
+        subject: "alice",
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        baseVersion: 0,
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "refused");
+      // Justification: the outcome check above narrowed the union.
+      const verdicts = (outcome as { verdicts: readonly { code: string }[] }).verdicts;
+      assert.deepEqual(verdicts.map((verdict) => verdict.code), ["formalism-frozen"]);
+      // The refused gesture created no session.
+      assert.equal(await store.get(editorSessionStoreKey("alice")), undefined);
     });
   });
 

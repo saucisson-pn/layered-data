@@ -23,8 +23,11 @@ import type { StateStore } from "./ports.ts";
 // 3), it resolves to the newest frozen version of the pinned major.
 // The classifier of issue 33 assigns levels, the assembly of issue 34
 // polices the diamond and the drift; this service owns the resolution
-// the rest of M6 builds on. A corrupt stored record is rejected
-// loudly by the contract parser, never skipped silently.
+// the rest of M6 builds on. The certified fingerprints of the frozen
+// versions (issue 36) are the drift verdicts' comparison base: the
+// freeze reads them per dependency before it polices the assembly it
+// certifies. A corrupt stored record is rejected loudly by the
+// contract parser, never skipped silently.
 
 /** Fields of frozenVersionsOf. */
 interface FrozenVersionsOptions {
@@ -120,4 +123,56 @@ export async function resolvePinnedName(options: ResolvePinnedNameOptions): Prom
     }
   }
   return latest;
+}
+
+/** Fields of certifiedFingerprintsOf. */
+export interface CertifiedFingerprintsOfOptions {
+  readonly store: StateStore;
+  /** The dependency names the assembly's closure reached; a name without a frozen version certifies nothing. */
+  readonly names: readonly string[];
+}
+
+/**
+ * The certified dump fingerprints of the named formalisms' latest
+ * frozen versions (ADR-0108 draft rule 4): one scan of the
+ * formalism-versions namespace, the newest record per name winning
+ * by the semver comparison. A name without any frozen version, or
+ * whose latest record predates fingerprint measurement (a null
+ * fingerprint), certifies nothing and is simply absent - the drift
+ * verdict is about a dependency that certified a dump, and absence
+ * is the caller's concern, never a guess here.
+ */
+export async function certifiedFingerprintsOf(options: CertifiedFingerprintsOfOptions): Promise<Readonly<Record<string, string>>> {
+  const wanted = new Set(options.names);
+  const keys = await options.store.keys(FORMALISM_VERSIONS_NAMESPACE);
+  const latest: Record<string, { record: FormalismVersionRecord; semver: SemVer }> = {};
+  for (const key of keys) {
+    const raw = await options.store.get(key);
+    if (raw === undefined) {
+      // Unreachable in practice: keys() just listed this key; a
+      // vanished record between the listing and the read is a loud
+      // failure, never a silent skip.
+      throw new Error(`formalism version record vanished mid-read: ${key}`);
+    }
+    const record = parseFormalismVersionRecord(raw);
+    if (!wanted.has(record.name)) {
+      continue;
+    }
+    const outcome = parseSemVerString({ semver: record.semver });
+    // Justification: the contract parser already refused any semver the pattern rejects.
+    if (outcome.parsed === null) {
+      throw new Error(`unparsable semver in a parsed record: ${record.semver}`);
+    }
+    const known = latest[record.name];
+    if (known === undefined || compareSemVer({ first: outcome.parsed, second: known.semver }) > 0) {
+      latest[record.name] = { record, semver: outcome.parsed };
+    }
+  }
+  const certified: Record<string, string> = {};
+  for (const [name, { record }] of Object.entries(latest)) {
+    if (record.dumpFingerprint !== null) {
+      certified[name] = record.dumpFingerprint;
+    }
+  }
+  return certified;
 }
