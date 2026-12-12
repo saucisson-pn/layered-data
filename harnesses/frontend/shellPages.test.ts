@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initI18n } from "../../src/infrastructure/i18n.ts";
 import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
+import { LayerReference } from "../../src/domain/addresses.ts";
+import type { RawTree, RawValue } from "../../src/domain/addresses.ts";
+import { buildWorkshopInventory } from "../../src/models/workshopInventory.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ToastCode } from "../../src/models/toast.ts";
@@ -104,6 +107,160 @@ void describe("logo family", () => {
       const dark = renderToStaticMarkup(createElement(logo.Logo, { resolved: "dark" }));
       assert.ok(dark.includes('fill="#4ade80"'), `expected the dark accent, got: ${dark}`);
       assert.ok(dark.includes('stroke="#f1f5f9"'), `expected the dark base, got: ${dark}`);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+void describe("the public pages (item 38)", () => {
+  /** Builds one tree the compiler's own way: a dictionary of raw values. */
+  function tree(entries: Record<string, RawValue>): RawTree {
+    return entries;
+  }
+
+  /** The synthetic corpus of the page tests: two families, both edge kinds. */
+  const TREES: Readonly<Record<string, RawTree>> = {
+    graph: tree({}),
+    dag: tree({ refines: [new LayerReference({ layer: "graph" })] }),
+    "petrinet-scheme": tree({ places: [new LayerReference({ layer: "graph" })] }),
+    "pt-petrinet": tree({ refines: [new LayerReference({ layer: "petrinet-scheme" })] }),
+  };
+  const CORPUS = {
+    trees: TREES,
+    sources: { graph: "layer graph\n", dag: "layer dag refines @graph\n", "petrinet-scheme": "layer petrinet-scheme\n", "pt-petrinet": "layer pt-petrinet refines @petrinet-scheme\n" },
+    inventory: buildWorkshopInventory({ trees: TREES }),
+  };
+
+  /** Loads one page component through Vite SSR and renders it statically. */
+  async function renderPage(options: { readonly server: ViteDevServer; readonly path: string; readonly name: string; readonly props: Record<string, unknown> }): Promise<string> {
+    const module = (await options.server.ssrLoadModule(resolve(options.path))) as Record<string, (props: Record<string, unknown>) => ReactElement>;
+    const component = module[options.name] as (props: Record<string, unknown>) => ReactElement;
+    return renderToStaticMarkup(createElement(component, options.props));
+  }
+
+  void it("renders the landing page with its four doors and the measured counts", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const markup = await renderPage({ server, path: "src/presentation/pages/LandingPage.tsx", name: "LandingPage", props: { corpus: CORPUS } });
+      assert.match(markup, /<h1>Layered Data<\/h1>/);
+      assert.ok(markup.includes('href="/hierarchy"'), `expected the Discover door, got: ${markup}`);
+      assert.ok(markup.includes('href="/formalisms"'));
+      assert.ok(markup.includes('href="/views"'));
+      assert.ok(markup.includes('href="/install"'));
+      // The counts are measured off the corpus: 4 layers, 2 families, 2 generations.
+      assert.ok(markup.includes("4 layers"), `expected the measured layer count, got: ${markup}`);
+      assert.ok(markup.includes("2 families"));
+      assert.ok(markup.includes("2 generations"));
+      await instance.changeLanguage("fr");
+      const french = await renderPage({ server, path: "src/presentation/pages/LandingPage.tsx", name: "LandingPage", props: { corpus: CORPUS } });
+      assert.ok(french.includes("4 couches"), `expected the French measured count, got: ${french}`);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the hierarchy page with the shared graph, the family chips and the legend", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const markup = await renderPage({ server, path: "src/presentation/pages/HierarchyPage.tsx", name: "HierarchyPage", props: { corpus: CORPUS } });
+      assert.ok(markup.includes('data-testid="hierarchy-page"'));
+      assert.ok(markup.includes('data-testid="refinement-graph"'), `expected the shared graph component, got: ${markup}`);
+      // The two edge kinds are drawn distinctly and the legend names them.
+      assert.ok(markup.includes("refinement-graph__edge--use"));
+      assert.ok(markup.includes("inheritance (refines)"));
+      assert.ok(markup.includes("use"));
+      // The family chips: one per family, buttons with an honest pressed state.
+      assert.ok(markup.includes('aria-pressed="false"'));
+      assert.ok(markup.includes("petrinet-scheme"));
+      await instance.changeLanguage("fr");
+      const french = await renderPage({ server, path: "src/presentation/pages/HierarchyPage.tsx", name: "HierarchyPage", props: { corpus: CORPUS } });
+      assert.ok(french.includes("héritage (refines)"));
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the formalisms page with the list on the left and exactly one current entry", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const markup = await renderPage({ server, path: "src/presentation/pages/FormalismsPage.tsx", name: "FormalismsPage", props: { corpus: CORPUS, layer: "dag" } });
+      assert.ok(markup.includes('data-testid="formalisms-page"'));
+      // The stable order: dag sorts before graph inside the list.
+      const listStart = markup.indexOf("formalisms__list");
+      const listEnd = markup.indexOf("formalisms__panel");
+      assert.ok(listStart >= 0 && listEnd > listStart);
+      const listMarkup = markup.slice(listStart, listEnd);
+      assert.ok(listMarkup.indexOf(">dag<") < listMarkup.indexOf(">graph<"), "expected the sorted stable order");
+      // Exactly one entry is current.
+      assert.equal(markup.split('aria-current="page"').length - 1, 1);
+      assert.ok(markup.includes('data-testid="formalism-panel"'));
+      assert.ok(markup.includes("layer dag refines @graph"));
+      // The unknown formalism answers the truthful missing copy.
+      const missing = await renderPage({ server, path: "src/presentation/pages/FormalismsPage.tsx", name: "FormalismsPage", props: { corpus: CORPUS, layer: "elsewhere" } });
+      assert.ok(missing.includes('data-testid="formalisms-missing"'));
+      assert.ok(missing.includes("elsewhere"));
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the filiation, tutorial, install and views pages truthfully", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const filiation = await renderPage({ server, path: "src/presentation/pages/FiliationPage.tsx", name: "FiliationPage", props: { corpusCount: 4 } });
+      assert.ok(filiation.includes('data-testid="filiation-page"'));
+      assert.ok(filiation.includes("Frames and semantic networks"));
+      assert.ok(filiation.includes("1974–1985"));
+      const tutorial = await renderPage({ server, path: "src/presentation/pages/TutorialPage.tsx", name: "TutorialPage", props: { corpus: CORPUS } });
+      assert.ok(tutorial.includes('data-testid="tutorial-page"'));
+      // The embedded markdown: the prose and the code fence both render.
+      assert.ok(tutorial.includes("refinement"));
+      assert.ok(tutorial.includes("layer graph"));
+      assert.ok(tutorial.includes("4 layers"), `expected the measured tutorial counts, got: ${tutorial}`);
+      const install = await renderPage({ server, path: "src/presentation/pages/InstallPage.tsx", name: "InstallPage", props: { corpusCount: 4 } });
+      assert.ok(install.includes('data-testid="install-page"'));
+      assert.ok(install.includes("npm ci"));
+      assert.ok(install.includes("ships with a later item"));
+      const views = await renderPage({ server, path: "src/presentation/pages/ViewsPage.tsx", name: "ViewsPage", props: { corpus: CORPUS } });
+      assert.ok(views.includes('data-testid="views-page"'));
+      assert.ok(views.includes('data-testid="views-later"'));
+      assert.ok(views.includes('data-testid="views-counts"'));
+      // French renders the same pages localized.
+      await instance.changeLanguage("fr");
+      const frenchTutorial = await renderPage({ server, path: "src/presentation/pages/TutorialPage.tsx", name: "TutorialPage", props: { corpus: CORPUS } });
+      assert.ok(frenchTutorial.includes("4 couches"), `expected the French tutorial counts, got: ${frenchTutorial.slice(0, 400)}`);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the shell navigation with exactly one current entry per public route", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const shellModule = (await server.ssrLoadModule(resolve("src/presentation/PageShell.tsx"))) as unknown as {
+        PageShell: (props: Record<string, unknown>) => ReactElement;
+      };
+      const shellProps = {
+        resolved: "light",
+        theme: STUB_THEME,
+        auth: { kind: "anonymous" },
+        children: createElement("div", {}),
+      };
+      const hierarchy = renderToStaticMarkup(createElement(shellModule.PageShell, { ...shellProps, activeMenuEntry: "hierarchy" }));
+      assert.equal(hierarchy.split('aria-current="page"').length - 1, 1);
+      assert.ok(hierarchy.includes('href="/hierarchy"'));
+      assert.ok(hierarchy.includes(">Hierarchy<"));
+      const none = renderToStaticMarkup(createElement(shellModule.PageShell, { ...shellProps, activeMenuEntry: null }));
+      assert.equal(none.split('aria-current="page"').length - 1, 0);
     } finally {
       await server.close();
     }
