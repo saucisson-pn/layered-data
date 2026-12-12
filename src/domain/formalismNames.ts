@@ -77,3 +77,8 @@ export function splitUserFormalismName(name: string): FormalismNameSegments | nu
 export function userFormalismName({ owner, layer }: FormalismNameSegments): FormalismName {
   return (NAMESPACE_MARKER + owner + FORMALISM_NAMESPACE_SEPARATOR + layer) as FormalismName;
 }
+
+/** Brands a formalism name at the parse boundary: the caller has already validated the shape. */
+export function asFormalismName(value: string): FormalismName {
+  return value as FormalismName;
+}
