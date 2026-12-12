@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createMemoryStore } from "../../server/infrastructure/store/memory.ts";
-import { applyGesture, publishLayer } from "../../server/services/writes.ts";
+import { applyGesture, publishLayer, setLayerVisibility } from "../../server/services/writes.ts";
 import { layerOwnershipStoreKey } from "../../server/models/users.ts";
 import { sharedLayerStoreKey } from "../../server/models/sharedLayers.ts";
 import { editorSessionStoreKey, parseEditorSessionRecord } from "../../server/models/editorSessions.ts";
@@ -191,6 +191,134 @@ void describe("the write acts (issues 29 and 30)", () => {
       assert.equal(await store.get(layerOwnershipStoreKey("@alice/my-layer")), undefined);
       assert.equal(await store.get(sharedLayerStoreKey(ALICE_LAYER)), undefined);
     });
+
+    void it("publishes a fresh formalism as private and keeps the visibility across the owner's replacement", async () => {
+      const store = createMemoryStore();
+      const publishOptions = {
+        store,
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        ownerSubject: "alice",
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      };
+      const fresh = await publishLayer({ ...publishOptions, now: NOW });
+      assert.equal(fresh.outcome, "written");
+      // Justification: the outcome check above narrowed the union.
+      assert.equal((fresh as { record: { visibility: string } }).record.visibility, "private");
+      const moved = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        visibility: "public",
+        ownerSubject: "alice",
+        now: "2026-12-11T15:00:30.000Z",
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(moved.outcome, "updated");
+      const replaced = await publishLayer({ ...publishOptions, now: "2026-12-11T15:01:00.000Z" });
+      assert.equal(replaced.outcome, "written");
+      // Justification: the outcome checks above narrowed the union.
+      const written = replaced as { created: boolean; record: { visibility: string; updatedAt: string } };
+      assert.equal(written.created, false);
+      // An edit never silently un-shares a formalism: the replacement
+      // carries the owned record's visibility forward (issue 31).
+      assert.equal(written.record.visibility, "public");
+      assert.equal(written.record.updatedAt, "2026-12-11T15:01:00.000Z");
+      const stored = await store.get(sharedLayerStoreKey(ALICE_LAYER));
+      assert.ok(stored !== undefined);
+      assert.equal(parseSharedLayerRecord(stored).visibility, "public");
+    });
+  });
+
+  void describe("setLayerVisibility", () => {
+    void it("answers an unclaimed name with unclaimed and writes nothing", async () => {
+      const store = createMemoryStore();
+      const outcome = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        visibility: "public",
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "unclaimed");
+      assert.equal(await store.get(sharedLayerStoreKey(ALICE_LAYER)), undefined);
+    });
+
+    void it("moves only the owner's formalism, keeping its status and source", async () => {
+      const store = createMemoryStore();
+      await publishLayer({
+        store,
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      const outcome = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        visibility: "public",
+        ownerSubject: "alice",
+        now: "2026-12-11T15:02:00.000Z",
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "updated");
+      // Justification: the outcome check above narrowed the union.
+      const moved = (outcome as { record: { status: string; visibility: string; source: string; updatedAt: string } }).record;
+      assert.equal(moved.status, "draft");
+      assert.equal(moved.visibility, "public");
+      assert.equal(moved.source, layerSource("@alice/my-layer"));
+      assert.equal(moved.updatedAt, "2026-12-11T15:02:00.000Z");
+      // The move is idempotent in both directions: private again.
+      const back = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        visibility: "private",
+        ownerSubject: "alice",
+        now: "2026-12-11T15:03:00.000Z",
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(back.outcome, "updated");
+      // Justification: the outcome check above narrowed the union.
+      assert.equal((back as { record: { visibility: string } }).record.visibility, "private");
+    });
+
+    void it("refuses the visibility of another account's formalism and writes nothing", async () => {
+      const store = createMemoryStore();
+      await publishLayer({
+        store,
+        name: ALICE_LAYER,
+        source: layerSource("@alice/my-layer"),
+        ownerSubject: "alice",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      const outcome = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        visibility: "public",
+        ownerSubject: "bob",
+        now: NOW,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(outcome.outcome, "owned-by-another");
+      // Justification: the outcome check above narrowed the union.
+      assert.equal((outcome as { ownerSubject: string }).ownerSubject, "alice");
+      const stored = await store.get(sharedLayerStoreKey(ALICE_LAYER));
+      assert.ok(stored !== undefined);
+      // Nothing moved: the record stays a private draft.
+      const record = parseSharedLayerRecord(stored);
+      assert.equal(record.visibility, "private");
+      assert.equal(record.updatedAt, NOW);
+    });
   });
 
   void describe("applyGesture", () => {
@@ -367,8 +495,8 @@ void describe("the write acts (issues 29 and 30)", () => {
     });
   });
 
-  void describe("the record contracts' version 1 read path (issue 30)", () => {
-    void it("reads a version 1 shared-layer record as a draft", () => {
+  void describe("the record contracts' version 1 and 2 read paths (issues 30 and 31)", () => {
+    void it("reads a version 1 shared-layer record as a private draft", () => {
       const parsed = parseSharedLayerRecord({
         schema_version: 1,
         name: "my-layer",
@@ -379,7 +507,51 @@ void describe("the write acts (issues 29 and 30)", () => {
       assert.equal(parsed.status, "draft");
       // The v1 bare name is upgraded: namespaced under the owner's own namespace.
       assert.equal(parsed.name, "@alice/my-layer");
-      assert.equal(parsed.schemaVersion, 2);
+      // The upgrade stamps the current contract version; the record reads as private (ADR-0107 draft).
+      assert.equal(parsed.schemaVersion, 3);
+      assert.equal(parsed.visibility, "private");
+    });
+
+    void it("reads a version 2 shared-layer record (the pre-visibility shape) as private", () => {
+      const parsed = parseSharedLayerRecord({
+        schema_version: 2,
+        name: "@alice/my-layer",
+        owner_subject: "alice",
+        status: "draft",
+        source: "layer @alice/my-layer\n",
+        updated_at: "2026-12-11T00:00:00.000Z",
+      });
+      assert.equal(parsed.status, "draft");
+      // A v2 record carries no visibility field; private is the only
+      // visibility it could have been read in (ADR-0107 draft).
+      assert.equal(parsed.visibility, "private");
+      assert.equal(parsed.schemaVersion, 3);
+    });
+
+    void it("reads a version 3 shared-layer record's visibility and refuses a foreign one", () => {
+      const parsed = parseSharedLayerRecord({
+        schema_version: 3,
+        name: "@alice/my-layer",
+        owner_subject: "alice",
+        status: "draft",
+        visibility: "public",
+        source: "layer @alice/my-layer\n",
+        updated_at: "2026-12-11T00:00:00.000Z",
+      });
+      assert.equal(parsed.visibility, "public");
+      assert.throws(
+        () =>
+          parseSharedLayerRecord({
+            schema_version: 3,
+            name: "@alice/my-layer",
+            owner_subject: "alice",
+            status: "draft",
+            visibility: "friends-only",
+            source: "layer @alice/my-layer\n",
+            updated_at: "2026-12-11T00:00:00.000Z",
+          }),
+        InvalidSharedLayerRecordError,
+      );
     });
 
     void it("reads a version 1 session record with bare addition names", () => {
@@ -398,10 +570,11 @@ void describe("the write acts (issues 29 and 30)", () => {
       assert.throws(
         () =>
           parseSharedLayerRecord({
-            schema_version: 3,
+            schema_version: 4,
             name: "@alice/my-layer",
             owner_subject: "alice",
             status: "draft",
+            visibility: "private",
             source: "layer @alice/my-layer\n",
             updated_at: "2026-12-11T00:00:00.000Z",
           }),

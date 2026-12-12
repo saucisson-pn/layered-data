@@ -18,6 +18,7 @@ export type HttpErrorCode =
   | "access-code-taken"
   | "invalid-layer-name"
   | "invalid-layer-source"
+  | "invalid-visibility"
   | "invalid-gesture"
   | "session-version-conflict"
   | "staging-refused"
