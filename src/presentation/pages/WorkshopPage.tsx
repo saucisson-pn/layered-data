@@ -150,7 +150,19 @@ export function WorkshopPage(props: WorkshopPageProps): ReactElement {
           />
           <div className="workshop__reading">
             <div className="workshop__side-by-side">
-              <FormalismPanel address={current} declaredRefines={declaredRefines} source={assembled.sources[current.layer] ?? ""} />
+              <FormalismPanel
+                address={current}
+                declaredRefines={declaredRefines}
+                source={assembled.sources[current.layer] ?? ""}
+                onGoto={(target) => {
+                  // A source line's click unfolds its entry in the
+                  // flattened formalism beside it (original #224):
+                  // the walk opens the address, the flat panel
+                  // re-renders at it.
+                  setSelectedKey(null);
+                  setWalk([...walk, { layer: target.layer, path: [...target.path] }]);
+                }}
+              />
               <FlatDataPanel
                 address={current}
                 rows={rows}

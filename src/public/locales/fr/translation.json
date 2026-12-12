@@ -125,8 +125,8 @@
     "counts": "Le corpus que parcourt ce tutoriel : {{layers}} couches, {{families}} familles, {{generations}} générations - mesurées."
   },
   "views": {
-    "title": "Vues - un modèle à travers un regard",
-    "intro": "Une vue lit une couche de modèle à travers un regard d'affichage : le même réseau dessiné en diagramme, le même automate dessiné en tableau. Le regard est une couche aussi - il raffine les formalismes d'affichage du corpus, jamais un peintre codé en dur.",
+    "title": "Vues - un modèle à travers une lentille",
+    "intro": "Une lentille lit une couche de modèle à travers un point de vue : le même réseau dessiné en diagramme, le même automate dessiné en tableau. Le point de vue est une couche aussi - il raffine les formalismes d'affichage du corpus, jamais un peintre codé en dur.",
     "later": "Les vues interactives arrivent avec les panneaux de l'atelier et l'éditeur, plus loin dans ce jalon. Le corpus qu'elles rendront est déjà là et déjà mesuré :",
     "counts": "{{layers}} couches, {{families}} familles, {{generations}} générations."
   },
@@ -157,7 +157,8 @@
     "formalism": {
       "panel": "2 · Le formalisme",
       "refines": "Raffine (déclaré)",
-      "source": "Source"
+      "source": "Source",
+      "click-hint": "Cliquez sur une ligne pour ouvrir son entrée dans les données aplaties."
     },
     "flat": {
       "panel": "3 · Les données aplaties",

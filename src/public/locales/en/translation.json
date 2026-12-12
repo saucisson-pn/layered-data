@@ -125,8 +125,8 @@
     "counts": "The corpus this tutorial walks: {{layers}} layers, {{families}} families, {{generations}} generations - measured."
   },
   "views": {
-    "title": "Views - a model through a look",
-    "intro": "A view reads one model layer through a display look: the same net drawn as a diagram, the same automaton drawn as a table. The look is a layer too - it refines the display formalisms of the corpus, never a hardcoded painter.",
+    "title": "Views - a model through a lens",
+    "intro": "A lens reads one model layer through a viewpoint: the same net drawn as a diagram, the same automaton drawn as a table. The viewpoint is a layer too - it refines the display formalisms of the corpus, never a hardcoded painter.",
     "later": "The interactive views arrive with the workshop panels and the editor, later in this milestone. The corpus they will render is already here and already measured:",
     "counts": "{{layers}} layers, {{families}} families, {{generations}} generations."
   },
@@ -157,7 +157,8 @@
     "formalism": {
       "panel": "2 · The formalism",
       "refines": "Refines (declared)",
-      "source": "Source"
+      "source": "Source",
+      "click-hint": "Click a line to open its entry in the flattened data."
     },
     "flat": {
       "panel": "3 · The flattened data",

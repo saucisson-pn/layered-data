@@ -771,3 +771,53 @@ body {
   display: flex;
   gap: 1rem;
 }
+
+/* The flattened DSL source view (item 40, original #224): the lines
+ * with their indentation preserved, the notes attached to their
+ * element, the targeted lines clickable. */
+
+.source-view {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--page-background);
+  padding: 0.625rem;
+  font-size: 0.75rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.source-view__line {
+  display: block;
+  width: 100%;
+  white-space: pre;
+  font-family: ui-monospace, monospace;
+  line-height: 1.45;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+}
+
+.source-view__line--note {
+  opacity: 0.75;
+  font-style: italic;
+}
+
+.source-view__line--target {
+  cursor: pointer;
+}
+
+.source-view__line--target:hover {
+  background: var(--surface-background);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* The marked notions (item 40, original #230): the term carries its
+ * full definition - never truncated, no slice, no ellipsis. */
+
+.notion {
+  border-bottom: 1px dotted var(--accent);
+  cursor: help;
+}
