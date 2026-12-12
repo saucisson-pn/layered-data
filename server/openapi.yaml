@@ -21,6 +21,17 @@
 # created. The /api/admin/* endpoints are additionally gated on the
 # effective admin role (the record's role or the ADMIN_SUBJECTS
 # bootstrap override).
+# Cross-user reads (issue 31, ADR-0107 draft): GET /api/layers/{owner}/
+# {name} serves any authenticated account - the owner reads their
+# formalism at any visibility, every other account reads the public
+# ones alone, and a private formalism of another account answers 404,
+# not 403 (a refusal would leak that the name exists). The cross-user
+# payloads never carry owner_subject, which embeds the access-code
+# hash of a code account. GET /api/shared-layers lists one page of
+# the caller's own formalisms at any visibility plus the public ones
+# of others. POST /api/layers/{owner}/{name}/visibility moves the
+# owner's own formalism between private and public - the only mover
+# of visibility; editing never silently un-shares.
 # Rate limiting (issue 25): the /api/review-verdicts routes share one
 # fixed-window budget per authenticated identity - RATE_LIMIT_MAX
 # requests per RATE_LIMIT_WINDOW_SECONDS seconds (default 120/60,
@@ -717,10 +728,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+  /api/shared-layers:
+    get:
+      summary: One page of the readable shared formalisms, sorted by name
+      description: 'The listing of issue 31: the caller''s own formalisms at any visibility plus the public formalisms of every other account, sorted by formalism name and paginated with the shared limit/offset contract. The items travel in the cross-user wire shape, without the owner subject.'
+      operationId: listSharedLayers
+      parameters:
+        - name: limit
+          in: query
+          description: Page size, 1-200 (default 50)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          description: Number of formalisms to skip (default 0)
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: One page of the readable shared formalisms (empty page when none)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers, total, limit, offset]
+                properties:
+                  layers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SharedLayerWire"
+                  total:
+                    type: integer
+                    description: Total readable formalisms across all pages
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        "400":
+          description: The pagination parameters are malformed or out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
   /api/layers/{owner}/{name}:
+    get:
+      summary: Read one formalism of the shared store cross-user (issue 31)
+      description: 'The read door of issue 31 (ADR-0107 draft): any authenticated account asks; the owner reads their formalism at any visibility, every other account reads the public ones alone, and a private formalism of another account answers 404, not 403 - a refusal would leak that the name exists. The answer never carries owner_subject (it embeds the access-code hash of a code account); the owner namespace travels inside the name.'
+      operationId: getUserLayer
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^@[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The owner namespace segment of the formalism's full name
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The formalism's own name segment, one identifier token as the .ld grammar writes it
+      responses:
+        "200":
+          description: The formalism in its cross-user wire shape, without the owner subject
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLayerWire"
+        "400":
+          description: A segment is not a name the grammar can write
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: No formalism at that name, or a private formalism of another account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
     put:
-      summary: Publish one formalism to the shared store under its @owner/name (issues 29 and 30)
-      description: The write door of issues 29 and 30 - per-user ownership at the door (400 invalid segments, 401 unauthenticated, 403 on another account's namespace) and at the protocol level (the staging refuses the built-in signature itself and refuses any claim outside the caller's namespace, built-in-occupied / built-in-edited / namespace-refused). The owner segment is the authenticated subject's own namespace (ADR-0106); a bare name is the kernel's space and is not writable - the router answers it with the read verb. The unit of writing is one complete formalism source block; the source must write exactly the named formalism.
+      summary: Publish one formalism to the shared store under its @owner/name (issues 29 to 31)
+      description: The write door of issues 29 and 30 - per-user ownership at the door (400 invalid segments, 401 unauthenticated, 403 on another account's namespace) and at the protocol level (the staging refuses the built-in signature itself and refuses any claim outside the caller's namespace, built-in-occupied / built-in-edited / namespace-refused). The owner segment is the authenticated subject's own namespace (ADR-0106); a bare name is the kernel's space and is not writable - the router answers it with the read verb. The unit of writing is one complete formalism source block; the source must write exactly the named formalism. A fresh claim is born private and a replacement carries the owned record's visibility forward (issue 31, ADR-0107 draft) - editing never silently un-shares.
       operationId: publishLayer
       parameters:
         - name: owner
@@ -751,7 +873,7 @@ paths:
                   description: The complete source block of the formalism
       responses:
         "201":
-          description: The formalism was published and claimed by the caller (first write of the name, always a draft until the freeze of M6)
+          description: The formalism was published and claimed by the caller (first write of the name, always a draft until the freeze of M6, born private per issue 31)
           content:
             application/json:
               schema:
@@ -794,6 +916,75 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/StagingVerdict"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+  /api/layers/{owner}/{name}/visibility:
+    post:
+      summary: Move the owner's own formalism between private and public (issue 31)
+      description: 'The only mover of visibility (issue 31, ADR-0107 draft): the owner segment must be the caller''s own namespace (else 403) and the formalism must be claimed by the caller (else 404). The status and source travel unchanged; the answer is the owner''s full record, owner subject included, because only the owner can reach this door.'
+      operationId: setLayerVisibility
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^@[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The owner namespace segment, the authenticated subject's own namespace
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
+          description: The formalism's own name segment, one identifier token as the .ld grammar writes it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility:
+                  type: string
+                  enum: [private, public]
+                  description: The formalism's new visibility
+      responses:
+        "200":
+          description: The moved record in its full shape (the owner's own record)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedLayerRecord"
+        "400":
+          description: A segment is not writable by the grammar, or the body is not one visibility of private or public
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "403":
+          description: The owner segment is not the caller's namespace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: The caller claims no formalism at that name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
         default:
           description: Typed error payload
           content:
@@ -876,13 +1067,13 @@ components:
   schemas:
     SharedLayerRecord:
       type: object
-      description: The stored, versioned record of one published formalism (issues 29 and 30)
-      required: [schema_version, name, owner_subject, status, source, updated_at]
+      description: The stored, versioned record of one published formalism (issues 29 to 31)
+      required: [schema_version, name, owner_subject, status, visibility, source, updated_at]
       properties:
         schema_version:
           type: integer
-          enum: [2]
-          description: Version 1 is the pre-status shape of issue 29, read as a draft; writes stamp 2
+          enum: [3]
+          description: Version 1 is the pre-status shape of issue 29, read as a draft; version 2 is the pre-visibility shape of issue 30, read as private; writes stamp 3
         name:
           type: string
           description: The formalism's full @owner/name, the key of its claim
@@ -893,6 +1084,36 @@ components:
           type: string
           enum: [draft]
           description: The formalism's status; the freeze of M6 adds the published statuses
+        visibility:
+          type: string
+          enum: [private, public]
+          description: Whether accounts other than the owner can read the formalism (issue 31, ADR-0107 draft); versions 1 and 2 read as private
+        source:
+          type: string
+          description: The complete source block of the formalism
+        updated_at:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+    SharedLayerWire:
+      type: object
+      description: 'The cross-user shape of one shared formalism (issue 31): every field of the record but the owner subject, which embeds the access-code hash of a code account - the owner namespace travels inside the name'
+      required: [schema_version, name, status, visibility, source, updated_at]
+      properties:
+        schema_version:
+          type: integer
+          enum: [3]
+          description: The record's schema version, stamped 3 on writes
+        name:
+          type: string
+          description: The formalism's full @owner/name, the key of its claim
+        status:
+          type: string
+          enum: [draft]
+          description: The formalism's status; the freeze of M6 adds the published statuses
+        visibility:
+          type: string
+          enum: [private, public]
+          description: Whether accounts other than the owner can read the formalism (issue 31, ADR-0107 draft)
         source:
           type: string
           description: The complete source block of the formalism
@@ -1006,7 +1227,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-gesture, session-version-conflict, staging-refused, unauthorized, rate-limited, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-visibility, invalid-gesture, session-version-conflict, staging-refused, unauthorized, rate-limited, internal)
             message:
               type: string
     ReviewVerdictInput:

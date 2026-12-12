@@ -246,13 +246,16 @@ void describe("the write door over real HTTP (issues 29 and 30)", () => {
         name: string;
         owner_subject: string;
         status: string;
+        visibility: string;
         source: string;
         updated_at: string;
       };
-      assert.equal(payload.schema_version, 2);
+      assert.equal(payload.schema_version, 3);
       assert.equal(payload.name, `@${surface.aliceNamespace}/my-layer`);
       assert.equal(payload.owner_subject, surface.aliceSubject);
       assert.equal(payload.status, "draft");
+      // A fresh claim is born private (issue 31, ADR-0107 draft).
+      assert.equal(payload.visibility, "private");
       assert.equal(payload.source, layerSource(`@${surface.aliceNamespace}/my-layer`));
       assert.match(payload.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     });
@@ -439,6 +442,205 @@ void describe("the write door over real HTTP (issues 29 and 30)", () => {
       const payload = JSON.parse(answer.body) as { subject: string; version: number };
       assert.equal(payload.subject, surface.bobSubject);
       assert.equal(payload.version, 1);
+    });
+  });
+
+  void describe("the visibility act and the cross-user reads (issue 31)", () => {
+    void it("answers the anonymous caller of every new route with the checker's typed 401", async () => {
+      for (const [path, method] of [
+        [alicePath("my-layer"), "GET"],
+        [alicePath("my-layer") + "/visibility", "POST"],
+        ["/api/shared-layers", "GET"],
+      ] as const) {
+        const answer = await probe({ port, path, method });
+        assert.equal(answer.status, 401);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "unauthorized");
+      }
+    });
+
+    void it("moves the owner's formalism to public and back to private", async () => {
+      const published = await probe({
+        port,
+        path: alicePath("my-layer") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "public" }),
+      });
+      assert.equal(published.status, 200);
+      const publishedPayload = JSON.parse(published.body) as { visibility: string; status: string };
+      assert.equal(publishedPayload.visibility, "public");
+      assert.equal(publishedPayload.status, "draft");
+      const withdrawn = await probe({
+        port,
+        path: alicePath("my-layer") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "private" }),
+      });
+      assert.equal(withdrawn.status, 200);
+      assert.equal((JSON.parse(withdrawn.body) as { visibility: string }).visibility, "private");
+    });
+
+    void it("serves another account's public formalism without its owner subject", async () => {
+      const publish = await probe({
+        port,
+        path: alicePath("shared-layer"),
+        method: "PUT",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ source: layerSource(`@${surface.aliceNamespace}/shared-layer`) }),
+      });
+      assert.equal(publish.status, 201);
+      const moved = await probe({
+        port,
+        path: alicePath("shared-layer") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "public" }),
+      });
+      assert.equal(moved.status, 200);
+      const answer = await probe({
+        port,
+        path: alicePath("shared-layer"),
+        headers: { "x-access-code": surface.bobCode },
+      });
+      assert.equal(answer.status, 200);
+      const payload = JSON.parse(answer.body) as Record<string, unknown>;
+      assert.equal(payload.name, `@${surface.aliceNamespace}/shared-layer`);
+      assert.equal(payload.visibility, "public");
+      assert.equal(payload.status, "draft");
+      // The cross-user read never carries the owner subject: a code
+      // account's subject embeds its code hash and stays private.
+      assert.equal("owner_subject" in payload, false);
+    });
+
+    void it("hides another account's private formalism with a 404 that leaks no existence", async () => {
+      const answer = await probe({
+        port,
+        path: alicePath("my-layer"),
+        headers: { "x-access-code": surface.bobCode },
+      });
+      assert.equal(answer.status, 404);
+      const payload = JSON.parse(answer.body) as { error: { code: string } };
+      assert.equal(payload.error.code, "not-found");
+    });
+
+    void it("refuses the visibility act outside the caller's own namespace with 403", async () => {
+      const answer = await probe({
+        port,
+        path: alicePath("my-layer") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.bobCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "public" }),
+      });
+      assert.equal(answer.status, 403);
+      const payload = JSON.parse(answer.body) as { error: { code: string; message: string } };
+      assert.equal(payload.error.code, "forbidden");
+      assert.ok(payload.error.message.includes("not your namespace"));
+    });
+
+    void it("answers the visibility act on an unclaimed name with 404", async () => {
+      const answer = await probe({
+        port,
+        path: alicePath("never-published") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "public" }),
+      });
+      assert.equal(answer.status, 404);
+      const payload = JSON.parse(answer.body) as { error: { code: string } };
+      assert.equal(payload.error.code, "not-found");
+    });
+
+    void it("refuses a malformed visibility body with 400 invalid-visibility", async () => {
+      const answer = await probe({
+        port,
+        path: alicePath("my-layer") + "/visibility",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ visibility: "friends-only" }),
+      });
+      assert.equal(answer.status, 400);
+      const payload = JSON.parse(answer.body) as { error: { code: string } };
+      assert.equal(payload.error.code, "invalid-visibility");
+    });
+
+    void it("refuses a name segment the .ld grammar cannot write on the new routes with 400", async () => {
+      for (const [path, method, body] of [
+        [alicePath("1abc"), "GET", undefined],
+        [alicePath("1abc") + "/visibility", "POST", JSON.stringify({ visibility: "public" })],
+      ] as const) {
+        const answer = await probe({
+          port,
+          path,
+          method,
+          headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+          body,
+        });
+        assert.equal(answer.status, 400);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "invalid-layer-name");
+      }
+    });
+
+    void it("lists the shared store page-wise: the owner sees all their formalisms, a stranger only the public ones", async () => {
+      const asOwner = await probe({
+        port,
+        path: "/api/shared-layers",
+        headers: { "x-access-code": surface.aliceCode },
+      });
+      assert.equal(asOwner.status, 200);
+      const ownerPayload = JSON.parse(asOwner.body) as {
+        layers: { name: string; visibility: string; owner_subject?: unknown }[];
+        total: number;
+        limit: number;
+        offset: number;
+      };
+      const ownerNames = ownerPayload.layers.map((layer) => layer.name);
+      assert.ok(ownerNames.includes(`@${surface.aliceNamespace}/my-layer`));
+      assert.ok(ownerNames.includes(`@${surface.aliceNamespace}/shared-layer`));
+      for (const layer of ownerPayload.layers) {
+        // The listing never carries the owner subject either.
+        assert.equal("owner_subject" in layer, false);
+      }
+      const asStranger = await probe({
+        port,
+        path: "/api/shared-layers?limit=1&offset=0",
+        headers: { "x-access-code": surface.bobCode },
+      });
+      assert.equal(asStranger.status, 200);
+      const strangerPayload = JSON.parse(asStranger.body) as {
+        layers: { name: string; visibility: string }[];
+        total: number;
+        limit: number;
+        offset: number;
+      };
+      assert.equal(strangerPayload.limit, 1);
+      assert.equal(strangerPayload.offset, 0);
+      assert.equal(strangerPayload.layers.length, 1);
+      assert.equal(strangerPayload.layers[0]?.name, `@${surface.aliceNamespace}/shared-layer`);
+      assert.equal(strangerPayload.total, 1);
+      // The private formalism of another account is absent from the
+      // stranger's page, and the total counts the visible slice alone.
+      const strangerAll = await probe({
+        port,
+        path: "/api/shared-layers",
+        headers: { "x-access-code": surface.bobCode },
+      });
+      const strangerAllPayload = JSON.parse(strangerAll.body) as { layers: { name: string }[]; total: number };
+      assert.equal(strangerAllPayload.total, 1);
+      assert.deepEqual(strangerAllPayload.layers.map((layer) => layer.name), [`@${surface.aliceNamespace}/shared-layer`]);
+    });
+
+    void it("refuses a malformed pagination with 400 invalid-pagination on the shared listing", async () => {
+      const answer = await probe({
+        port,
+        path: "/api/shared-layers?limit=not-a-number",
+        headers: { "x-access-code": surface.aliceCode },
+      });
+      assert.equal(answer.status, 400);
+      const payload = JSON.parse(answer.body) as { error: { code: string } };
+      assert.equal(payload.error.code, "invalid-pagination");
     });
   });
 });

@@ -38,9 +38,10 @@ void describe("openapi contract document", () => {
     assert.ok(OPENAPI.includes("enum: [session, jwt, pat, access-code]"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
     // The three credential-required /auth routes, both verdict
-    // operations, the two admin routes and the two write endpoints pin
-    // the 401 response; POST /api/users is public by design and pins none.
-    assert.equal(OPENAPI.split('"401":').length - 1, 14);
+    // operations, the two admin routes, the two write endpoints and the
+    // three cross-user routes of issue 31 pin the 401 response; POST
+    // /api/users is public by design and pins none.
+    assert.equal(OPENAPI.split('"401":').length - 1, 17);
   });
 
   void it("documents the write surface of issues 29 and 30 and its truthful codes", () => {
@@ -65,8 +66,34 @@ void describe("openapi contract document", () => {
     const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{owner}/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
     assert.ok(publishSection.includes("403"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
-    // Same global count as above: 14 pinned 401 responses in total.
-    assert.equal(OPENAPI.split('"401":').length - 1, 14);
+    // Same global count as above: 17 pinned 401 responses in total.
+    assert.equal(OPENAPI.split('"401":').length - 1, 17);
+  });
+
+  void it("documents the cross-user surface of issue 31 and its no-leak codes", () => {
+    for (const path of ["  /api/shared-layers:", "  /api/layers/{owner}/{name}/visibility:"]) {
+      assert.ok(OPENAPI.includes(path), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: getUserLayer", "operationId: listSharedLayers", "operationId: setLayerVisibility"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    // The cross-user payloads never carry the owner subject; the wire
+    // shape is its own component (ADR-0107 draft).
+    assert.ok(OPENAPI.includes('$ref: "#/components/schemas/SharedLayerWire"'));
+    assert.ok(OPENAPI.includes("required: [schema_version, name, status, visibility, source, updated_at]"));
+    assert.ok(OPENAPI.includes("required: [layers, total, limit, offset]"));
+    // The visibility field and its mover: private by default, enum
+    // pinned, older records read as private.
+    assert.ok(OPENAPI.includes("enum: [private, public]"));
+    assert.ok(OPENAPI.includes("invalid-visibility"));
+    // A private formalism of another account answers 404, never 403:
+    // the read operation documents no 403 response at all.
+    const pathIndex = OPENAPI.indexOf("  /api/layers/{owner}/{name}:");
+    const readSection = OPENAPI.slice(pathIndex, OPENAPI.indexOf("    put:", pathIndex));
+    assert.ok(!readSection.includes('"403":'));
+    // The schema moved to version 3: version 2 reads as private.
+    assert.ok(OPENAPI.includes("enum: [3]"));
+    assert.ok(OPENAPI.includes("version 2 is the pre-visibility shape of issue 30, read as private"));
   });
 
   void it("documents the user surface of issue 28 and its truthful codes", () => {

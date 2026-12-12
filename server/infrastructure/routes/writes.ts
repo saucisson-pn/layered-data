@@ -13,6 +13,7 @@ import {
   HTTP_STATUS_CONFLICT,
   HTTP_STATUS_CREATED,
   HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_NOT_FOUND,
   HTTP_STATUS_OK,
   HTTP_STATUS_UNAUTHORIZED,
   HTTP_STATUS_UNPROCESSABLE,
@@ -24,33 +25,40 @@ import {
 import { logEvent } from "../logger.ts";
 import { asOwnerNamespace, stageLayerAddition } from "../../services/staging.ts";
 import type { StagingVerdict } from "../../services/staging.ts";
-import { applyGesture, publishLayer } from "../../services/writes.ts";
+import { applyGesture, publishLayer, setLayerVisibility } from "../../services/writes.ts";
+import type { FormalismVisibility } from "../../models/sharedLayers.ts";
 import { sharedLayerToJson } from "../../models/sharedLayers.ts";
 import { editorSessionToJson } from "../../models/editorSessions.ts";
 import type { JsonValue } from "../../models/json.ts";
 
-// The write door of issues 29 and 30: PUT /api/layers/:owner/:name
-// (the formalism publish, @owner/name on the wire) and the session
-// gesture endpoint, both behind the credential middleware - the
-// identity is resolved before the handler runs, and the anonymous
-// caller never passes the checker. The door owns the truthful status
-// codes: 400 invalid-layer-name (a segment the .ld grammar cannot
-// write), 401 unauthenticated, 403 on another account's namespace
-// (the owner segment is the authenticated subject's own namespace,
-// ADR-0106), 400 on a body that is not one complete formalism source
-// block or not exactly the named formalism, 201/200 on the accepted
-// publish, 422 on a staging refusal, 409 on a stale session base. A
-// bare name (the kernel's own space) is not writable at all: the
-// router answers its truth (a 405 with the read verb), and the
-// staging refuses any bare claim from a source with the dedicated
-// namespace-refused verdict. The built-in signature travels
-// explicitly into every protocol call (staging, act), so the
-// refusal cannot be forgotten by a caller. Neither the account's
-// subject nor any drafted source is logged beyond the formalism's
-// name.
+// The write door of issues 29, 30 and 31: PUT /api/layers/:owner/:name
+// (the formalism publish, @owner/name on the wire), the session
+// gesture endpoint and the visibility act, all behind the credential
+// middleware - the identity is resolved before the handler runs, and
+// the anonymous caller never passes the checker. The door owns the
+// truthful status codes: 400 invalid-layer-name (a segment the .ld
+// grammar cannot write), 401 unauthenticated, 403 on another
+// account's namespace (the owner segment is the authenticated
+// subject's own namespace, ADR-0106), 400 on a body that is not one
+// complete formalism source block or not exactly the named
+// formalism, 201/200 on the accepted publish, 422 on a staging
+// refusal, 409 on a stale session base; the visibility act of issue
+// 31 (ADR-0107 draft) answers 400 invalid-visibility on a malformed
+// body, 404 on an unclaimed name inside the caller's own namespace,
+// and 200 with the moved record. A bare name (the kernel's own
+// space) is not writable at all: the router answers its truth (a 405
+// with the read verb), and the staging refuses any bare claim from a
+// source with the dedicated namespace-refused verdict. The built-in
+// signature travels explicitly into every protocol call (staging,
+// act), so the refusal cannot be forgotten by a caller. Neither the
+// account's subject nor any drafted source is logged beyond the
+// formalism's name.
 
 /** The path prefix the publish handler is registered under. */
 const LAYER_PATH_PREFIX = "/api/layers/";
+
+/** The trailing segment of the visibility act's path (issue 31). */
+const VISIBILITY_PATH_SEGMENT = "visibility";
 
 /** The two segments the publish path carries: the @owner segment and the name segment. */
 interface PublishPath {
@@ -71,6 +79,22 @@ function publishPathFromPathname(pathname: string): PublishPath {
   return { owner: rest.slice(0, separatorAt), name: rest.slice(separatorAt + 1) };
 }
 
+/**
+ * Reads the @owner and name segments of the visibility act's path
+ * (/api/layers/:owner/:name/visibility, issue 31): the same two
+ * segments as the publish door, behind the act's own trailing
+ * segment.
+ */
+function visibilityPathFromPathname(pathname: string): PublishPath {
+  const rest = pathname.slice(LAYER_PATH_PREFIX.length);
+  const separatorAt = rest.indexOf("/");
+  const trailingAt = rest.lastIndexOf("/");
+  if (separatorAt <= 0 || trailingAt === separatorAt || rest.slice(trailingAt + 1) !== VISIBILITY_PATH_SEGMENT) {
+    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-layer-name", message: "the visibility path is /api/layers/@owner/name/visibility" });
+  }
+  return { owner: rest.slice(0, separatorAt), name: rest.slice(separatorAt + 1, trailingAt) };
+}
+
 /** A built-in refusal verdict (the signature refusals, not the diagnostics). */
 type BuiltInVerdict = Extract<StagingVerdict, { readonly code: "built-in-occupied" | "built-in-edited" }>;
 
@@ -85,10 +109,11 @@ export interface CreateWriteRoutesOptions {
   readonly corpus: CorpusCatalog;
 }
 
-/** The write route handlers of issues 29 and 30. */
+/** The write route handlers of issues 29, 30 and 31. */
 export interface WriteRoutes {
   readonly publish: RouteHandler;
   readonly gesture: RouteHandler;
+  readonly visibility: RouteHandler;
 }
 
 /** Returns the built-in signature of the catalog: the names the protocols refuse to touch. */
@@ -169,6 +194,24 @@ function parseGestureBody(payload: unknown): GestureBody {
     throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-gesture", message: "base_version must be a non-negative integer" });
   }
   return { source, baseVersion };
+}
+
+/**
+ * Shape-validates the visibility body of issue 31: a JSON object with
+ * one visibility of the closed set. Any violation throws the 400
+ * invalid-visibility.
+ */
+function parseVisibilityBody(payload: unknown): FormalismVisibility {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-visibility", message: "the body must be a JSON object with one visibility" });
+  }
+  // Justification: the typeof/null/array checks above narrow to a record.
+  const record = payload as Record<string, unknown>;
+  const visibility = record["visibility"];
+  if (visibility !== "private" && visibility !== "public") {
+    throw new HttpError({ status: HTTP_STATUS_BAD_REQUEST, code: "invalid-visibility", message: "visibility must be private or public" });
+  }
+  return visibility;
 }
 
 /** Sends the 422 of a staging refusal, the verdicts beside the typed error. */
@@ -325,5 +368,62 @@ export function createWriteRoutes(options: CreateWriteRoutesOptions): WriteRoute
     });
     sendJson({ response, status: HTTP_STATUS_OK, payload: editorSessionToJson(outcome.record) });
   };
-  return { publish, gesture };
+  const visibility: RouteHandler = async ({ request, response, context, auth }) => {
+    logEvent({ level: "DEBUG", event: "layers.visibility.enter", fields: { method: request.method } });
+    const path = visibilityPathFromPathname(requestPathname(request));
+    if (!path.owner.startsWith(NAMESPACE_MARKER) || !isBareFormalismName(path.owner.slice(NAMESPACE_MARKER.length)) || !isBareFormalismName(path.name)) {
+      throw new HttpError({
+        status: HTTP_STATUS_BAD_REQUEST,
+        code: "invalid-layer-name",
+        message: "the formalism name is not a @owner/name the language can write",
+      });
+    }
+    const subject = requireSubject(auth);
+    // The owner segment is the authenticated subject's own namespace:
+    // visibility is part of ownership, nobody shares inside another
+    // account's namespace (ADR-0106, ADR-0107 draft).
+    if (path.owner !== NAMESPACE_MARKER + subjectNamespace(subject)) {
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: "the owner segment is not your namespace",
+      });
+    }
+    const name: FormalismName = userFormalismName({ owner: path.owner.slice(NAMESPACE_MARKER.length), layer: path.name });
+    const askedVisibility = parseVisibilityBody(await readJsonBody({ request, limitBytes: MAX_BODY_BYTES }));
+    const outcome = await setLayerVisibility({
+      logger,
+      store: context.store,
+      name,
+      visibility: askedVisibility,
+      ownerSubject: subject,
+      now: new Date().toISOString(),
+      readonlyLayerNames,
+    });
+    if (outcome.outcome === "unclaimed") {
+      throw new HttpError({
+        status: HTTP_STATUS_NOT_FOUND,
+        code: "not-found",
+        message: `no formalism named ${name} in your namespace`,
+      });
+    }
+    if (outcome.outcome === "owned-by-another") {
+      // Defense in depth: the door's namespace check already refused
+      // any foreign segment, so this branch is unreachable through
+      // the wire and stays truthful for a future caller.
+      throw new HttpError({
+        status: HTTP_STATUS_FORBIDDEN,
+        code: "forbidden",
+        message: `the formalism ${name} is owned by another account`,
+      });
+    }
+    // The account subject of an access-code account embeds the code hash - never logged.
+    logEvent({
+      level: "INFO",
+      event: "layers.visibility.moved",
+      fields: { name, visibility: askedVisibility },
+    });
+    sendJson({ response, status: HTTP_STATUS_OK, payload: sharedLayerToJson(outcome.record) });
+  };
+  return { publish, gesture, visibility };
 }
