@@ -56,10 +56,18 @@ void describe("matchRoute", () => {
     assert.equal(menuEntryOf({ kind: "tutorial" }), "tutorial");
     assert.equal(menuEntryOf({ kind: "views" }), "views");
     assert.equal(menuEntryOf({ kind: "install" }), "install");
+    assert.equal(menuEntryOf({ kind: "workshop" }), "workshop");
+    assert.equal(menuEntryOf({ kind: "editor" }), "editor");
+  });
+
+  void it("routes the two main work tabs (item 39, original #216)", () => {
+    assert.deepEqual(matchRoute(pathname("/workshop")), { kind: "workshop" });
+    assert.deepEqual(matchRoute(pathname("/editor")), { kind: "editor" });
   });
 
   void it("routes every other path to NotFound", () => {
-    assert.deepEqual(matchRoute(pathname("/workshop")), { kind: "not-found" });
+    assert.deepEqual(matchRoute(pathname("/workshops")), { kind: "not-found" });
+    assert.deepEqual(matchRoute(pathname("/editor/extra")), { kind: "not-found" });
     assert.deepEqual(matchRoute(pathname("/empty-relative")), { kind: "not-found" });
     assert.deepEqual(matchRoute(pathname("//")), { kind: "not-found" });
   });
