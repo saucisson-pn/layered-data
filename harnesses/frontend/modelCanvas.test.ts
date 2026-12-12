@@ -8,6 +8,7 @@ import {
   addArc,
   addElement,
   addWaypoint,
+  arcMidpointOf,
   canvasVerdictsOf,
   displayCandidatesOf,
   moveElement,
@@ -90,6 +91,20 @@ void describe("the model canvas (item 41)", () => {
     canvas = addWaypoint({ state: canvas, arcId: "a1", x: 220, y: 160 });
     canvas = addWaypoint({ state: canvas, arcId: "a1", x: 260, y: 180 });
     assert.deepEqual(canvas.arcs[0]?.waypoints, [{ x: 220, y: 160 }, { x: 260, y: 180 }]);
+  });
+
+  void it("measures the arc's midpoint for the keyboard path (item 42)", () => {
+    let canvas = emptyCanvas("petrinet-display");
+    canvas = addElement({ state: canvas, type: "place_type", x: 100, y: 120 });
+    canvas = addElement({ state: canvas, type: "transition_type", x: 300, y: 200 });
+    canvas = addArc({ state: canvas, type: "arc_type", source: "e1", target: "e2" });
+    // Without an inflection point the midpoint sits between the two ends.
+    assert.deepEqual(arcMidpointOf({ state: canvas, arcId: "a1" }), { x: 200, y: 160 });
+    // With one, the midpoint is that of the FIRST segment (source to first waypoint).
+    canvas = addWaypoint({ state: canvas, arcId: "a1", x: 140, y: 100 });
+    assert.deepEqual(arcMidpointOf({ state: canvas, arcId: "a1" }), { x: 120, y: 110 });
+    // An unknown arc answers null - the honest refusal, never an invented point.
+    assert.equal(arcMidpointOf({ state: canvas, arcId: "a9" }), null);
   });
 
   void it("measures the verdicts the live region announces", () => {
