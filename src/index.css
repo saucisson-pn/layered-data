@@ -158,3 +158,319 @@ body {
 .error-fallback {
   padding: 2rem 1rem;
 }
+
+/* The zone navigation (item 38): one menu, one active entry per
+ * public route - aria-current carries the accent, the rest stays on
+ * the shell's own surface. */
+
+.page-shell__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.page-shell__nav-link {
+  color: var(--surface-foreground);
+  text-decoration: none;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 2px solid transparent;
+}
+
+.page-shell__nav-link:hover {
+  border-bottom-color: var(--border);
+}
+
+.page-shell__nav-link[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* The landing page (item 38): the four doors of the public zone. */
+
+.landing {
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.landing h1 {
+  margin: 0 0 0.75rem;
+}
+
+.landing__tagline {
+  margin: 0 auto 0.5rem;
+  max-width: 40rem;
+}
+
+.landing__counts {
+  margin: 0 auto 1.5rem;
+  font-size: 0.875rem;
+}
+
+.landing__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.landing__action {
+  display: inline-block;
+  padding: 0.5rem 1.25rem;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  text-decoration: none;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.landing__action:hover {
+  outline: 2px solid var(--focus-ring);
+}
+
+/* The hierarchy page (item 38): the toolbar, the family chips and
+ * the graph frame - the SVG fits the width, never scrolls
+ * horizontally (original #202). */
+
+.hierarchy__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.hierarchy__search {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  min-width: 14rem;
+}
+
+.hierarchy__counts {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.hierarchy__families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+}
+
+.hierarchy__family-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  border-radius: 999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.hierarchy__family-chip[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--accent);
+}
+
+.hierarchy__graph-frame {
+  overflow-x: hidden;
+}
+
+.hierarchy__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  font-size: 0.875rem;
+  margin: 0.5rem 0 0;
+}
+
+.hierarchy__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.hierarchy__legend-line {
+  width: 1.5rem;
+  height: 0.25rem;
+}
+
+.hierarchy__legend-line line {
+  stroke: var(--surface-foreground);
+  stroke-width: 2;
+}
+
+.hierarchy__legend-line--use line {
+  stroke-dasharray: 4 3;
+}
+
+/* The refinement graph itself: the pills are real links, the two
+ * edge kinds are distinct (original #235), the arrowheads sit in
+ * userSpaceOnUse with the tip on the border (original #214), and
+ * the faded pills keep readable labels (original #202). */
+
+.refinement-graph {
+  display: block;
+}
+
+.refinement-graph__edge {
+  fill: none;
+  stroke: var(--surface-foreground);
+  stroke-width: 1.5;
+}
+
+.refinement-graph__edge--use {
+  stroke-dasharray: 5 4;
+  stroke-width: 1.25;
+  opacity: 0.75;
+}
+
+.refinement-graph__arrow path {
+  fill: var(--surface-foreground);
+}
+
+.refinement-graph__link {
+  text-decoration: none;
+}
+
+.refinement-graph__pill {
+  fill: var(--surface-background);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.refinement-graph__link:hover .refinement-graph__pill {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.refinement-graph__label {
+  fill: var(--surface-foreground);
+  font-family: ui-monospace, monospace;
+}
+
+.refinement-graph__link--dimmed .refinement-graph__pill {
+  opacity: 0.55;
+}
+
+.refinement-graph__link--dimmed .refinement-graph__label {
+  opacity: 1;
+}
+
+/* The formalisms page (item 38): the list on the LEFT (original
+ * #226), the selected entry carrying aria-current. */
+
+.formalisms__layout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) 1fr;
+  gap: 1.5rem;
+}
+
+@media (max-width: 48rem) {
+  .formalisms__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.formalisms__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.formalisms__list-link {
+  padding: 0.25rem 0.5rem;
+  text-decoration: none;
+  color: var(--page-foreground);
+  border-left: 2px solid transparent;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.formalisms__list-link:hover {
+  border-left-color: var(--border);
+}
+
+.formalisms__list-link[aria-current="page"] {
+  border-left-color: var(--accent);
+  background: var(--surface-background);
+  font-weight: 600;
+}
+
+.formalism__fact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  align-items: baseline;
+  margin: 0.25rem 0;
+}
+
+.formalism__fact-label {
+  font-weight: 600;
+  min-width: 8rem;
+}
+
+.formalism__fact-link {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--page-foreground);
+}
+
+.formalism__none {
+  opacity: 0.7;
+}
+
+.formalism__source {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-background);
+  padding: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.formalisms__missing {
+  color: var(--error);
+}
+
+/* The editorial pages (filiation, tutorial, install, views): one
+ * prose column, code blocks on the shell's surface. */
+
+.filiation__era-years {
+  font-variant-numeric: tabular-nums;
+  color: var(--surface-foreground);
+  background: var(--surface-background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
+}
+
+.tutorial__prose {
+  max-width: 46rem;
+}
+
+.tutorial__code,
+.install__code {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-background);
+  padding: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.views__links {
+  display: flex;
+  gap: 1rem;
+}
+
+.views__links a {
+  color: var(--page-foreground);
+}

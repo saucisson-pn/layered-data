@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
+import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
+import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -12,7 +14,7 @@ import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
 import { useAppTranslation } from "./presentation/i18n.ts";
-import { matchRoute, pathname } from "./models/route.ts";
+import { matchRoute, menuEntryOf, pathname } from "./models/route.ts";
 import type { Pathname } from "./models/route.ts";
 import type { ResolvedTheme } from "./models/theme.ts";
 import type { ThemeController } from "./services/theme.ts";
@@ -21,12 +23,24 @@ import { LoadingState } from "./presentation/LoadingState.tsx";
 import { PageShell } from "./presentation/PageShell.tsx";
 import { LandingPage } from "./presentation/pages/LandingPage.tsx";
 import { NotFoundPage } from "./presentation/pages/NotFoundPage.tsx";
+import { HierarchyPage } from "./presentation/pages/HierarchyPage.tsx";
+import { FormalismsPage } from "./presentation/pages/FormalismsPage.tsx";
+import { FiliationPage } from "./presentation/pages/FiliationPage.tsx";
+import { TutorialPage } from "./presentation/pages/TutorialPage.tsx";
+import { ViewsPage } from "./presentation/pages/ViewsPage.tsx";
+import { InstallPage } from "./presentation/pages/InstallPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 
 // Root component of the app shell. Its copy is localized through the
 // i18n plumbing of issue 04; the t() keys are string literals so the
 // extraction gate can see them, and a probe failure stays exposed as a
 // stable HealthErrorCode in the data attribute and as an error toast.
+// The public pages of item 38 read the corpus assembled once at
+// module scope - build-time data, the same snapshot the server's
+// catalog serves at boot.
+
+/** The workshop corpus, assembled once: the shell's build-time data. */
+const CORPUS: WorkshopCorpus = assembleWorkshopCorpus();
 
 /** Props of the app shell root. */
 export interface AppProps {
@@ -115,11 +129,25 @@ function AppShell(props: AppShellProps): ReactElement {
   return (
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
-      <PageShell resolved={resolved} theme={props.theme} auth={auth}>
+      <PageShell resolved={resolved} theme={props.theme} auth={auth} activeMenuEntry={menuEntryOf(route)}>
         {health === undefined ? (
           <LoadingState />
         ) : route.kind === "landing" ? (
-          <LandingPage />
+          <LandingPage corpus={CORPUS} />
+        ) : route.kind === "hierarchy" ? (
+          <HierarchyPage corpus={CORPUS} />
+        ) : route.kind === "formalisms" ? (
+          <FormalismsPage corpus={CORPUS} />
+        ) : route.kind === "formalism" ? (
+          <FormalismsPage corpus={CORPUS} layer={route.layer} />
+        ) : route.kind === "filiation" ? (
+          <FiliationPage corpusCount={CORPUS.inventory.counts.layers} />
+        ) : route.kind === "tutorial" ? (
+          <TutorialPage corpus={CORPUS} />
+        ) : route.kind === "views" ? (
+          <ViewsPage corpus={CORPUS} />
+        ) : route.kind === "install" ? (
+          <InstallPage corpusCount={CORPUS.inventory.counts.layers} />
         ) : route.kind === "review" ? (
           <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
         ) : (
@@ -128,5 +156,4 @@ function AppShell(props: AppShellProps): ReactElement {
       </PageShell>
     </div>
   );
-
 }

@@ -9,11 +9,13 @@ import type { KernelMessage } from "../models/messages.ts";
 
 /**
  * The app translation hook: the single typed entry point components use
- * to read localized strings.
+ * to read localized strings, and the active language for the pages
+ * that carry whole editorial documents per locale (item 38's
+ * tutorial).
  */
-export function useAppTranslation(): { readonly t: TFunction } {
-  const { t } = useTranslation();
-  return { t };
+export function useAppTranslation(): { readonly t: TFunction; readonly language: string } {
+  const { t, i18n } = useTranslation();
+  return { t, language: i18n.language };
 }
 
 /** Fields of renderKernelMessage. */
