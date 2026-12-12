@@ -8,6 +8,7 @@ import {
 import type { StateStore } from "./ports.ts";
 import { asOwnerNamespace, stageLayerAddition, stageLayerEdition } from "./staging.ts";
 import type { StagingVerdict } from "./staging.ts";
+import { frozenFormalismNamesOf } from "./freeze.ts";
 import type { LayerName } from "../../src/domain/identifiers.ts";
 import {
   buildEditorSessionRecord,
@@ -45,7 +46,12 @@ import type { FormalismName } from "../../src/domain/formalismNames.ts";
 // act of issue 31 (ADR-0107 draft) is the only mover of the
 // visibility field: publications are born private, replacements
 // carry the owned record's visibility forward, and the act itself
-// refuses any name its caller does not own.
+// refuses any name its caller does not own. The acts carry the frozen
+// signature too (issue 36, original #156): the staging refuses a
+// claim on a frozen formalism's name with the formalism-frozen
+// verdict - the fork is the way out, never a rewrite - and the acts
+// read the signature themselves, so even a caller that skipped the
+// door's judgments cannot edit a frozen formalism.
 
 /** The outcome of one publish act. */
 export type PublishOutcome =
@@ -94,7 +100,10 @@ export async function publishLayer(options: PublishLayerOptions): Promise<Publis
   if (readonlyLayerNames.some((builtin) => builtin === (name as string))) {
     return { outcome: "refused", verdicts: [{ code: "built-in-occupied", layer: name as unknown as LayerName }] };
   }
-  const staging = stageLayerAddition({ source, ownerNamespace: asOwnerNamespace(subjectNamespace(ownerSubject)), readonlyLayerNames, logger });
+  // The frozen signature is read here, not trusted from the caller
+  // (issue 36): the staging refuses a frozen formalism's name itself.
+  const frozenFormalismNames = await frozenFormalismNamesOf({ store });
+  const staging = stageLayerAddition({ source, ownerNamespace: asOwnerNamespace(subjectNamespace(ownerSubject)), readonlyLayerNames, frozenFormalismNames, logger });
   if (!staging.ok) {
     return { outcome: "refused", verdicts: staging.verdicts };
   }
@@ -123,7 +132,10 @@ export async function publishLayer(options: PublishLayerOptions): Promise<Publis
     return { outcome: "owned-by-another", ownerSubject: ownership.ownerSubject };
   }
   logger("DEBUG", "writes.publish.edition", { name });
-  const edition = stageLayerEdition({ name, source, ownerNamespace: asOwnerNamespace(subjectNamespace(ownerSubject)), readonlyLayerNames, logger });
+  // The frozen signature read at the act's entry still governs the
+  // edition path: a name frozen since the claim cannot be edited,
+  // the fork is the way out (issue 36, original #157).
+  const edition = stageLayerEdition({ name, source, ownerNamespace: asOwnerNamespace(subjectNamespace(ownerSubject)), readonlyLayerNames, frozenFormalismNames, logger });
   if (!edition.ok) {
     return { outcome: "refused", verdicts: edition.verdicts };
   }
@@ -182,7 +194,11 @@ export async function applyGesture(options: ApplyGestureOptions): Promise<Gestur
   options.logger("DEBUG", "writes.gesture.enter", { name: options.name, sourceBytes: options.source.length });
   const { store, subject, name, source, baseVersion, now, readonlyLayerNames, logger } = options;
   logger("DEBUG", "writes.gesture.edition_guard", { name });
-  const staging = stageLayerEdition({ name, source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, logger });
+  // The frozen signature is read here, not trusted from the caller
+  // (issue 36): a gesture aimed at a frozen formalism's name is
+  // refused by the protocol itself.
+  const frozenFormalismNames = await frozenFormalismNamesOf({ store });
+  const staging = stageLayerEdition({ name, source, ownerNamespace: asOwnerNamespace(subjectNamespace(subject)), readonlyLayerNames, frozenFormalismNames, logger });
   if (!staging.ok) {
     return { outcome: "refused", verdicts: staging.verdicts };
   }

@@ -54,7 +54,14 @@ export function asOwnerNamespace(value: string): OwnerNamespace {
 // diamond, the major cycle and the drift are refusals of the same
 // protocol, judged by policeAssembly over the assembled space - the
 // freeze (issue 36) and the release path (issue 37) are the doors
-// that assemble and call it.
+// that assemble and call it. The freeze's own guard (issue 36,
+// original #156 over ADR-0116, ADR-0103's pattern generalized) rides
+// the same signature discipline as the built-in pair: the protocols
+// carry the FROZEN signature explicitly and refuse a claim on a
+// frozen formalism's name themselves - the formalism-frozen verdict,
+// never a bare 403 - and the way out the verdict points to is the
+// fork into the next version, whose level the workshop's classifier
+// computes (original #157).
 
 /** The refusal verdicts of the staging protocol, as they travel to the wire. */
 export type StagingVerdict =
@@ -64,7 +71,8 @@ export type StagingVerdict =
   | { readonly code: "source-diagnostic"; readonly diagnostic: MessageFact }
   | { readonly code: "version-conflict"; readonly formalism: string; readonly majors: readonly number[]; readonly paths: readonly (readonly string[])[] }
   | { readonly code: "major-cycle"; readonly path: readonly string[] }
-  | { readonly code: "drift"; readonly assembly: string; readonly dependency: string; readonly previousFingerprint: string; readonly currentFingerprint: string };
+  | { readonly code: "drift"; readonly assembly: string; readonly dependency: string; readonly previousFingerprint: string; readonly currentFingerprint: string }
+  | { readonly code: "formalism-frozen"; readonly layer: LayerName };
 
 /** The verdict of one staging: the claimed names, or the refusals. */
 export type StagingOutcome =
@@ -84,6 +92,15 @@ export interface StageLayerAdditionOptions {
   readonly ownerNamespace: OwnerNamespace;
   /** The built-in signature the protocol itself refuses to touch. */
   readonly readonlyLayerNames: readonly LayerName[];
+  /**
+   * The frozen signature (issue 36, original #156): the formalism
+   * names whose record the freeze made read-only. A claim on one of
+   * their names is refused with the formalism-frozen verdict - the
+   * way out is the fork into the next version, never a rewrite. The
+   * signature travels explicitly, exactly like the built-in one, so
+   * no caller can forget it.
+   */
+  readonly frozenFormalismNames: readonly FormalismName[];
   /** The section narration sink, injected by the caller. */
   readonly logger?: StagingLogger;
 }
@@ -92,13 +109,16 @@ export interface StageLayerAdditionOptions {
  * Judges a drafted addition: the source is parsed (a diagnostic is a
  * source-diagnostic verdict, one per kernel fact), every claimed
  * layer must be a user formalism of the caller's namespace (a bare
- * claim or a foreign namespace is a namespace-refused verdict), and
- * every claimed name in the built-in signature is refused
- * (built-in-occupied, one verdict per claimed name). The refused
- * staging compiles nothing.
+ * claim or a foreign namespace is a namespace-refused verdict), every
+ * claimed name in the built-in signature is refused
+ * (built-in-occupied, one verdict per claimed name), and every
+ * claimed name in the frozen signature is refused
+ * (formalism-frozen, one verdict per claimed name - the freeze made
+ * it read-only, the fork is the way out). The refused staging
+ * compiles nothing.
  */
 export function stageLayerAddition(options: StageLayerAdditionOptions): StagingOutcome {
-  const { source, ownerNamespace, readonlyLayerNames, logger } = options;
+  const { source, ownerNamespace, readonlyLayerNames, frozenFormalismNames, logger } = options;
   logger?.("DEBUG", "staging.addition.enter", { sourceBytes: source.length, ownerNamespace, protectedCount: readonlyLayerNames.length });
   const parsed = parseLanguage({ source });
   const verdicts: StagingVerdict[] = [];
@@ -121,6 +141,9 @@ export function stageLayerAddition(options: StageLayerAdditionOptions): StagingO
     if (readonlyLayerNames.includes(layer.name)) {
       verdicts.push({ code: "built-in-occupied", layer: layer.name });
     }
+    if (frozenFormalismNames.includes(layer.name)) {
+      verdicts.push({ code: "formalism-frozen", layer: layer.name });
+    }
   }
   if (verdicts.length > 0) {
     return { ok: false, verdicts };
@@ -138,6 +161,8 @@ export interface StageLayerEditionOptions {
   readonly ownerNamespace: OwnerNamespace;
   /** The built-in signature the protocol itself refuses to touch. */
   readonly readonlyLayerNames: readonly LayerName[];
+  /** The frozen signature (issue 36): an edition aimed at a frozen formalism's name is refused before anything else is judged. */
+  readonly frozenFormalismNames: readonly FormalismName[];
   /** The section narration sink, injected by the caller. */
   readonly logger?: StagingLogger;
 }
@@ -145,18 +170,24 @@ export interface StageLayerEditionOptions {
 /**
  * Judges an edition: a built-in layer never leaves the living
  * context - the built-in-edited refusal comes before anything else
- * is judged. Beyond that guard the edition's source is judged like
- * an addition: the replacement must parse and must stay inside the
- * caller's namespace.
+ * is judged - and a frozen formalism is edited only through the
+ * fork: an edition aimed at its name is refused with the
+ * formalism-frozen verdict, pointing at the superior version whose
+ * level the classifier computes (issue 36, original #157). Beyond
+ * those guards the edition's source is judged like an addition: the
+ * replacement must parse and must stay inside the caller's namespace.
  */
 export function stageLayerEdition(options: StageLayerEditionOptions): StagingOutcome {
-  const { name, source, ownerNamespace, readonlyLayerNames, logger } = options;
+  const { name, source, ownerNamespace, readonlyLayerNames, frozenFormalismNames, logger } = options;
   logger?.("DEBUG", "staging.edition.enter", { name, sourceBytes: source.length });
   // Justification: the parser brands every declared name as a LayerName, so a FormalismName compares against the signature as one; a built-in-edited target is a bare built-in name by definition.
   if (readonlyLayerNames.some((builtin) => builtin === (name as string))) {
     return { ok: false, verdicts: [{ code: "built-in-edited", layer: name as unknown as LayerName }] };
   }
-  return stageLayerAddition({ source, ownerNamespace, readonlyLayerNames, ...(logger === undefined ? {} : { logger }) });
+  if (frozenFormalismNames.includes(name)) {
+    return { ok: false, verdicts: [{ code: "formalism-frozen", layer: name as unknown as LayerName }] };
+  }
+  return stageLayerAddition({ source, ownerNamespace, readonlyLayerNames, frozenFormalismNames, ...(logger === undefined ? {} : { logger }) });
 }
 
 /** Fields of policeAssembly. */
