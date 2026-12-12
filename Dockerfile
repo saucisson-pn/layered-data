@@ -16,6 +16,12 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
+# The VS Code extension (item 45): package the .ld grammar into the
+# static output so the Install page serves the built .vsix from the
+# same origin. vsce runs from the npm cache (no graph change - the
+# extension itself is zero-dependency data), the output lands beside
+# the app's own hashed assets.
+RUN cd editors/vscode && npx --yes "@vscode/vsce@^2.32.0" package --out /app/dist/layered-data.vsix
 
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \

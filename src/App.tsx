@@ -163,7 +163,7 @@ function AppShell(props: AppShellProps): ReactElement {
           ) : route.kind === "views" ? (
             <ViewsPage corpus={CORPUS} />
           ) : route.kind === "install" ? (
-            <InstallPage corpusCount={CORPUS.inventory.counts.layers} />
+            <InstallPage corpusCount={CORPUS.inventory.counts.layers} extensionVersion={__EXTENSION_VERSION__} />
           ) : route.kind === "workshop" ? (
             <WorkshopPage auth={auth} corpus={CORPUS} layers={props.layers} />
           ) : route.kind === "editor" ? (

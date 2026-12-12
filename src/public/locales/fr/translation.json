@@ -141,7 +141,8 @@
     },
     "extension": {
       "title": "Extension VS Code",
-      "pending": "L'extension .ld - la grammaire TextMate, son harnais sur le corpus et le .vsix téléchargeable - arrive avec un item ultérieur de ce jalon ; cette page la servira alors."
+      "text": "La grammaire .ld en extension VS Code - commentaires, chaînes, blocs de code d'affichage, l'ensemble fermé de mots-clés du langage, références d'espace de noms. Téléchargez le .vsix construit depuis le corpus de ce site :",
+      "version": "Extension en version {{version}} - la même version que celle livrée par ce site, lue dans le manifeste de l'extension au moment du build."
     }
   },
   "workshop": {

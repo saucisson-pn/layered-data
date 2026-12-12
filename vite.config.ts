@@ -30,6 +30,12 @@ interface PackageManifestShape {
 // Justification: the manifest shape is validated by the harness pinning the footer version.
   const packageVersion = (JSON.parse(readFileSync("package.json", "utf8")) as PackageManifestShape).version;
 
+// The VS Code extension's own version (item 45): read from the
+// extension manifest the same way, so the Install page displays the
+// same value the shipped .vsix carries - the documented version is
+// the shipped one, measured, never hardcoded.
+  const extensionVersion = (JSON.parse(readFileSync("editors/vscode/package.json", "utf8")) as PackageManifestShape).version;
+
 // Open Graph image (issue 24): og:image must be a raster image, the
 // repository ships no font, and no image dependency is allowed, so the
 // card is the layered-bars mark of src/presentation/Logo.tsx restated
@@ -323,6 +329,7 @@ export default {
   root: "src",
   define: {
     __APP_VERSION__: JSON.stringify(packageVersion),
+    __EXTENSION_VERSION__: JSON.stringify(extensionVersion),
   },
   plugins: [react(), ogImagePlugin()],
   build: {
