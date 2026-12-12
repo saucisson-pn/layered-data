@@ -83,3 +83,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0105](adr-0105-access-code-credential.md) | Access-code credential: x-access-code as the fourth credential, hashed keyed lookup, consent accounts, minimal administration behind the effective admin role |
 | [0106](adr-0106-what-is-a-formalism.md) | What a formalism is: one versioned layer named @owner/name, drafts born namespaced, the bare-name space is the kernel's alone (end of built-in shadowing, draft) |
 | [0107](adr-0107-visibility-and-sharing.md) | Visibility and sharing: private by default, one mover act, the 404-not-403 no-leak read rule, cross-user payloads never carry the owner subject (draft) |
+| [0108](adr-0108-formalism-versioning.md) | Formalism versioning: workshop-assigned versions, major pinning in refines, one major per closure, drift policing, frozen-only refinable; the layer-versions records (draft) |
