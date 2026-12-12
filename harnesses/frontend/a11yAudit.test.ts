@@ -96,7 +96,11 @@ void describe("the accessibility surface of the sources (item 42)", () => {
     for (const landmark of ["header", "nav", "main", "footer"]) {
       assert.ok(shellTags.some((tag) => tag.name === landmark), `expected the <${landmark}> landmark`);
     }
-    assert.match(shell, /aria-label=\{t\("menu\.label"\)\}/, "the nav must be labeled");
+    // The zone navs of item 46 are labeled through the zone label
+    // helper - literal t() calls inside, so the i18n gate sees them.
+    assert.match(shell, /aria-label=\{zoneLabelOf\(\{ zone: group\.zone, t \}\)\}/, "every zone nav must be labeled");
+    assert.match(shell, /t\("menu\.zone\.discover"\)/);
+    assert.match(shell, /t\("menu\.zone\.workshop"\)/);
     assert.match(shell, /aria-current=\{props\.activeMenuEntry === entry \? "page" : undefined\}/, "the current page must be marked");
   });
 
