@@ -38,10 +38,11 @@ void describe("openapi contract document", () => {
     assert.ok(OPENAPI.includes("enum: [session, jwt, pat, access-code]"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
     // The three credential-required /auth routes, both verdict
-    // operations, the two admin routes, the two write endpoints and the
-    // three cross-user routes of issue 31 pin the 401 response; POST
-    // /api/users is public by design and pins none.
-    assert.equal(OPENAPI.split('"401":').length - 1, 17);
+    // operations, the two admin routes, the two write endpoints, the
+    // three cross-user routes of issue 31 and the two issue-36 doors
+    // pin the 401 response; POST /api/users is public by design and
+    // pins none.
+    assert.equal(OPENAPI.split('"401":').length - 1, 19);
   });
 
   void it("documents the write surface of issues 29 and 30 and its truthful codes", () => {
@@ -53,7 +54,7 @@ void describe("openapi contract document", () => {
     }
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/SharedLayerRecord"'));
     assert.ok(OPENAPI.includes('$ref: "#/components/schemas/EditorSessionRecord"'));
-    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift]"));
+    assert.ok(OPENAPI.includes("enum: [built-in-occupied, built-in-edited, namespace-refused, source-diagnostic, version-conflict, major-cycle, drift, formalism-frozen]"));
     for (const code of ["invalid-layer-name", "invalid-layer-source", "invalid-gesture", "session-version-conflict", "staging-refused", "namespace-refused"]) {
       assert.ok(OPENAPI.includes(code), `missing ${code}`);
     }
@@ -65,16 +66,17 @@ void describe("openapi contract document", () => {
       assert.ok(OPENAPI.includes(field), `missing ${field}`);
     }
     // The draft status of the published formalism (issue 30) is part
-    // of the record contract.
-    assert.ok(OPENAPI.includes("enum: [draft]"));
+    // of the record contract; the freeze of issue 36 adds the frozen
+    // status beside it.
+    assert.ok(OPENAPI.includes("enum: [draft, frozen]"));
     // Both write endpoints sit behind the credential middleware and
     // document their 401; the namespace and ownership refusals answer
     // the same 403 code as the rest of the surface.
     const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{owner}/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
     assert.ok(publishSection.includes("403"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
-    // Same global count as above: 17 pinned 401 responses in total.
-    assert.equal(OPENAPI.split('"401":').length - 1, 17);
+    // Same global count as above: 19 pinned 401 responses in total.
+    assert.equal(OPENAPI.split('"401":').length - 1, 19);
   });
 
   void it("documents the cross-user surface of issue 31 and its no-leak codes", () => {
@@ -101,6 +103,37 @@ void describe("openapi contract document", () => {
     // The schema moved to version 3: version 2 reads as private.
     assert.ok(OPENAPI.includes("enum: [3]"));
     assert.ok(OPENAPI.includes("version 2 is the pre-visibility shape of issue 30, read as private"));
+  });
+
+  void it("documents the freeze and fork surface of issue 36 and the version record", () => {
+    for (const path of ["  /api/layers/{owner}/{name}/freeze:", "  /api/layers/{owner}/{name}/fork:"]) {
+      assert.ok(OPENAPI.includes(path), `missing path ${path}`);
+    }
+    for (const operation of ["operationId: freezeFormalism", "operationId: forkFormalism"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    // The freeze's 200 answers the immutable version record; the
+    // fork's answers the reopened record in its full shape.
+    assert.ok(OPENAPI.includes('$ref: "#/components/schemas/FormalismVersionRecord"'));
+    assert.ok(OPENAPI.includes("required: [schema_version, name, semver, status, source, frozen_at, dump_fingerprint]"));
+    assert.ok(OPENAPI.includes("enum: [frozen]"));
+    // The refusal travels the protocol's own vocabulary, never a bare
+    // status: the frozen verdict joins the staging enum and the fork
+    // aimed at a draft names its conflict.
+    assert.ok(OPENAPI.includes("formalism-frozen"));
+    assert.ok(OPENAPI.includes("formalism-not-frozen"));
+    const freezeSection = OPENAPI.slice(
+      OPENAPI.indexOf("  /api/layers/{owner}/{name}/freeze:"),
+      OPENAPI.indexOf("  /api/layers/{owner}/{name}/fork:"),
+    );
+    assert.ok(freezeSection.includes("422"));
+    assert.ok(freezeSection.includes("$ref: \"#/components/schemas/StagingVerdict\""));
+    const forkSection = OPENAPI.slice(
+      OPENAPI.indexOf("  /api/layers/{owner}/{name}/fork:"),
+      OPENAPI.indexOf("  /api/editor-sessions/gesture:"),
+    );
+    assert.ok(forkSection.includes("409"));
+    assert.ok(forkSection.includes("$ref: \"#/components/schemas/SharedLayerRecord\""));
   });
 
   void it("documents the user surface of issue 28 and its truthful codes", () => {
