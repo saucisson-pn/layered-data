@@ -14,6 +14,8 @@ import { buildWorkshopInventory } from "../../src/models/workshopInventory.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ToastCode } from "../../src/models/toast.ts";
+import type { ModelEditorSessionPort } from "../../src/services/modelEditorSession.ts";
+import type { AuthState } from "../../src/models/auth.ts";
 import type { ReactElement } from "react";
 
 // Anchor tests of the shell pages and chrome (issue 09): the landing
@@ -470,6 +472,61 @@ void describe("the source view and the glossary tooltips (item 40)", () => {
       assert.ok(french.includes("Un bloc de d"), `expected the full French definition as the tooltip, got: ${french.slice(0, 300)}`);
       assert.ok(french.includes(">couche<"), "expected the French term");
       await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+void describe("the editor page (item 41)", () => {
+  /** Loads one page component through Vite SSR and renders it statically. */
+  async function renderPage(options: { readonly server: ViteDevServer; readonly path: string; readonly name: string; readonly props: Record<string, unknown> }): Promise<string> {
+    const module = (await options.server.ssrLoadModule(resolve(options.path))) as Record<string, (props: Record<string, unknown>) => ReactElement>;
+    const component = module[options.name] as (props: Record<string, unknown>) => ReactElement;
+    return renderToStaticMarkup(createElement(component, options.props));
+  }
+
+  /** A session port that never resolves: effects do not run in a static render anyway. */
+  const STUB_SESSION: ModelEditorSessionPort = {
+    resume: () => new Promise(() => {}),
+    save: () => new Promise(() => {}),
+    close: () => new Promise(() => {}),
+  };
+
+  /** A minimal corpus: the editor's own static render does not read it. */
+  const CORPUS = { trees: {}, sources: {}, inventory: buildWorkshopInventory({ trees: {} }) };
+
+  void it("asks an anonymous visitor to sign in, in English and in French (original #198)", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const anonymous: AuthState = { kind: "anonymous" };
+      const markup = await renderPage({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: { auth: anonymous, corpus: CORPUS, session: STUB_SESSION } });
+      assert.ok(markup.includes('data-testid="editor-page"'), `expected the editor page, got: ${markup}`);
+      // The honest sign-in prompt, never an infinite spinner.
+      assert.ok(markup.includes("Sign in to draw models in the editor."), `expected the English prompt, got: ${markup}`);
+      await instance.changeLanguage("fr");
+      const french = await renderPage({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: { auth: anonymous, corpus: CORPUS, session: STUB_SESSION } });
+      assert.ok(french.includes("Connectez-vous pour dessiner des modèles dans l'éditeur."), `expected the French prompt, got: ${french}`);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the live region beside the loading state for a signed-in visitor", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const authenticated: AuthState = { kind: "authenticated", subject: "alice", name: undefined };
+      const markup = await renderPage({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: { auth: authenticated, corpus: CORPUS, session: STUB_SESSION } });
+      // The canvas announcements travel through a polite live region.
+      assert.ok(markup.includes('data-testid="editor-live-region"'), `expected the live region, got: ${markup}`);
+      assert.ok(markup.includes('role="status"'));
+      // The resume has not answered yet (the port never resolves in a
+      // static render): the honest loading state, no form, no canvas.
+      assert.ok(markup.includes('data-testid="loading-state"'));
+      assert.ok(!markup.includes('data-testid="editor-canvas"'), `no canvas before the session resumes, got: ${markup}`);
     } finally {
       await server.close();
     }
