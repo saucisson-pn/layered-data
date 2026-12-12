@@ -12,6 +12,7 @@ import type { OidcClient } from "./infrastructure/auth/oidc.ts";
 import { createSessionStore } from "./infrastructure/auth/sessions.ts";
 import { createCredentialChecker } from "./infrastructure/auth/credentials.ts";
 import { createRateLimiter } from "./services/rateLimit.ts";
+import { stampBuiltinCorpus } from "./services/freeze.ts";
 import { loadConfig } from "./models/settings.ts";
 
 // Composition root and server entry point: builds the store, the auth
@@ -52,6 +53,27 @@ const checker = createCredentialChecker({ config: config.auth, store, jwks, oidc
 // the write door of issue 29 judges names against it - the built-in
 // signature the staging protocol refuses to touch.
 const corpus = createCorpusCatalog({ corpusRoot: config.corpusRoot });
+// The kernel becomes a set of built-in frozen formalisms (issue 37,
+// original #158): the boot stamps the corpus through the same freeze
+// mechanism as a user formalism, so built-ins carry version records
+// and certified fingerprints exactly like the user layers - one
+// concept, one verdict family, one resolution. The stamp is
+// idempotent: an unchanged corpus writes nothing, a changed one
+// stamps the classifier's level.
+const stampedBuiltins = await stampBuiltinCorpus({
+  store,
+  // Justification: the catalog serves built-in layers only; the mapping restates the catalog entry as the assembly's inline source.
+  builtinLayerSources: corpus.listLayers().map((layer) => ({ name: layer.name, source: layer.source })),
+  now: new Date().toISOString(),
+  logger: (level, event, fields) => logEvent({ level, event, fields }),
+});
+if (stampedBuiltins.length > 0) {
+  logEvent({
+    level: "INFO",
+    event: "corpus.stamped",
+    fields: { stamped: stampedBuiltins.length },
+  });
+}
 // The per-identity rate limiter over the same store as every other
 // server-side state: durable and shared across instances (issue 25).
 const rateLimiter = createRateLimiter({

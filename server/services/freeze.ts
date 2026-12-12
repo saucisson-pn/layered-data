@@ -26,7 +26,7 @@ import {
   formalismVersionToJson,
   nextSemVer,
 } from "../models/formalismVersions.ts";
-import type { FormalismVersionRecord } from "../models/formalismVersions.ts";
+import type { FormalismVersionRecord, VersionedFormalismName } from "../models/formalismVersions.ts";
 import { layerOwnershipStoreKey, parseLayerOwnershipRecord } from "../models/users.ts";
 
 // The freeze service (issue 36, ADR-0108 draft rule 1, original #155
@@ -53,6 +53,21 @@ import { layerOwnershipStoreKey, parseLayerOwnershipRecord } from "../models/use
 // The gesture and publish acts carry the frozen signature themselves
 // (frozenFormalismNamesOf below), the same defense in depth as the
 // built-in signature (original ADR-0103 decision 4).
+//
+// The kernel is a set of built-in frozen formalisms (issue 37,
+// original #158, #159): one freeze mechanism for the trunk and the
+// user layers. stampBuiltinCorpus is the boot-time face of the same
+// stamping core - it assembles the corpus the catalog serves, polices
+// it through the same verdicts, classifies each built-in against its
+// last stamped version and stamps the superior semver, so a built-in
+// carries a version record and a certified fingerprint exactly like a
+// user formalism: one concept, one verdict family, one resolution.
+// The stamp is idempotent - an unchanged corpus writes nothing, a
+// changed one stamps the classifier's level - and the version numbers
+// only grow (append-only history, ADR-0108 draft rule 1). The
+// publication flow (original #159) is the same either way: a draft is
+// born private, the first freeze stamps 1.0.0 - the publication - and
+// the visibility rules alone decide who reads the frozen record.
 
 /** One built-in layer the assembly inlines: its name and the source text that writes it. */
 export interface BuiltinLayerSource {
@@ -94,15 +109,17 @@ export interface AssembleFormalismSpaceOptions {
   readonly builtinLayerSources: readonly BuiltinLayerSource[];
 }
 
+/** Fields of compileBuiltinTrees. */
+interface CompileBuiltinTreesOptions {
+  readonly builtinLayerSources: readonly BuiltinLayerSource[];
+}
+
 /**
- * Assembles the space a freeze polices: the draft's compiled trees
- * over the built-in corpus's compiled trees, one space, the kernel's
- * own makeSpace branding the names. The corpus is read-only, the
- * draft's claims win on their own names (a draft never claims a
- * built-in name - the staging refused it at publication), and the
- * assembly order follows the catalog's sorted listing.
+ * The built-in corpus's compiled trees, the shared loop of every
+ * assembly: a corpus source that does not parse is a loud failure,
+ * never a thinner assembly (the catalog refused diagnostics at boot).
  */
-export function assembleFormalismSpace(options: AssembleFormalismSpaceOptions): Space {
+function compileBuiltinTrees(options: CompileBuiltinTreesOptions): Record<string, RawTree> {
   const trees: Record<string, RawTree> = {};
   for (const builtin of options.builtinLayerSources) {
     const parsed = parseLanguage({ source: builtin.source });
@@ -117,6 +134,34 @@ export function assembleFormalismSpace(options: AssembleFormalismSpaceOptions): 
       trees[name] = tree;
     }
   }
+  return trees;
+}
+
+/** Fields of assembleBuiltinSpace. */
+export interface AssembleBuiltinSpaceOptions {
+  /** The built-in layers the assembly inlines (the corpus the catalog serves). */
+  readonly builtinLayerSources: readonly BuiltinLayerSource[];
+}
+
+/**
+ * Assembles the built-in corpus alone, the space the boot stamping
+ * polices and measures (issue 37): one space, the kernel's own
+ * makeSpace branding the names, the catalog's order preserved.
+ */
+export function assembleBuiltinSpace(options: AssembleBuiltinSpaceOptions): Space {
+  return makeSpace(compileBuiltinTrees({ builtinLayerSources: options.builtinLayerSources }));
+}
+
+/**
+ * Assembles the space a freeze polices: the draft's compiled trees
+ * over the built-in corpus's compiled trees, one space, the kernel's
+ * own makeSpace branding the names. The corpus is read-only, the
+ * draft's claims win on their own names (a draft never claims a
+ * built-in name - the staging refused it at publication), and the
+ * assembly order follows the catalog's sorted listing.
+ */
+export function assembleFormalismSpace(options: AssembleFormalismSpaceOptions): Space {
+  const trees = compileBuiltinTrees({ builtinLayerSources: options.builtinLayerSources });
   const parsed = parseLanguage({ source: options.source });
   if (parsed.diagnostics.length > 0) {
     // The caller judges the draft's diagnostics through its own
@@ -153,6 +198,44 @@ export interface FreezeFormalismOptions {
   readonly builtinLayerSources: readonly BuiltinLayerSource[];
   /** The section narration sink, injected by the caller. */
   readonly logger: StagingLogger;
+}
+
+/** Fields of stampFormalismVersion. */
+interface StampFormalismVersionOptions {
+  readonly store: StateStore;
+  /** The formalism being stamped: a user formalism's @owner/name or a built-in's bare name (issue 37). */
+  readonly name: VersionedFormalismName;
+  /** The source snapshot the record carries. */
+  readonly source: string;
+  /** The compiled tree the classifier compares. */
+  readonly hostTree: RawTree;
+  /** The measured fingerprint of the certified dump. */
+  readonly fingerprint: string;
+  /** The instant of the stamp as an ISO 8601 UTC timestamp. */
+  readonly now: string;
+}
+
+/**
+ * The one stamping core (issue 37, original #158): resolves the last
+ * frozen version, classifies the tree against its compiled snapshot
+ * through the workshop classifier (the level is computed, never
+ * declared; null on a first freeze), stamps the next semver (1.0.0
+ * for a first publication) and writes the immutable version record.
+ * The user freeze and the boot stamping share it - one mechanism for
+ * the trunk and the user layers.
+ */
+async function stampFormalismVersion(options: StampFormalismVersionOptions): Promise<{ readonly version: FormalismVersionRecord; readonly level: VersionLevel | null }> {
+  const { store, name, source, hostTree, fingerprint, now } = options;
+  const previous = await resolveBareName({ store, name });
+  const previousTree: RawTree | null =
+    previous === null
+      ? null
+      : compileLanguage({ layers: parseLanguage({ source: previous.source }).layers }).layers[name] ?? null;
+  const level: VersionLevel | null = previousTree === null ? null : classifyVersionDiff({ previous: previousTree, next: hostTree });
+  const semver = nextSemVer({ previous: previous?.semver ?? null, level: level ?? "PATCH" });
+  const version = buildFormalismVersionRecord({ name, semver, source, frozenAt: now, dumpFingerprint: fingerprint });
+  await store.set({ key: formalismVersionStoreKey({ name, semver: version.semver }), value: formalismVersionToJson(version) });
+  return { version, level };
 }
 
 /**
@@ -231,25 +314,17 @@ export async function freezeFormalism(options: FreezeFormalismOptions): Promise<
   if (verdicts.length > 0) {
     return { outcome: "refused", verdicts };
   }
-  const previous = await resolveBareName({ store, name });
-  const previousTree: RawTree | null =
-    previous === null
-      ? null
-      : compileLanguage({ layers: parseLanguage({ source: previous.source }).layers }).layers[name] ?? null;
   const draftTree = compileLanguage({ layers: parsed.layers }).layers[name];
   if (draftTree === undefined) {
     // Unreachable in practice: the assembly above holds the formalism's tree.
     throw new Error(`the draft's compiled tree vanished: ${name}`);
   }
-  const level: VersionLevel | null = previousTree === null ? null : classifyVersionDiff({ previous: previousTree, next: draftTree });
-  const semver = nextSemVer({ previous: previous?.semver ?? null, level: level ?? "PATCH" });
   const fingerprint = measuredFingerprintsOf({ space, layers: [name] })[name];
   if (fingerprint === undefined) {
     // Unreachable in practice: the assembly holds the formalism's tree, so the measurement answers.
     throw new Error(`the assembled dump was not measured: ${name}`);
   }
-  const version = buildFormalismVersionRecord({ name, semver, source: record.source, frozenAt: now, dumpFingerprint: fingerprint });
-  await store.set({ key: formalismVersionStoreKey({ name, semver: version.semver }), value: formalismVersionToJson(version) });
+  const { version, level } = await stampFormalismVersion({ store, name, source: record.source, hostTree: draftTree, fingerprint, now });
   const frozen = parseSharedLayerRecord({
     schema_version: SHARED_LAYER_SCHEMA_VERSION,
     name: record.name,
@@ -335,4 +410,75 @@ export async function forkFormalism(options: ForkFormalismOptions): Promise<Fork
   await store.set({ key: sharedLayerStoreKey(name), value: sharedLayerToJson(forked) });
   logger("DEBUG", "fork.reopened", { name });
   return { outcome: "forked", record: forked };
+}
+
+/** Fields of stampBuiltinCorpus. */
+export interface StampBuiltinCorpusOptions {
+  readonly store: StateStore;
+  /** The built-in corpus the catalog serves: the kernel, stamped as frozen formalisms (issue 37). */
+  readonly builtinLayerSources: readonly BuiltinLayerSource[];
+  /** The instant of the stamp as an ISO 8601 UTC timestamp. */
+  readonly now: string;
+  /** The section narration sink, injected by the caller. */
+  readonly logger: StagingLogger;
+}
+
+/**
+ * Stamps the built-in corpus as frozen formalisms at boot (issue 37,
+ * original #158): one freeze mechanism for the trunk and the user
+ * layers. The corpus is assembled once, policed through the same
+ * verdicts as a user freeze (a diamond or a major cycle inside the
+ * corpus is a loud boot failure, never a stamped kernel) and each
+ * built-in is stamped through the same core as the user freeze: the
+ * classifier judges the diff against the last stamped version (the
+ * level is computed, never declared), the next semver is stamped
+ * (1.0.0 for a built-in the store has never seen) and the certified
+ * dump's fingerprint is measured over the assembled corpus. The
+ * stamp is idempotent: a built-in whose measured fingerprint equals
+ * its latest stamped fingerprint is unchanged and writes nothing, so
+ * an unchanged corpus boots without a single store write and a
+ * changed one stamps the superior version - the numbers only grow,
+ * the append-only history never rewrites. The drift comparison does
+ * not apply here: the pass re-certifies the whole kernel at once, so
+ * the certified base is the measurement itself, never a stale
+ * fingerprint. Returns the records this boot stamped, in the
+ * catalog's order.
+ */
+export async function stampBuiltinCorpus(options: StampBuiltinCorpusOptions): Promise<readonly FormalismVersionRecord[]> {
+  const { store, builtinLayerSources, now, logger } = options;
+  logger("DEBUG", "freeze.builtin.enter", { layers: builtinLayerSources.length });
+  const space = assembleBuiltinSpace({ builtinLayerSources });
+  for (const builtin of builtinLayerSources) {
+    for (const verdict of policeAssembly({ space, hostLayer: builtin.name, certifiedFingerprints: {}, logger })) {
+      // A corpus the protocol refuses is a loud boot failure, never a
+      // silently thinner kernel - the same honesty the catalog's
+      // parse refusal speaks.
+      throw new Error(`the built-in corpus assembly was refused: ${verdict.code} on ${builtin.name}`);
+    }
+  }
+  const stamped: FormalismVersionRecord[] = [];
+  for (const builtin of builtinLayerSources) {
+    const tree = space.layers[builtin.name];
+    if (tree === undefined) {
+      // Unreachable in practice: the assembly compiled this very
+      // source; a vanished tree is a loud failure, never a partial
+      // stamping.
+      throw new Error(`the built-in layer's compiled tree vanished: ${builtin.name}`);
+    }
+    const fingerprint = measuredFingerprintsOf({ space, layers: [builtin.name] })[builtin.name];
+    if (fingerprint === undefined) {
+      // Unreachable in practice: the assembly holds the layer's tree, so the measurement answers.
+      throw new Error(`the assembled dump was not measured: ${builtin.name}`);
+    }
+    const previous = await resolveBareName({ store, name: builtin.name });
+    if (previous !== null && previous.dumpFingerprint === fingerprint) {
+      // Idempotent boot: an unchanged built-in writes nothing, its
+      // stamped history stays exactly as the last stamping left it.
+      continue;
+    }
+    const { version } = await stampFormalismVersion({ store, name: builtin.name, source: builtin.source, hostTree: tree, fingerprint, now });
+    stamped.push(version);
+    logger("DEBUG", "freeze.builtin.stamped", { name: builtin.name, semver: version.semver, fingerprint });
+  }
+  return stamped;
 }

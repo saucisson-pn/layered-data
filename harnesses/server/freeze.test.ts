@@ -7,8 +7,9 @@ import {
   forkFormalism,
   freezeFormalism,
   frozenFormalismNamesOf,
+  stampBuiltinCorpus,
 } from "../../server/services/freeze.ts";
-import { resolveBareName } from "../../server/services/versioning.ts";
+import { certifiedFingerprintsOf, resolveBareName } from "../../server/services/versioning.ts";
 import { FORMALISM_VERSIONS_NAMESPACE } from "../../server/models/formalismVersions.ts";
 import { parseSharedLayerRecord, sharedLayerStoreKey } from "../../server/models/sharedLayers.ts";
 import { asLayerName } from "../../src/domain/identifiers.ts";
@@ -263,6 +264,134 @@ void describe("the freeze and the fork (issue 36)", () => {
     void it("answers nothing on an empty store - the signature is empty until a freeze speaks", async () => {
       const store = createMemoryStore();
       assert.deepEqual(await frozenFormalismNamesOf({ store }), []);
+    });
+  });
+
+  void describe("stampBuiltinCorpus (issue 37)", () => {
+    /** Two built-in sources of the tests, the catalog's shape. */
+    const ALPHA_SOURCE = "layer alpha\n  specification\n    alpha\n      abstract answer\n";
+    const BETA_SOURCE = "layer beta\n  specification\n    beta\n      abstract answer\n";
+
+    void it("stamps 1.0.0 per built-in with measured fingerprints - the kernel becomes frozen formalisms", async () => {
+      const store = createMemoryStore();
+      const stamped = await stampBuiltinCorpus({
+        store,
+        builtinLayerSources: [
+          { name: asLayerName("alpha"), source: ALPHA_SOURCE },
+          { name: asLayerName("beta"), source: BETA_SOURCE },
+        ],
+        now: LATER,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(stamped.length, 2);
+      assert.deepEqual(stamped.map((record) => record.name), ["alpha", "beta"]);
+      for (const record of stamped) {
+        assert.equal(record.semver, "1.0.0");
+        assert.equal(record.status, "frozen");
+        assert.ok(record.dumpFingerprint !== null && record.dumpFingerprint.length > 0);
+      }
+      // One resolution, one version store: the bare name resolves.
+      const resolved = await resolveBareName({ store, name: asLayerName("alpha") });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "1.0.0");
+      // The certified fingerprint the drift verdicts compare against.
+      const certified = await certifiedFingerprintsOf({ store, names: ["alpha", "beta"] });
+      assert.ok(certified["alpha"] !== undefined);
+      assert.ok(certified["beta"] !== undefined);
+    });
+
+    void it("writes nothing on an unchanged corpus - the boot stamp is idempotent", async () => {
+      const store = createMemoryStore();
+      const sources = [
+        { name: asLayerName("alpha"), source: ALPHA_SOURCE },
+        { name: asLayerName("beta"), source: BETA_SOURCE },
+      ];
+      const first = await stampBuiltinCorpus({ store, builtinLayerSources: sources, now: LATER, logger: NOOP_LOGGER });
+      assert.equal(first.length, 2);
+      assert.equal((await store.keys(FORMALISM_VERSIONS_NAMESPACE)).length, 2);
+      const second = await stampBuiltinCorpus({ store, builtinLayerSources: sources, now: "2026-12-12T19:00:00.000Z", logger: NOOP_LOGGER });
+      assert.deepEqual(second, []);
+      assert.equal((await store.keys(FORMALISM_VERSIONS_NAMESPACE)).length, 2);
+    });
+
+    void it("stamps the classifier's level on a changed corpus - a pure addition is MINOR, 1.1.0", async () => {
+      const store = createMemoryStore();
+      const before = [{ name: asLayerName("alpha"), source: ALPHA_SOURCE }];
+      await stampBuiltinCorpus({ store, builtinLayerSources: before, now: LATER, logger: NOOP_LOGGER });
+      const after = [{ name: asLayerName("alpha"), source: ALPHA_SOURCE + "      abstract bonus\n" }];
+      const stamped = await stampBuiltinCorpus({ store, builtinLayerSources: after, now: "2026-12-12T19:00:00.000Z", logger: NOOP_LOGGER });
+      assert.equal(stamped.length, 1);
+      assert.equal(stamped[0]?.semver, "1.1.0");
+      // The append-only history keeps the first stamp.
+      assert.equal((await store.keys(FORMALISM_VERSIONS_NAMESPACE)).length, 2);
+      const resolved = await resolveBareName({ store, name: asLayerName("alpha") });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "1.1.0");
+    });
+
+    void it("fails loudly on a corpus the protocol refuses, never stamps a thinner kernel", async () => {
+      const store = createMemoryStore();
+      const conflicted = [
+        "layer host refines @shared@1 then @shared@2",
+        "  specification",
+        "    host",
+        "      abstract answer",
+        "",
+      ].join("\n");
+      await assert.rejects(() =>
+        stampBuiltinCorpus({ store, builtinLayerSources: [{ name: asLayerName("host"), source: conflicted }], now: LATER, logger: NOOP_LOGGER }),
+      );
+      assert.deepEqual(await store.keys(FORMALISM_VERSIONS_NAMESPACE), []);
+    });
+  });
+
+  void describe("the publication flow (issue 37, original #159)", () => {
+    void it("carries a formalism from a private draft to a public frozen 1.0.0 and its superior version", async () => {
+      const store = createMemoryStore();
+      const firstSource = layerSource("@alice/my-layer");
+      // The draft is born private (ADR-0107 draft): publication is the
+      // freeze's word, visibility is the owner's alone.
+      await publishAliceFormalism({ store, name: ALICE_LAYER, source: firstSource });
+      const liveAfterPublish = await liveRecord({ store, name: ALICE_LAYER });
+      assert.equal(liveAfterPublish.status, "draft");
+      assert.equal(liveAfterPublish.visibility, "private");
+      const firstFreeze = await freezeAliceFormalism({ store, name: ALICE_LAYER });
+      assert.equal(firstFreeze.outcome, "frozen");
+      // Justification: the outcome check above narrowed the union.
+      const first = firstFreeze as { version: { semver: string }; record: { status: string; visibility: string } };
+      // The first freeze is the publication: 1.0.0, never a 0.x.y.
+      assert.equal(first.version.semver, "1.0.0");
+      assert.equal(first.record.status, "frozen");
+      // The freeze moves no visibility: the frozen record stays private.
+      assert.equal(first.record.visibility, "private");
+      // The visibility rules alone decide who reads the frozen record.
+      const shared = await setLayerVisibility({
+        store,
+        name: ALICE_LAYER,
+        ownerSubject: "alice",
+        visibility: "public",
+        now: LATER,
+        readonlyLayerNames: READONLY_LAYER_NAMES,
+        logger: NOOP_LOGGER,
+      });
+      assert.equal(shared.outcome, "updated");
+      const liveAfterShare = await liveRecord({ store, name: ALICE_LAYER });
+      assert.equal(liveAfterShare.status, "frozen");
+      assert.equal(liveAfterShare.visibility, "public");
+      // The superior version through the fork: the frozen record
+      // stays refinable forever, the next freeze classifies.
+      assert.equal((await forkAliceFormalism({ store, name: ALICE_LAYER, now: "2026-12-12T18:30:00.000Z" })).outcome, "forked");
+      await publishAliceFormalism({ store, name: ALICE_LAYER, source: layerSource("@alice/my-layer") + "      abstract bonus\n" });
+      const secondFreeze = await freezeAliceFormalism({ store, name: ALICE_LAYER, now: "2026-12-12T19:00:00.000Z" });
+      assert.equal(secondFreeze.outcome, "frozen");
+      // Justification: the outcome check above narrowed the union.
+      const second = secondFreeze as { version: { semver: string } };
+      assert.equal(second.version.semver, "1.1.0");
+      // The publication's history is append-only: both records stay.
+      assert.equal((await store.keys(FORMALISM_VERSIONS_NAMESPACE)).length, 2);
+      const resolved = await resolveBareName({ store, name: ALICE_LAYER });
+      assert.ok(resolved !== null);
+      assert.equal(resolved.semver, "1.1.0");
     });
   });
 

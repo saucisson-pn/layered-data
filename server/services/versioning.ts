@@ -5,7 +5,7 @@ import {
   parseSemVerString,
 } from "../models/formalismVersions.ts";
 import type { FormalismVersionRecord, SemVer } from "../models/formalismVersions.ts";
-import type { FormalismName } from "../../src/domain/formalismNames.ts";
+import type { VersionedFormalismName } from "../models/formalismVersions.ts";
 import type { StateStore } from "./ports.ts";
 
 // The versioning service (issue 32, ADR-0108 draft): the read path of
@@ -23,7 +23,10 @@ import type { StateStore } from "./ports.ts";
 // 3), it resolves to the newest frozen version of the pinned major.
 // The classifier of issue 33 assigns levels, the assembly of issue 34
 // polices the diamond and the drift; this service owns the resolution
-// the rest of M6 builds on. The certified fingerprints of the frozen
+// the rest of M6 builds on. The kernel is a set of built-in frozen
+// formalisms (issue 37, original #158): the resolvers answer a
+// built-in's bare name exactly like a user formalism's @owner/name -
+// one resolution, one version store, no special case for the trunk. The certified fingerprints of the frozen
 // versions (issue 36) are the drift verdicts' comparison base: the
 // freeze reads them per dependency before it polices the assembly it
 // certifies. A corrupt stored record is rejected loudly by the
@@ -32,7 +35,8 @@ import type { StateStore } from "./ports.ts";
 /** Fields of frozenVersionsOf. */
 interface FrozenVersionsOptions {
   readonly store: StateStore;
-  readonly name: FormalismName;
+  /** The formalism being resolved: a user formalism's @owner/name or a built-in's bare name (issue 37). */
+  readonly name: VersionedFormalismName;
 }
 
 /**
@@ -71,7 +75,8 @@ async function frozenVersionsOf(options: FrozenVersionsOptions): Promise<Array<{
 /** Fields of resolveBareName. */
 export interface ResolveBareNameOptions {
   readonly store: StateStore;
-  readonly name: FormalismName;
+  /** The formalism being resolved: a user formalism's @owner/name or a built-in's bare name (issue 37). */
+  readonly name: VersionedFormalismName;
 }
 
 /**
@@ -96,7 +101,8 @@ export async function resolveBareName(options: ResolveBareNameOptions): Promise<
 /** Fields of resolvePinnedName. */
 export interface ResolvePinnedNameOptions {
   readonly store: StateStore;
-  readonly name: FormalismName;
+  /** The formalism being resolved: a user formalism's @owner/name or a built-in's bare name (issue 37). */
+  readonly name: VersionedFormalismName;
   /** The pinned major of the reference (`@owner/name@2`, issue 34); never chosen by the resolved side. */
   readonly major: number;
 }

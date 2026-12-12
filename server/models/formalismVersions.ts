@@ -1,5 +1,6 @@
-import { isUserFormalismName } from "../../src/domain/formalismNames.ts";
+import { isBareFormalismName, isUserFormalismName } from "../../src/domain/formalismNames.ts";
 import type { FormalismName } from "../../src/domain/formalismNames.ts";
+import type { LayerName } from "../../src/domain/identifiers.ts";
 import type { VersionLevel } from "../../src/domain/versionClassifier.ts";
 import { InvalidFormalismVersionRecordError } from "./errors.ts";
 import type { JsonValue } from "./json.ts";
@@ -26,7 +27,13 @@ import { storeSlug } from "./users.ts";
 // (engineering-rules N8.4); an unknown schema_version is rejected
 // loudly on read (engineering-rules F5), never coerced. There is no
 // earlier version to read: this contract is born at version 1 and
-// every earlier shape is unknown by construction.
+// every earlier shape is unknown by construction. The kernel is a
+// set of built-in frozen formalisms (issue 37, original #158): a
+// version record's name is a user formalism's @owner/name or a
+// built-in's bare name, one concept for the trunk and the user
+// layers - a value-space extension inside schema_version 1 (the
+// contract is unreleased, no earlier shape exists to migrate), the
+// same judgement as the frozen status of issue 36.
 
 /** The schema version this contract writes; it is also the only version it reads. */
 export const FORMALISM_VERSION_SCHEMA_VERSION = 1;
@@ -189,9 +196,12 @@ export function asSemVerString(options: AsSemVerStringOptions): SemVerString {
 export const FORMALISM_VERSIONS_NAMESPACE: StoreNamespace = storeNamespaceOf("layer-versions");
 
 /** The stored formalism-version record: one frozen version's source snapshot, fingerprint and freeze instant. */
+/** A version record's name: the user formalism's @owner/name, or the built-in's bare name (issue 37). */
+export type VersionedFormalismName = FormalismName | LayerName;
+
 export interface FormalismVersionRecord {
   readonly schemaVersion: typeof FORMALISM_VERSION_SCHEMA_VERSION;
-  readonly name: FormalismName;
+  readonly name: VersionedFormalismName;
   readonly semver: SemVerString;
   readonly status: FormalismVersionStatus;
   readonly source: string;
@@ -220,8 +230,8 @@ export function parseFormalismVersionRecord(value: JsonValue): FormalismVersionR
     rejectFormalismVersion({ payload: value, violation: `unsupported schema_version: ${JSON.stringify(schemaVersion)}` });
   }
   const name = readField({ record, field: "name" });
-  if (typeof name !== "string" || !isUserFormalismName(name)) {
-    rejectFormalismVersion({ payload: value, violation: "name must be a user formalism name (@owner/name) the grammar can write" });
+  if (typeof name !== "string" || (!isUserFormalismName(name) && !isBareFormalismName(name))) {
+    rejectFormalismVersion({ payload: value, violation: "name must be a formalism name the grammar can write (@owner/name, or a built-in's bare name)" });
   }
   const semverField = readField({ record, field: "semver" });
   const semverOutcome = parseSemVerString({ semver: semverField });
@@ -250,8 +260,8 @@ export function parseFormalismVersionRecord(value: JsonValue): FormalismVersionR
   }
   return {
     schemaVersion: FORMALISM_VERSION_SCHEMA_VERSION,
-    // Justification: the guard above rejected any name failing isUserFormalismName, so the cast restates the narrowed brand.
-    name: name as FormalismName,
+    // Justification: the guard above rejected any name failing both name rules, so the cast restates the narrowed brand.
+    name: name as VersionedFormalismName,
     // Justification: the semver guard above rejected any string the pattern refuses, so the cast restates the narrowed brand.
     semver: semverField as SemVerString,
     status: "frozen",
@@ -263,7 +273,7 @@ export function parseFormalismVersionRecord(value: JsonValue): FormalismVersionR
 
 /** Fields of buildFormalismVersionRecord. */
 export interface BuildFormalismVersionRecordOptions {
-  readonly name: FormalismName;
+  readonly name: VersionedFormalismName;
   readonly semver: SemVerString;
   readonly source: string;
   readonly frozenAt: string;
@@ -304,7 +314,7 @@ export function formalismVersionToJson(record: FormalismVersionRecord): JsonValu
 
 /** Fields of formalismVersionStoreKey. */
 export interface FormalismVersionStoreKeyOptions {
-  readonly name: FormalismName;
+  readonly name: VersionedFormalismName;
   readonly semver: SemVerString;
 }
 
