@@ -17,20 +17,22 @@ import {
 } from "../models/editorSessions.ts";
 import type { EditorSessionRecord } from "../models/editorSessions.ts";
 import {
+  SHARED_LAYER_SCHEMA_VERSION,
   buildSharedLayerRecord,
+  parseSharedLayerRecord,
   sharedLayerStoreKey,
   sharedLayerToJson,
 } from "../models/sharedLayers.ts";
-import type { SharedLayerRecord } from "../models/sharedLayers.ts";
+import type { FormalismVisibility, SharedLayerRecord } from "../models/sharedLayers.ts";
 import type { FormalismName } from "../../src/domain/formalismNames.ts";
 
-// The write service (issues 29 and 30): the acts of the write path.
-// Every act goes through the one StateStore contract, exactly like
-// the account service of issue 28 - the durable PostgreSQL store of
-// issue 06 serves these records without any change here. Defense in
-// depth (original ADR-0103 decision 4): the acts refuse the built-in
-// signature themselves and derive the owner namespace from the
-// authenticated subject themselves (subjectNamespace), so even a
+// The write service (issues 29, 30 and 31): the acts of the write
+// path. Every act goes through the one StateStore contract, exactly
+// like the account service of issue 28 - the durable PostgreSQL store
+// of issue 06 serves these records without any change here. Defense
+// in depth (original ADR-0103 decision 4): the acts refuse the
+// built-in signature themselves and derive the owner namespace from
+// the authenticated subject themselves (subjectNamespace), so even a
 // caller that skipped the door's judgments cannot publish outside
 // its own namespace. The ownership claim is the setIfAbsent atomic
 // of the store contract: the first writer of a name owns it, and a
@@ -39,7 +41,11 @@ import type { FormalismName } from "../../src/domain/formalismNames.ts";
 // leaves a claimed-but-empty name behind. The unit of writing is ONE
 // complete layer source block per call: the door enforces that the
 // source writes exactly the named formalism (a 400), the act's
-// contract states the same guarantee for its callers.
+// contract states the same guarantee for its callers. The visibility
+// act of issue 31 (ADR-0107 draft) is the only mover of the
+// visibility field: publications are born private, replacements
+// carry the owned record's visibility forward, and the act itself
+// refuses any name its caller does not own.
 
 /** The outcome of one publish act. */
 export type PublishOutcome =
@@ -98,7 +104,9 @@ export async function publishLayer(options: PublishLayerOptions): Promise<Publis
     value: layerOwnershipToJson(buildLayerOwnershipRecord({ layerName: name, ownerSubject, ownedSince: now })),
   });
   if (claimed) {
-    const record = buildSharedLayerRecord({ name, ownerSubject, source, updatedAt: now });
+    // A fresh claim is born private (ADR-0107 draft): nothing is
+    // shared with another account until its owner says so.
+    const record = buildSharedLayerRecord({ name, ownerSubject, source, updatedAt: now, visibility: "private" });
     await store.set({ key: sharedLayerStoreKey(name), value: sharedLayerToJson(record) });
     return { outcome: "written", created: true, record };
   }
@@ -119,7 +127,18 @@ export async function publishLayer(options: PublishLayerOptions): Promise<Publis
   if (!edition.ok) {
     return { outcome: "refused", verdicts: edition.verdicts };
   }
-  const record = buildSharedLayerRecord({ name, ownerSubject, source, updatedAt: now });
+  const replacedRaw = await store.get(sharedLayerStoreKey(name));
+  if (replacedRaw === undefined) {
+    // Unreachable in practice: the ownership record exists and points
+    // at this owner, so a vanished layer record is a loud failure,
+    // never a silent visibility reset.
+    throw new Error(`shared layer record vanished mid-edition: ${name}`);
+  }
+  const replaced = parseSharedLayerRecord(replacedRaw);
+  // The replacement keeps the owned record's visibility: an edit
+  // never silently un-shares a formalism (issue 31, ADR-0107 draft);
+  // only the dedicated visibility act moves that field.
+  const record = buildSharedLayerRecord({ name, ownerSubject, source, updatedAt: now, visibility: replaced.visibility });
   await store.set({ key: sharedLayerStoreKey(name), value: sharedLayerToJson(record) });
   return { outcome: "written", created: false, record };
 }
@@ -188,4 +207,79 @@ export async function applyGesture(options: ApplyGestureOptions): Promise<Gestur
   });
   await store.set({ key: editorSessionStoreKey(subject), value: editorSessionToJson(record) });
   return { outcome: "applied", record };
+}
+
+/** The outcome of one visibility act. */
+export type VisibilityOutcome =
+  | { readonly outcome: "updated"; readonly record: SharedLayerRecord }
+  | { readonly outcome: "unclaimed" }
+  | { readonly outcome: "owned-by-another"; readonly ownerSubject: string };
+
+/** Fields of setLayerVisibility. */
+export interface SetLayerVisibilityOptions {
+  readonly store: StateStore;
+  /** The formalism whose visibility moves (@owner/name); the door already judged its grammar and namespace. */
+  readonly name: FormalismName;
+  /** The visibility the owner asks for; the act never invents one. */
+  readonly visibility: FormalismVisibility;
+  /** The authenticated account asking; the act derives ownership from the stored claim, never from the caller. */
+  readonly ownerSubject: string;
+  /** The instant of the act as an ISO 8601 UTC timestamp. */
+  readonly now: string;
+  /** The built-in signature the act itself refuses to touch. */
+  readonly readonlyLayerNames: readonly LayerName[];
+  /** The section narration sink, injected by the caller. */
+  readonly logger: WriteLogger;
+}
+
+/**
+ * Moves one formalism's visibility (issue 31, ADR-0107 draft), the
+ * only act that ever changes that field. The act itself refuses the
+ * built-in signature (defense in depth), then reads the stored
+ * ownership claim: an unclaimed name is unclaimed, a name owned by
+ * another account is owned-by-another, and only the owner's own
+ * formalism moves - the replaced record keeps its status and its
+ * source, the move revalidates the whole record through the
+ * contract, and a vanished layer record under a live claim is a loud
+ * failure, never a silent reset.
+ */
+export async function setLayerVisibility(options: SetLayerVisibilityOptions): Promise<VisibilityOutcome> {
+  const { store, name, visibility, ownerSubject, now, readonlyLayerNames, logger } = options;
+  logger("DEBUG", "writes.visibility.enter", { name, visibility });
+  logger("DEBUG", "writes.visibility.builtin_guard", { name });
+  // Justification: the parser brands every declared name as a LayerName, so a FormalismName compares against the signature as one; a built-in name is bare by definition.
+  if (readonlyLayerNames.some((builtin) => builtin === (name as string))) {
+    return { outcome: "unclaimed" };
+  }
+  const ownershipRaw = await store.get(layerOwnershipStoreKey(name));
+  if (ownershipRaw === undefined) {
+    return { outcome: "unclaimed" };
+  }
+  const ownership = parseLayerOwnershipRecord(ownershipRaw);
+  if (ownership.ownerSubject !== ownerSubject) {
+    return { outcome: "owned-by-another", ownerSubject: ownership.ownerSubject };
+  }
+  const recordRaw = await store.get(sharedLayerStoreKey(name));
+  if (recordRaw === undefined) {
+    // Unreachable in practice: the ownership claim exists and points
+    // at this owner, so a vanished layer record is a loud failure,
+    // never a silent visibility move.
+    throw new Error(`shared layer record vanished mid-visibility: ${name}`);
+  }
+  const record = parseSharedLayerRecord(recordRaw);
+  // The move revalidates the whole record through the contract: the
+  // status and the source are carried as read, the visibility and the
+  // update instant move.
+  const moved = parseSharedLayerRecord({
+    schema_version: SHARED_LAYER_SCHEMA_VERSION,
+    name: record.name,
+    owner_subject: record.ownerSubject,
+    status: record.status,
+    visibility,
+    source: record.source,
+    updated_at: now,
+  });
+  logger("DEBUG", "writes.visibility.moved", { name, visibility, status: record.status });
+  await store.set({ key: sharedLayerStoreKey(name), value: sharedLayerToJson(moved) });
+  return { outcome: "updated", record: moved };
 }

@@ -7,42 +7,55 @@ import { NAMESPACE_SEPARATOR, storeKey, storeNamespaceOf } from "./store.ts";
 import type { StoreKey, StoreNamespace } from "./store.ts";
 import { storeSlug, subjectNamespace } from "./users.ts";
 
-// The shared-layer record contract (issues 29 and 30): one published
-// formalism of the shared store as a versioned record of the one
-// StateStore, the same audit rule as every server-side state (issue
-// 06). A formalism is one owned, named entity (ADR-0106): its name is
-// the full @owner/name of its claim, its owner is the account that
-// first wrote it - the ownership record of issue 27 is the claim of
-// record, this contract is the content. Every formalism carries a
+// The shared-layer record contract (issues 29, 30 and 31): one
+// published formalism of the shared store as a versioned record of
+// the one StateStore, the same audit rule as every server-side state
+// (issue 06). A formalism is one owned, named entity (ADR-0106): its
+// name is the full @owner/name of its claim, its owner is the account
+// that first wrote it - the ownership record of issue 27 is the claim
+// of record, this contract is the content. Every formalism carries a
 // status, and the only status this milestone knows is draft: a
 // published record is a draft until the workshop's freeze assigns it
-// a version (rebuild items 32 to 37); the draft is editable by its
-// owner and private to it (the visibility rules land with issue 31).
-// Wire field names are snake_case (engineering-rules N8.4); an
-// unknown schema_version is rejected loudly on read
-// (engineering-rules F5), never coerced. Version 1 records (the
-// pre-status shape of issue 29) are known and read as drafts - the
-// status was always coming, and draft is the only state they could
-// have been in; writes stamp version 2.
+// a version (rebuild items 32 to 37). Every formalism carries a
+// visibility (issue 31, ADR-0107 draft): a draft is born private, and
+// only its owner can move it to public - the cross-user read rules of
+// the shared store judge this field, a private formalism of another
+// account reads as absent. Wire field names are snake_case
+// (engineering-rules N8.4); an unknown schema_version is rejected
+// loudly on read (engineering-rules F5), never coerced. Version 1
+// records (the pre-status shape of issue 29) and version 2 records
+// (the pre-visibility shape of issue 30) are known and read as
+// private drafts - the visibility was always coming, and private is
+// the only state those records could have been read in; writes stamp
+// version 3.
 
 /** The schema version this contract writes; earlier known versions are read, unknown ones rejected. */
-export const SHARED_LAYER_SCHEMA_VERSION = 2;
+export const SHARED_LAYER_SCHEMA_VERSION = 3;
 
-/** The schema versions this contract reads; version 1 is the pre-status shape, always a draft. */
-const READABLE_SCHEMA_VERSIONS: readonly number[] = [1, 2];
+/** The schema versions this contract reads; versions 1 and 2 are the pre-visibility shapes, always private. */
+const READABLE_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3];
 
 /** The statuses a formalism record can carry; the freeze of M6 adds the published statuses. */
 export type FormalismStatus = "draft";
 
+/**
+ * The visibility of one formalism record (issue 31, ADR-0107 draft):
+ * a private formalism is readable by its owner alone; a public
+ * formalism is readable by any authenticated account, never writable
+ * by anyone but its owner.
+ */
+export type FormalismVisibility = "private" | "public";
+
 /** The state-store namespace holding one record per published formalism, keyed by formalism-name slug. */
 export const SHARED_LAYERS_NAMESPACE: StoreNamespace = storeNamespaceOf("layers");
 
-/** The stored shared-layer record: one published formalism's source, author and status. */
+/** The stored shared-layer record: one published formalism's source, author, status and visibility. */
 export interface SharedLayerRecord {
   readonly schemaVersion: typeof SHARED_LAYER_SCHEMA_VERSION;
   readonly name: FormalismName;
   readonly ownerSubject: string;
   readonly status: FormalismStatus;
+  readonly visibility: FormalismVisibility;
   readonly source: string;
   readonly updatedAt: string;
 }
@@ -76,8 +89,9 @@ function readField(options: ReadFieldOptions): unknown {
 /**
  * Upgrades a version 1 record (the pre-status shape of issue 29) to
  * the current contract: the bare name is namespaced under the owner's
- * own namespace (the write door of issue 30 derives it the same way)
- * and the record is a draft - the only status it could have carried.
+ * own namespace (the write door of issue 30 derives it the same way),
+ * the record is a draft - the only status it could have carried - and
+ * it is private - the only visibility it could have been read in.
  */
 export function upgradeSharedLayerRecordV1(record: {
   readonly name: string;
@@ -92,6 +106,7 @@ export function upgradeSharedLayerRecordV1(record: {
     name,
     ownerSubject: record.ownerSubject,
     status: "draft",
+    visibility: "private",
     source: record.source,
     updatedAt: record.updatedAt,
   };
@@ -133,6 +148,17 @@ export function parseSharedLayerRecord(value: JsonValue): SharedLayerRecord {
   } else {
     rejectSharedLayer({ payload: value, violation: `unsupported status: ${JSON.stringify(statusField)}` });
   }
+  // A version 1 record (the pre-status shape) and a version 2 record
+  // (the pre-visibility shape of issue 30) carry no visibility field:
+  // both read as private, the only visibility they could have been
+  // read in (ADR-0107 draft); version 3 requires the field.
+  const visibilityField = schemaVersion === 3 ? readField({ record, field: "visibility" }) : "private";
+  let visibility: FormalismVisibility;
+  if (visibilityField === "private" || visibilityField === "public") {
+    visibility = visibilityField;
+  } else {
+    rejectSharedLayer({ payload: value, violation: `unsupported visibility: ${JSON.stringify(visibilityField)}` });
+  }
   const source = readField({ record, field: "source" });
   if (typeof source !== "string" || source.trim() === "") {
     rejectSharedLayer({ payload: value, violation: "source must be a non-empty string" });
@@ -155,6 +181,7 @@ export function parseSharedLayerRecord(value: JsonValue): SharedLayerRecord {
     name: name as FormalismName,
     ownerSubject,
     status,
+    visibility,
     source,
     updatedAt,
   };
@@ -166,14 +193,19 @@ export interface BuildSharedLayerRecordOptions {
   readonly ownerSubject: string;
   readonly source: string;
   readonly updatedAt: string;
+  /** The visibility the new record carries; a fresh publication is born private (ADR-0107 draft). */
+  readonly visibility: FormalismVisibility;
 }
 
 /**
  * Stamps and validates one shared-layer record, always as a draft:
  * the freeze of M6 (rebuild items 32 to 37) is what moves a
- * formalism out of the draft status, never a write. Validation goes
- * through parseSharedLayerRecord, so a malformed field is rejected
- * at build time, never written to the store.
+ * formalism out of the draft status, never a write. The visibility is
+ * the caller's explicit choice - the publish act passes private for a
+ * fresh claim and the owned record's current visibility for a
+ * replacement, so an edit never silently un-shares a formalism.
+ * Validation goes through parseSharedLayerRecord, so a malformed
+ * field is rejected at build time, never written to the store.
  */
 export function buildSharedLayerRecord(options: BuildSharedLayerRecordOptions): SharedLayerRecord {
   return parseSharedLayerRecord({
@@ -181,6 +213,7 @@ export function buildSharedLayerRecord(options: BuildSharedLayerRecordOptions): 
     name: options.name,
     owner_subject: options.ownerSubject,
     status: "draft",
+    visibility: options.visibility,
     source: options.source,
     updated_at: options.updatedAt,
   });
@@ -193,6 +226,42 @@ export function sharedLayerToJson(record: SharedLayerRecord): JsonValue {
     name: record.name,
     owner_subject: record.ownerSubject,
     status: record.status,
+    visibility: record.visibility,
+    source: record.source,
+    updated_at: record.updatedAt,
+  };
+}
+
+/** Fields of one cross-user read of a shared-layer record (issue 31). */
+export interface SharedLayerReadOptions {
+  /** The record being served. */
+  readonly record: SharedLayerRecord;
+  /** The authenticated subject asking; the owner reads any visibility, a stranger only public. */
+  readonly readerSubject: string;
+}
+
+/**
+ * Whether one formalism record is readable by the given subject
+ * (issue 31, ADR-0107 draft): the owner reads their formalisms at any
+ * visibility, every other account reads the public ones alone.
+ */
+export function isSharedLayerReadable(options: SharedLayerReadOptions): boolean {
+  return options.record.visibility === "public" || options.record.ownerSubject === options.readerSubject;
+}
+
+/**
+ * Serializes a shared-layer record to its cross-user wire shape
+ * (issue 31): the name, the status, the visibility, the source and the
+ * update instant - never the owner subject, which embeds the
+ * access-code hash of a code account and is the owner's private
+ * data. The owner namespace travels inside the name.
+ */
+export function sharedLayerWireToJson(record: SharedLayerRecord): JsonValue {
+  return {
+    schema_version: record.schemaVersion,
+    name: record.name,
+    status: record.status,
+    visibility: record.visibility,
     source: record.source,
     updated_at: record.updatedAt,
   };
