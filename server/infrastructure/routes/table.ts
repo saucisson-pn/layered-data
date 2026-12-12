@@ -38,17 +38,20 @@ export const CALLBACK_ROUTE_KEY: RouteKey = "GET /auth/callback";
 export const ME_ROUTE_KEY: RouteKey = "GET /auth/me";
 export const LOGOUT_ROUTE_KEY: RouteKey = "GET /auth/logout";
 
-/** Route keys of the layer API (issue 23): whoami, the listing, one layer by name. */
+/** Route keys of the layer API (issues 23 and 31): whoami, the built-in listing, one layer by name, the namespaced read and the shared listing. */
 export const WHOAMI_ROUTE_KEY: RouteKey = "GET /api/whoami";
 export const LIST_LAYERS_ROUTE_KEY: RouteKey = "GET /api/layers";
 export const LAYER_ROUTE_KEY: RouteKey = "GET /api/layers/:name";
+export const USER_LAYER_ROUTE_KEY: RouteKey = "GET /api/layers/:owner/:name";
+export const SHARED_LAYERS_ROUTE_KEY: RouteKey = "GET /api/shared-layers";
 /** Route keys of the user surface (issue 28, ADR-0105 draft). */
 export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
 export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
 export const REVOKE_ADMIN_USER_ROUTE_KEY: RouteKey = "POST /api/admin/users/revoke";
-/** Route keys of the write API (issues 29 and 30): the publish path is @owner/name on the wire. */
+/** Route keys of the write API (issues 29, 30 and 31): the publish path is @owner/name on the wire. */
 export const PUBLISH_LAYER_ROUTE_KEY: RouteKey = "PUT /api/layers/:owner/:name";
 export const GESTURE_ROUTE_KEY: RouteKey = "POST /api/editor-sessions/gesture";
+export const LAYER_VISIBILITY_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/visibility";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
@@ -125,6 +128,11 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
     routes.set(WHOAMI_ROUTE_KEY, protect(layerRoutes.whoami, checker));
     routes.set(LIST_LAYERS_ROUTE_KEY, protect(layerRoutes.list, checker));
     routes.set(LAYER_ROUTE_KEY, protect(layerRoutes.byName, checker));
+    // The cross-user reads of issue 31: the namespaced read and the
+    // paginated shared listing, both behind the credential checker -
+    // the visibility rules judge every record against the caller.
+    routes.set(USER_LAYER_ROUTE_KEY, protect(layerRoutes.byUserFormalism, checker));
+    routes.set(SHARED_LAYERS_ROUTE_KEY, protect(layerRoutes.sharedList, checker));
   }
   routes.set(LOGOUT_ROUTE_KEY, protect(authHandlers.logout, checker));
   routes.set(CREATE_USER_ROUTE_KEY, createUserHandler);
@@ -135,6 +143,7 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
     const writeHandlers = createWriteRoutes({ corpus: options.corpus });
     routes.set(PUBLISH_LAYER_ROUTE_KEY, protect(writeHandlers.publish, checker));
     routes.set(GESTURE_ROUTE_KEY, protect(writeHandlers.gesture, checker));
+    routes.set(LAYER_VISIBILITY_ROUTE_KEY, protect(writeHandlers.visibility, checker));
   }
   if (options.dailyReviewEnabled) {
     // The first routes that need the rate limit (issue 25): the two
