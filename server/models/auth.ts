@@ -33,13 +33,14 @@ export interface AuthIdentity {
   readonly via: "session" | "jwt" | "pat" | "access-code";
 }
 
-/** The raw claims of a JWT, as decoded and shape-validated. */
+/** The raw claims of a JWT, as decoded and shape-validated. nbf is
+ * optional per OIDC Core §2: some IdPs (Zitadel included) never emit it. */
 export interface JwtClaims {
   readonly iss: string;
   readonly aud: string | string[];
   readonly sub: string;
   readonly exp: number;
-  readonly nbf: number;
+  readonly nbf: number | undefined;
   readonly iat: number;
   readonly nonce: string | undefined;
   readonly name: string | undefined;
@@ -74,7 +75,7 @@ export function validateJwtClaims(options: ValidateJwtClaimsOptions): JwtClaims 
   if (claims.exp + leewaySeconds < now) {
     throw new InvalidAuthTokenError({ violation: "token is expired" });
   }
-  if (claims.nbf - leewaySeconds > now) {
+  if (claims.nbf !== undefined && claims.nbf - leewaySeconds > now) {
     throw new InvalidAuthTokenError({ violation: "token is not yet valid" });
   }
   return claims;
@@ -156,8 +157,9 @@ export function decodeJwtSegments(token: string): DecodedJwt {
 /**
  * Shape-validates raw claims into JwtClaims, throwing
  * InvalidAuthTokenError on any wrong field type: iss/sub as strings,
- * aud as string or string list, exp/nbf/iat as finite numbers, and the
- * optional nonce/name/email as strings when present.
+ * aud as string or string list, exp/iat as finite numbers, nbf as a
+ * finite number when present (optional per OIDC Core), and the optional
+ * nonce/name/email as strings when present.
  */
 export function parseJwtClaims(record: Record<string, JsonValue>): JwtClaims {
   const requireString = (field: string): string => {
@@ -182,12 +184,21 @@ export function parseJwtClaims(record: Record<string, JsonValue>): JwtClaims {
     const value = record[field];
     return typeof value === "string" ? value : undefined;
   };
+  // nbf is optional (OIDC Core §2): absent means no not-before check,
+  // but a present non-finite-number nbf is still a typed violation.
+  const optionalNumber = (field: string): number | undefined => {
+    const value = record[field];
+    if (value === undefined) {
+      return undefined;
+    }
+    return requireNumber(field);
+  };
   return {
     iss: requireString("iss"),
     aud,
     sub: requireString("sub"),
     exp: requireNumber("exp"),
-    nbf: requireNumber("nbf"),
+    nbf: optionalNumber("nbf"),
     iat: requireNumber("iat"),
     nonce: optionalString("nonce"),
     name: optionalString("name"),

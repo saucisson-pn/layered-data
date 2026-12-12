@@ -130,6 +130,23 @@ void describe("RS256 JWT verification", () => {
     });
   });
 
+  void it("accepts a token with no nbf claim (OIDC Core: nbf is optional; Zitadel omits it)", async () => {
+    await withIdp(async (idp) => {
+      const jwks = createJwksClient({ issuer: idp.issuer });
+      const { nbf: _omitted, ...withoutNbf } = validClaims(idp);
+      const token = idp.issueIdToken(withoutNbf);
+      const claims = await verifyRs256Jwt({
+        token,
+        jwks,
+        issuer: idp.issuer,
+        audiences: [idp.clientId],
+        now: NOW,
+      });
+      assert.equal(claims.sub, "user-42");
+      assert.equal(claims.nbf, undefined);
+    });
+  });
+
   void it("accepts exp within the leeway and rejects beyond it", async () => {
     await withIdp(async (idp) => {
       const jwks = createJwksClient({ issuer: idp.issuer });

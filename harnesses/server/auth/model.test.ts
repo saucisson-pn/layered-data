@@ -19,6 +19,19 @@ function makeRandom(seed: number): () => number {
 const NOW = 1_800_000_000;
 
 void describe("JWT domain properties", () => {
+  void it("nbf is optional: absent is accepted, a present non-number is a typed violation", () => {
+    const base: Record<string, JsonValue> = {
+      iss: "https://idp.example",
+      aud: "a",
+      sub: "s",
+      exp: NOW + 60,
+      iat: NOW,
+    };
+    assert.equal(parseJwtClaims(base).nbf, undefined);
+    assert.throws(() => parseJwtClaims({ ...base, nbf: "soon" }), InvalidAuthTokenError);
+    assert.equal(parseJwtClaims({ ...base, nbf: NOW }).nbf, NOW);
+  });
+
   void it("property: base64url round-trip over generated segments", () => {
     const random = makeRandom(7);
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
