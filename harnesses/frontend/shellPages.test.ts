@@ -407,6 +407,79 @@ void describe("the workshop and the editor (item 39)", () => {
   });
 });
 
+void describe("the source view and the glossary tooltips (item 40)", () => {
+  /** Loads one component through Vite SSR and renders it statically. */
+  async function renderModule(options: { readonly server: ViteDevServer; readonly path: string; readonly name: string; readonly props: Record<string, unknown> }): Promise<string> {
+    const module = (await options.server.ssrLoadModule(resolve(options.path))) as Record<string, (props: Record<string, unknown>) => ReactElement>;
+    const component = module[options.name] as (props: Record<string, unknown>) => ReactElement;
+    return renderToStaticMarkup(createElement(component, options.props));
+  }
+
+  /** The source fixture of the view pins: a note, a head, one member. */
+  const SOURCE = [
+    "// the note of the layer",
+    "layer graph",
+    "  specification",
+    "    graph",
+    "      abstract node",
+    "",
+  ].join("\n");
+
+  void it("renders the formalism panel's structured source: notes attached, lines clickable", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const markup = await renderModule({
+        server, path: "src/presentation/workshop/FormalismPanel.tsx", name: "FormalismPanel",
+        props: {
+          address: { layer: "graph", path: [] },
+          declaredRefines: [],
+          source: SOURCE,
+          onGoto: () => {},
+        },
+      });
+      assert.ok(markup.includes('data-testid="source-view"'), `expected the structured source view, got: ${markup}`);
+      // The comment line renders attached, with its note class.
+      assert.ok(markup.includes("source-view__line--note"));
+      assert.ok(markup.includes("the note of the layer"));
+      // The layer head is a clickable targeted line (original #224).
+      assert.ok(markup.includes("layer graph"), "expected the layer head line");
+      assert.ok(markup.includes("source-view__line--target"), "expected the targeted lines to be clickable");
+      // The click hint tells the truth about what a click does.
+      assert.ok(markup.includes("Click a line to open its entry in the flattened data."));
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the tutorial's marked notions with their full definitions as tooltips (never truncated)", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const corpus = { trees: {}, sources: {}, inventory: buildWorkshopInventory({ trees: {} }) };
+      const markup = await renderModule({
+        server, path: "src/presentation/pages/TutorialPage.tsx", name: "TutorialPage",
+        props: { corpus },
+      });
+      // The marked term renders as the localized word with its full definition in the tooltip.
+      assert.ok(markup.includes('class="notion"'), `expected marked notion spans, got: ${markup.slice(0, 300)}`);
+      assert.ok(markup.includes("A named block of definitions"), "expected the full English definition as the tooltip");
+      assert.ok(!markup.includes("…"), "no definition is truncated with an ellipsis");
+      assert.ok(markup.includes(">layer<"), "expected the localized term");
+      await instance.changeLanguage("fr");
+      const french = await renderModule({
+        server, path: "src/presentation/pages/TutorialPage.tsx", name: "TutorialPage",
+        props: { corpus },
+      });
+      assert.ok(french.includes("Un bloc de d"), `expected the full French definition as the tooltip, got: ${french.slice(0, 300)}`);
+      assert.ok(french.includes(">couche<"), "expected the French term");
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 void describe("toast region", () => {
   void it("renders a pushed probe-failure toast with its localized message and dismiss label", async () => {
     const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
