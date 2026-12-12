@@ -12,6 +12,7 @@ import type { HealthProbe } from "../../src/services/health.ts";
 import type { AuthProbe } from "../../src/services/auth.ts";
 import type { PullRequestsSource, VerdictsPort } from "../../src/services/reviewPanel.ts";
 import type { SharedLayersSource } from "../../src/services/workshopLayers.ts";
+import type { ModelEditorSessionPort } from "../../src/services/modelEditorSession.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ReactElement } from "react";
@@ -23,6 +24,7 @@ interface AppPropsShape {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -65,6 +67,13 @@ const STUB_LAYERS: SharedLayersSource = {
   fetchSource: () => new Promise(() => {}),
 };
 
+/** A model-editor session port that never resolves: the editor page stays on loading in a static render. */
+const STUB_EDITOR_SESSION: ModelEditorSessionPort = {
+  resume: () => new Promise(() => {}),
+  save: () => new Promise(() => {}),
+  close: () => new Promise(() => {}),
+};
+
 /** A theme controller stub resolving to light; the static render never calls setChoice. */
 const STUB_THEME: ThemeController = {
   getChoice: () => "system",
@@ -91,6 +100,7 @@ async function renderShell(server: ViteDevServer): Promise<string> {
         reviewSource: STUB_REVIEW_SOURCE,
         reviewVerdicts: STUB_REVIEW_VERDICTS,
         layers: STUB_LAYERS,
+        editorSession: STUB_EDITOR_SESSION,
         theme: STUB_THEME,
         toasts: STUB_TOASTS,
       }));

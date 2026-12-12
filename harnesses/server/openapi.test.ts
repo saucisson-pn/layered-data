@@ -42,7 +42,7 @@ void describe("openapi contract document", () => {
     // three cross-user routes of issue 31 and the two issue-36 doors
     // pin the 401 response; POST /api/users is public by design and
     // pins none.
-    assert.equal(OPENAPI.split('"401":').length - 1, 19);
+    assert.equal(OPENAPI.split('"401":').length - 1, 22);
   });
 
   void it("documents the write surface of issues 29 and 30 and its truthful codes", () => {
@@ -75,8 +75,8 @@ void describe("openapi contract document", () => {
     const publishSection = OPENAPI.slice(OPENAPI.indexOf("  /api/layers/{owner}/{name}:"), OPENAPI.indexOf("  /api/editor-sessions/gesture:"));
     assert.ok(publishSection.includes("403"));
     assert.ok(OPENAPI.includes("unauthorized, rate-limited, internal"));
-    // Same global count as above: 19 pinned 401 responses in total.
-    assert.equal(OPENAPI.split('"401":').length - 1, 19);
+    // Same global count as above: 22 pinned 401 responses in total.
+    assert.equal(OPENAPI.split('"401":').length - 1, 22);
   });
 
   void it("documents the cross-user surface of issue 31 and its no-leak codes", () => {
@@ -134,6 +134,19 @@ void describe("openapi contract document", () => {
     );
     assert.ok(forkSection.includes("409"));
     assert.ok(forkSection.includes("$ref: \"#/components/schemas/SharedLayerRecord\""));
+  });
+
+  void it("documents the model-editor session doors of issue 41", () => {
+    for (const operation of ["operationId: resumeModelEditorSession", "operationId: saveModelEditorSession", "operationId: closeModelEditorSession"]) {
+      assert.ok(OPENAPI.includes(operation), `missing ${operation}`);
+    }
+    assert.ok(OPENAPI.includes('  /api/model-editor-session:'));
+    assert.ok(OPENAPI.includes('$ref: "#/components/schemas/ModelEditorSessionRecord"'));
+    assert.ok(OPENAPI.includes("invalid-editor-session"));
+    assert.ok(OPENAPI.includes("editor-session-conflict"));
+    const sessionSection = OPENAPI.slice(OPENAPI.indexOf("  /api/model-editor-session:"), OPENAPI.indexOf("  /api/layers/{owner}/{name}/freeze:"));
+    assert.ok(sessionSection.includes('"409"'));
+    assert.ok(sessionSection.includes('"404"'));
   });
 
   void it("documents the user surface of issue 28 and its truthful codes", () => {
