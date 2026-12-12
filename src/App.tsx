@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
 import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
@@ -11,7 +11,6 @@ import { observeAuth } from "./services/auth.ts";
 import type { AuthProbe } from "./services/auth.ts";
 import type { AuthState } from "./models/auth.ts";
 import type { PullRequestsSource, VerdictsPort } from "./services/reviewPanel.ts";
-import { ReviewPage } from "./presentation/pages/ReviewPage.tsx";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
@@ -25,15 +24,23 @@ import { LoadingState } from "./presentation/LoadingState.tsx";
 import { PageShell } from "./presentation/PageShell.tsx";
 import { LandingPage } from "./presentation/pages/LandingPage.tsx";
 import { NotFoundPage } from "./presentation/pages/NotFoundPage.tsx";
-import { HierarchyPage } from "./presentation/pages/HierarchyPage.tsx";
-import { FormalismsPage } from "./presentation/pages/FormalismsPage.tsx";
-import { FiliationPage } from "./presentation/pages/FiliationPage.tsx";
-import { TutorialPage } from "./presentation/pages/TutorialPage.tsx";
-import { ViewsPage } from "./presentation/pages/ViewsPage.tsx";
-import { InstallPage } from "./presentation/pages/InstallPage.tsx";
-import { WorkshopPage } from "./presentation/pages/WorkshopPage.tsx";
-import { EditorPage } from "./presentation/pages/EditorPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
+
+// Code splitting (item 43): every route page beyond the landing (the
+// first paint) and the 404 (an emergency, never a chunk fetch) loads
+// as its own chunk - React.lazy over the dynamic import, the honest
+// loading state as the suspense fallback. The shell, the landing and
+// the corpus stay in the entry; the editor, the workshop, the review
+// panel and the public deep pages pay their cost only when visited.
+const HierarchyPage = lazy(async () => ({ default: (await import("./presentation/pages/HierarchyPage.tsx")).HierarchyPage }));
+const FormalismsPage = lazy(async () => ({ default: (await import("./presentation/pages/FormalismsPage.tsx")).FormalismsPage }));
+const FiliationPage = lazy(async () => ({ default: (await import("./presentation/pages/FiliationPage.tsx")).FiliationPage }));
+const TutorialPage = lazy(async () => ({ default: (await import("./presentation/pages/TutorialPage.tsx")).TutorialPage }));
+const ViewsPage = lazy(async () => ({ default: (await import("./presentation/pages/ViewsPage.tsx")).ViewsPage }));
+const InstallPage = lazy(async () => ({ default: (await import("./presentation/pages/InstallPage.tsx")).InstallPage }));
+const WorkshopPage = lazy(async () => ({ default: (await import("./presentation/pages/WorkshopPage.tsx")).WorkshopPage }));
+const EditorPage = lazy(async () => ({ default: (await import("./presentation/pages/EditorPage.tsx")).EditorPage }));
+const ReviewPage = lazy(async () => ({ default: (await import("./presentation/pages/ReviewPage.tsx")).ReviewPage }));
 
 // Root component of the app shell. Its copy is localized through the
 // i18n plumbing of issue 04; the t() keys are string literals so the
@@ -138,33 +145,35 @@ function AppShell(props: AppShellProps): ReactElement {
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
       <PageShell resolved={resolved} theme={props.theme} auth={auth} activeMenuEntry={menuEntryOf(route)}>
-        {health === undefined ? (
-          <LoadingState />
-        ) : route.kind === "landing" ? (
-          <LandingPage corpus={CORPUS} />
-        ) : route.kind === "hierarchy" ? (
-          <HierarchyPage corpus={CORPUS} />
-        ) : route.kind === "formalisms" ? (
-          <FormalismsPage corpus={CORPUS} />
-        ) : route.kind === "formalism" ? (
-          <FormalismsPage corpus={CORPUS} layer={route.layer} />
-        ) : route.kind === "filiation" ? (
-          <FiliationPage corpusCount={CORPUS.inventory.counts.layers} />
-        ) : route.kind === "tutorial" ? (
-          <TutorialPage corpus={CORPUS} />
-        ) : route.kind === "views" ? (
-          <ViewsPage corpus={CORPUS} />
-        ) : route.kind === "install" ? (
-          <InstallPage corpusCount={CORPUS.inventory.counts.layers} />
-        ) : route.kind === "workshop" ? (
-          <WorkshopPage auth={auth} corpus={CORPUS} layers={props.layers} />
-        ) : route.kind === "editor" ? (
-          <EditorPage auth={auth} corpus={CORPUS} session={props.editorSession} />
-        ) : route.kind === "review" ? (
-          <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
-        ) : (
-          <NotFoundPage />
-        )}
+        <Suspense fallback={<LoadingState />}>
+          {health === undefined ? (
+            <LoadingState />
+          ) : route.kind === "landing" ? (
+            <LandingPage corpus={CORPUS} />
+          ) : route.kind === "hierarchy" ? (
+            <HierarchyPage corpus={CORPUS} />
+          ) : route.kind === "formalisms" ? (
+            <FormalismsPage corpus={CORPUS} />
+          ) : route.kind === "formalism" ? (
+            <FormalismsPage corpus={CORPUS} layer={route.layer} />
+          ) : route.kind === "filiation" ? (
+            <FiliationPage corpusCount={CORPUS.inventory.counts.layers} />
+          ) : route.kind === "tutorial" ? (
+            <TutorialPage corpus={CORPUS} />
+          ) : route.kind === "views" ? (
+            <ViewsPage corpus={CORPUS} />
+          ) : route.kind === "install" ? (
+            <InstallPage corpusCount={CORPUS.inventory.counts.layers} />
+          ) : route.kind === "workshop" ? (
+            <WorkshopPage auth={auth} corpus={CORPUS} layers={props.layers} />
+          ) : route.kind === "editor" ? (
+            <EditorPage auth={auth} corpus={CORPUS} session={props.editorSession} />
+          ) : route.kind === "review" ? (
+            <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
+          ) : (
+            <NotFoundPage />
+          )}
+        </Suspense>
       </PageShell>
     </div>
   );

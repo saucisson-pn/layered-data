@@ -609,6 +609,23 @@ body {
   overflow-y: auto;
 }
 
+/* The bounded scroll region of the flat key table (item 43): one row
+ * per key of the layer, the bound capping the region so a large
+ * specification scrolls inside the panel, the sticky header staying
+ * readable while it does. */
+.workshop-panel__scroll {
+  max-height: 28rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.workshop-panel__scroll .workshop-keys th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-background);
+}
+
 .workshop-layers {
   display: flex;
   flex-direction: column;
@@ -899,6 +916,11 @@ body {
   border-radius: 8px;
   background: var(--surface-background);
   padding: 0.75rem;
+  /* The palette's own bounded scroll region (item 43): the glyphs
+   * are bounded by the display's declaration, the bound caps the
+   * region anyway - no list grows the page. */
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
 .editor__palette h2 {
