@@ -643,4 +643,218 @@ void describe("the write door over real HTTP (issues 29 and 30)", () => {
       assert.equal(payload.error.code, "invalid-pagination");
     });
   });
+
+  void describe("the freeze and fork doors (issue 36)", () => {
+    /** Publishes one of the first account's formalisms over the wire. */
+    const publishAlice = async (name: string, source: string): Promise<number> => {
+      const answer = await probe({
+        port,
+        path: alicePath(name),
+        method: "PUT",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ source }),
+      });
+      return answer.status;
+    };
+
+    void it("answers the anonymous caller of both doors with the checker's typed 401", async () => {
+      for (const [path, method] of [
+        [alicePath("my-layer") + "/freeze", "POST"],
+        [alicePath("my-layer") + "/fork", "POST"],
+      ] as const) {
+        const answer = await probe({ port, path, method });
+        assert.equal(answer.status, 401);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "unauthorized");
+      }
+    });
+
+    void it("refuses a name segment the grammar cannot write on both doors with 400", async () => {
+      for (const path of [alicePath("1abc") + "/freeze", alicePath("1abc") + "/fork"]) {
+        const answer = await probe({
+          port,
+          path,
+          method: "POST",
+          headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        });
+        assert.equal(answer.status, 400);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "invalid-layer-name");
+      }
+    });
+
+    void it("refuses both doors outside the caller's own namespace with 403", async () => {
+      for (const path of [alicePath("my-layer") + "/freeze", alicePath("my-layer") + "/fork"]) {
+        const answer = await probe({
+          port,
+          path,
+          method: "POST",
+          headers: { "x-access-code": surface.bobCode, "content-type": "application/json" },
+        });
+        assert.equal(answer.status, 403);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "forbidden");
+      }
+    });
+
+    void it("answers both doors on an unclaimed name with 404", async () => {
+      for (const path of [alicePath("never-published") + "/freeze", alicePath("never-published") + "/fork"]) {
+        const answer = await probe({
+          port,
+          path,
+          method: "POST",
+          headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        });
+        assert.equal(answer.status, 404);
+        const payload = JSON.parse(answer.body) as { error: { code: string } };
+        assert.equal(payload.error.code, "not-found");
+      }
+    });
+
+    void it("stamps 1.0.0 on the first freeze and makes the record read-only", async () => {
+      assert.equal(await publishAlice("frozen-me", layerSource(`@${surface.aliceNamespace}/frozen-me`)), 201);
+      const frozen = await probe({
+        port,
+        path: alicePath("frozen-me") + "/freeze",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(frozen.status, 200);
+      const payload = JSON.parse(frozen.body) as {
+        schema_version: number;
+        name: string;
+        semver: string;
+        status: string;
+        source: string;
+        frozen_at: string;
+        dump_fingerprint: string;
+      };
+      assert.equal(payload.schema_version, 1);
+      assert.equal(payload.name, `@${surface.aliceNamespace}/frozen-me`);
+      assert.equal(payload.semver, "1.0.0");
+      assert.equal(payload.status, "frozen");
+      assert.ok(payload.source.includes("frozen-me"));
+      assert.match(payload.frozen_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      assert.ok(typeof payload.dump_fingerprint === "string" && payload.dump_fingerprint.length > 0);
+      // The frozen record is read-only: the publish and gesture doors
+      // answer the protocol's frozen verdict, never a bare status.
+      const republish = await probe({
+        port,
+        path: alicePath("frozen-me"),
+        method: "PUT",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ source: layerSource(`@${surface.aliceNamespace}/frozen-me`) }),
+      });
+      assert.equal(republish.status, 422);
+      const refused = JSON.parse(republish.body) as { error: { code: string }; verdicts: { code: string }[] };
+      assert.equal(refused.error.code, "staging-refused");
+      assert.deepEqual(refused.verdicts.map((verdict) => verdict.code), ["formalism-frozen"]);
+      const gesture = await probe({
+        port,
+        path: "/api/editor-sessions/gesture",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+        body: JSON.stringify({ source: layerSource(`@${surface.aliceNamespace}/frozen-me`), base_version: 0 }),
+      });
+      assert.equal(gesture.status, 422);
+      const gestureRefused = JSON.parse(gesture.body) as { verdicts: { code: string }[] };
+      assert.deepEqual(gestureRefused.verdicts.map((verdict) => verdict.code), ["formalism-frozen"]);
+    });
+
+    void it("refuses the double freeze with 422 and the protocol's frozen verdict", async () => {
+      const answer = await probe({
+        port,
+        path: alicePath("frozen-me") + "/freeze",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(answer.status, 422);
+      const payload = JSON.parse(answer.body) as {
+        error: { code: string };
+        verdicts: { code: string; layer?: string }[];
+      };
+      assert.equal(payload.error.code, "staging-refused");
+      assert.deepEqual(payload.verdicts, [
+        { code: "formalism-frozen", layer: `@${surface.aliceNamespace}/frozen-me` },
+      ]);
+    });
+
+    void it("refuses a divergent pin at the freeze with 422 - the verdicts travel, nothing is stamped", async () => {
+      const conflicted = [
+        `layer @${surface.aliceNamespace}/conflicted refines @shared@1 then @shared@2`,
+        "  specification",
+        "    conflicted",
+        "      abstract answer",
+        "",
+      ].join("\n");
+      assert.equal(await publishAlice("conflicted", conflicted), 201);
+      const answer = await probe({
+        port,
+        path: alicePath("conflicted") + "/freeze",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(answer.status, 422);
+      const payload = JSON.parse(answer.body) as {
+        error: { code: string };
+        verdicts: { code: string; formalism?: string; majors?: number[] }[];
+      };
+      assert.equal(payload.error.code, "staging-refused");
+      assert.deepEqual(payload.verdicts.map((verdict) => verdict.code), ["version-conflict"]);
+      assert.equal(payload.verdicts[0]?.formalism, "shared");
+      assert.deepEqual(payload.verdicts[0]?.majors, [1, 2]);
+    });
+
+    void it("refuses the fork of a draft with 409 formalism-not-frozen", async () => {
+      assert.equal(await publishAlice("draft-only", layerSource(`@${surface.aliceNamespace}/draft-only`)), 201);
+      const answer = await probe({
+        port,
+        path: alicePath("draft-only") + "/fork",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(answer.status, 409);
+      const payload = JSON.parse(answer.body) as { error: { code: string } };
+      assert.equal(payload.error.code, "formalism-not-frozen");
+    });
+
+    void it("reopens the frozen record through the fork and stamps the superior version on the next freeze", async () => {
+      assert.equal(await publishAlice("fork-target", layerSource(`@${surface.aliceNamespace}/fork-target`)), 201);
+      assert.equal(
+        (
+          await probe({
+            port,
+            path: alicePath("fork-target") + "/freeze",
+            method: "POST",
+            headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+          })
+        ).status,
+        200,
+      );
+      const forked = await probe({
+        port,
+        path: alicePath("fork-target") + "/fork",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(forked.status, 200);
+      const forkedPayload = JSON.parse(forked.body) as { status: string; source: string };
+      // The fork carries the source forward and moves the status back.
+      assert.equal(forkedPayload.status, "draft");
+      assert.ok(forkedPayload.source.includes("fork-target"));
+      // The owner adds one member - a pure addition, the classifier's MINOR.
+      const edited = layerSource(`@${surface.aliceNamespace}/fork-target`) + "      abstract bonus\n";
+      assert.equal(await publishAlice("fork-target", edited), 200);
+      const reFrozen = await probe({
+        port,
+        path: alicePath("fork-target") + "/freeze",
+        method: "POST",
+        headers: { "x-access-code": surface.aliceCode, "content-type": "application/json" },
+      });
+      assert.equal(reFrozen.status, 200);
+      const payload = JSON.parse(reFrozen.body) as { semver: string; status: string };
+      assert.equal(payload.semver, "1.1.0");
+      assert.equal(payload.status, "frozen");
+    });
+  });
 });

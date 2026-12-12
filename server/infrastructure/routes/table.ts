@@ -48,10 +48,12 @@ export const SHARED_LAYERS_ROUTE_KEY: RouteKey = "GET /api/shared-layers";
 export const CREATE_USER_ROUTE_KEY: RouteKey = "POST /api/users";
 export const LIST_ADMIN_USERS_ROUTE_KEY: RouteKey = "GET /api/admin/users";
 export const REVOKE_ADMIN_USER_ROUTE_KEY: RouteKey = "POST /api/admin/users/revoke";
-/** Route keys of the write API (issues 29, 30 and 31): the publish path is @owner/name on the wire. */
+/** Route keys of the write API (issues 29, 30, 31 and 36): the publish path is @owner/name on the wire. */
 export const PUBLISH_LAYER_ROUTE_KEY: RouteKey = "PUT /api/layers/:owner/:name";
 export const GESTURE_ROUTE_KEY: RouteKey = "POST /api/editor-sessions/gesture";
 export const LAYER_VISIBILITY_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/visibility";
+export const FREEZE_LAYER_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/freeze";
+export const FORK_LAYER_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/fork";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
@@ -144,6 +146,8 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
     routes.set(PUBLISH_LAYER_ROUTE_KEY, protect(writeHandlers.publish, checker));
     routes.set(GESTURE_ROUTE_KEY, protect(writeHandlers.gesture, checker));
     routes.set(LAYER_VISIBILITY_ROUTE_KEY, protect(writeHandlers.visibility, checker));
+    routes.set(FREEZE_LAYER_ROUTE_KEY, protect(writeHandlers.freeze, checker));
+    routes.set(FORK_LAYER_ROUTE_KEY, protect(writeHandlers.fork, checker));
   }
   if (options.dailyReviewEnabled) {
     // The first routes that need the rate limit (issue 25): the two
