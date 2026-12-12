@@ -190,7 +190,39 @@
   },
   "editor": {
     "title": "L'éditeur",
-    "intro": "L'éditeur graphique de modèles : dessinez un modèle de n'importe quel formalisme, déplacez-le sur un canevas pleine page, et laissez l'atelier le valider pendant l'édition.",
-    "later": "L'éditeur arrive plus loin dans ce jalon (la palette, le canevas et la session partagée reprise) ; l'atelier lit déjà chaque formalisme aujourd'hui."
+    "sign-in-required": "Connectez-vous pour dessiner des modèles dans l'éditeur.",
+    "error": "La session de l'éditeur n'a pas pu être chargée.",
+    "new": {
+      "title": "Nouveau modèle",
+      "name": "Nom du modèle",
+      "name-placeholder": "mon-modele",
+      "formalism": "Raffine le formalisme",
+      "display": "Dessiné par l'affichage",
+      "create": "Créer le modèle"
+    },
+    "created": "Le modèle est créé - le canevas est à vous.",
+    "palette": {
+      "title": "La palette",
+      "empty": "Cet affichage ne déclare aucun glyphe.",
+      "placed": "Un {{type}} placé.",
+      "pick-source": "Cliquez sur la source du {{type}}.",
+      "pick-target": "Cliquez sur la cible du {{type}}.",
+      "connector": "connecteur",
+      "node": "nœud"
+    },
+    "canvas": {
+      "label": "Le canevas du modèle"
+    },
+    "waypoint-added": "Point d'inflexion ajouté à l'arc sélectionné.",
+    "arc-selected": "Arc {{id}} sélectionné - un clic sur le canevas ajoute un point d'inflexion.",
+    "arc-added": "Un arc de type {{type}} est dessiné.",
+    "saved": "Enregistré (version {{version}}).",
+    "conflict": "La session a bougé sous vous - le canevas suit la version courante.",
+    "verdict": {
+      "valid": "{{elements}} éléments, {{arcs}} arcs - valide.",
+      "empty": "Le canevas est vide - choisissez un glyphe dans la palette.",
+      "unknown-type": "{{type}} n'est pas déclaré par cet affichage.",
+      "arc-missing-ends": "L'arc {{id}} manque d'une extrémité placée."
+    }
   }
 }

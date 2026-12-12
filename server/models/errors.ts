@@ -322,6 +322,25 @@ export class InvalidEditorSessionRecordError extends Error {
   }
 }
 
+/** Fields of an InvalidModelEditorSessionRecordError. */
+export interface InvalidModelEditorSessionRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a model-editor-session record fails contract validation at the boundary. */
+export class InvalidModelEditorSessionRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidModelEditorSessionRecordFields) {
+    super(`invalid model editor session record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidModelEditorSessionRecordError";
+    this.violation = fields.violation;
+  }
+}
+
 /** Fields of an InvalidFormalismVersionRecordError. */
 export interface InvalidFormalismVersionRecordFields {
   readonly payload: unknown;

@@ -821,3 +821,169 @@ body {
   border-bottom: 1px dotted var(--accent);
   cursor: help;
 }
+
+/* The model editor (item 41): the full-page canvas and the palette
+ * with its declared glyphs (shapes, not names - original #218). */
+
+.editor--full {
+  display: flex;
+  flex-direction: column;
+}
+
+.editor__layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 16rem) 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 60rem) {
+  .editor__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.editor__live {
+  font-size: 0.875rem;
+  min-height: 1.25rem;
+}
+
+.editor__new {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  max-width: 28rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  padding: 1rem;
+}
+
+.editor__new label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.editor__new input,
+.editor__new select {
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--page-background);
+  color: inherit;
+}
+
+.editor__new-submit {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editor__palette {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  padding: 0.75rem;
+}
+
+.editor__palette h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.editor__palette-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--page-background);
+  color: inherit;
+  font: inherit;
+  padding: 0.375rem;
+  margin-bottom: 0.375rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.editor__palette-glyph {
+  width: 2.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+
+.editor__palette-line {
+  stroke: var(--surface-foreground);
+  stroke-width: 2;
+}
+
+.editor__palette-type {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.editor__palette-kind {
+  margin-left: auto;
+  font-size: 0.6875rem;
+  opacity: 0.75;
+}
+
+.editor__palette-tool {
+  font-size: 0.75rem;
+  margin: 0.25rem 0 0;
+}
+
+.editor__canvas {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  height: 60vh;
+}
+
+.editor__canvas-bg {
+  fill: var(--surface-background);
+}
+
+.editor__glyph {
+  stroke-width: 2;
+  cursor: grab;
+}
+
+.editor__element:focus-visible .editor__glyph {
+  stroke: var(--accent);
+}
+
+.editor__element-label {
+  font-size: 11px;
+  fill: var(--surface-foreground);
+}
+
+.editor__arc {
+  fill: none;
+  stroke: var(--surface-foreground);
+  stroke-width: 1.5;
+}
+
+.editor__arc--selected {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.editor__arc-hitbox {
+  stroke: transparent;
+  stroke-width: 12;
+  cursor: pointer;
+}
+
+.editor__arrow {
+  fill: var(--surface-foreground);
+}
+
+.editor__error {
+  color: var(--error);
+}

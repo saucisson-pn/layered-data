@@ -4,6 +4,7 @@ import { logEvent } from "./infrastructure/logging.ts";
 import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { SharedLayersSource } from "./services/workshopLayers.ts";
+import type { ModelEditorSessionPort } from "./services/modelEditorSession.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -52,6 +53,7 @@ export interface AppProps {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -60,7 +62,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -72,6 +74,7 @@ interface AppShellProps {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly theme: ThemeController;
 }
 
@@ -156,7 +159,7 @@ function AppShell(props: AppShellProps): ReactElement {
         ) : route.kind === "workshop" ? (
           <WorkshopPage auth={auth} corpus={CORPUS} layers={props.layers} />
         ) : route.kind === "editor" ? (
-          <EditorPage />
+          <EditorPage auth={auth} corpus={CORPUS} session={props.editorSession} />
         ) : route.kind === "review" ? (
           <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
         ) : (
