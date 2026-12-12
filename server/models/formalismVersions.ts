@@ -1,5 +1,6 @@
 import { isUserFormalismName } from "../../src/domain/formalismNames.ts";
 import type { FormalismName } from "../../src/domain/formalismNames.ts";
+import type { VersionLevel } from "../../src/domain/versionClassifier.ts";
 import { InvalidFormalismVersionRecordError } from "./errors.ts";
 import type { JsonValue } from "./json.ts";
 import { storeKey, storeNamespaceOf } from "./store.ts";
@@ -35,9 +36,6 @@ const READABLE_SCHEMA_VERSIONS: readonly number[] = [1];
 
 /** The status a formalism-version record carries: frozen is the only status a version can have. */
 export type FormalismVersionStatus = "frozen";
-
-/** The levels the workshop's classifier assigns to a new version (ADR-0108 draft rule 1). */
-export type VersionLevel = "PATCH" | "MINOR" | "MAJOR";
 
 /** A validated semantic version string, three dot-separated numeric parts ("1.2.3"). */
 export type SemVerString = string & { readonly __brand: "SemVerString" };
