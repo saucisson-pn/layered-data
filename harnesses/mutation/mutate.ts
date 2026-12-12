@@ -49,6 +49,24 @@ const COPIED_ENTRIES = ["src", "server", "harnesses", "formalisms", "package.jso
 // worklog.
 const KERNEL_THRESHOLD = 0.91;
 const APP_THRESHOLD = 0.9;
+// The classifier threshold, measured before it was written (the
+// classifier issue, original dedicated-gate issue adapted to this
+// repository's own mutation harness - no stryker, no c8: the node
+// coverage runner carries the line floor of the verify chain and
+// the mutation harness carries the dedicated score, both measured,
+// never invented): every mutant of
+// src/domain/versionClassifier.ts killed by
+// harnesses/domain/versionClassifier.test.ts at the introducing
+// head, the score 1.0 - the strictest gate of the repository, above
+// the kernel's, with no equivalent-mutant allowance. The judge is
+// built for it: the negative assertions pin false (never a truthy
+// check), so even a value-morphing return cannot survive, and the
+// module's comments carry no digits at all (stated in the module's
+// header), so the digit mutant has nothing equivalent to feed on.
+// The floor stands at the measured value, never weakened to pass; a
+// stronger score raises nothing automatically - the floor moves only
+// by a new measurement, stated in the worklog.
+const CLASSIFIER_THRESHOLD = 1;
 
 interface Mutation {
   readonly name: string;
@@ -77,6 +95,8 @@ const MUTATIONS: readonly Mutation[] = [
 interface TargetGroup {
   readonly name: string;
   readonly directories: readonly string[];
+  /** Single files of the group, in addition to (or instead of) the directories. */
+  readonly files?: readonly string[];
   readonly judges: readonly string[];
   readonly threshold: number;
   readonly suiteTimeoutMs: number;
@@ -90,6 +110,7 @@ const GROUPS: readonly TargetGroup[] = [
       "harnesses/specification/specification.test.ts",
       "harnesses/space/space.test.ts",
       "harnesses/language/language.test.ts",
+      "harnesses/domain/versionClassifier.test.ts",
     ],
     threshold: KERNEL_THRESHOLD,
     suiteTimeoutMs: 120_000,
@@ -100,6 +121,18 @@ const GROUPS: readonly TargetGroup[] = [
     judges: ["harnesses/**/*.test.ts"],
     threshold: APP_THRESHOLD,
     suiteTimeoutMs: 600_000,
+  },
+  {
+    // The dedicated classifier gate of issue 33 (original #162): one
+    // file, one judge, every mutant killed. The threshold was
+    // measured at the introducing head, not invented: see the
+    // CLASSIFIER_THRESHOLD comment above.
+    name: "classifier",
+    directories: [],
+    files: ["src/domain/versionClassifier.ts"],
+    judges: ["harnesses/domain/versionClassifier.test.ts"],
+    threshold: CLASSIFIER_THRESHOLD,
+    suiteTimeoutMs: 120_000,
   },
 ];
 
@@ -117,7 +150,9 @@ const nodeMajor = Number.parseInt(process.versions.node, 10);
 const STRIP_TYPES_FLAGS = nodeMajor < 23 ? ["--experimental-strip-types"] : [];
 
 /** Every .ts file under the group's directories, recursively (the
- * kernel owns src/domain/language, a directory of its own). */
+ * kernel owns src/domain/language, a directory of its own), plus the
+ * group's single files when it declares any (the classifier group
+ * owns one file alone). */
 function collectTargetFiles(group: TargetGroup): string[] {
   const files: string[] = [];
   const walk = (absolute: string): void => {
@@ -128,6 +163,7 @@ function collectTargetFiles(group: TargetGroup): string[] {
     }
   };
   for (const directory of group.directories) walk(join(ROOT, directory));
+  for (const file of group.files ?? []) files.push(join(ROOT, file));
   return files.sort();
 }
 
