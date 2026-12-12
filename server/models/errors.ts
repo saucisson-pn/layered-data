@@ -19,6 +19,7 @@ export type HttpErrorCode =
   | "invalid-layer-name"
   | "invalid-layer-source"
   | "invalid-visibility"
+  | "formalism-not-frozen"
   | "invalid-gesture"
   | "session-version-conflict"
   | "staging-refused"
