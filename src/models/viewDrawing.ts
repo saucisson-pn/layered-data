@@ -5,10 +5,11 @@
 // observation of the space through the display kernel's own dressing
 // (drawnGlyphsOf): the member that no entry dresses is simply not
 // drawn (the legal degradation the corpus names), never an error.
-// The positions here are the RAW absolute ones (the grid's x and y as
-// posed); the polar and relative resolutions, and the per-node sizes
-// and orientation, arrive with item 49 - a node without a raw
-// position carries null, stated as what it is.
+// The positions resolve through the reader of item 49 (the cascade,
+// the grid and the pole, the relative chains); the per-node sizes and
+// orientation ride the same cascade - a node without a datum keeps
+// its template's sizes, and a node without a position carries null,
+// stated as what it is.
 // The labels are the lens's own declarations: `label = "identifier"`
 // names a FIELD of the dressed node, the renderer reads that field
 // through the space - the label travels as data, resolved per node,
@@ -21,6 +22,8 @@ import type { Address } from "../domain/addresses.ts";
 import { drawnGlyphsOf } from "../domain/display.ts";
 import type { Glyph } from "../domain/display.ts";
 import type { Space } from "../domain/space.ts";
+import { positionOf, sizeOf } from "./viewGeometry.ts";
+import type { DrawingPoint, NodeSize } from "./viewGeometry.ts";
 import { viewBindingOf } from "./viewInventory.ts";
 
 /** The root keys of a model that are structure, never containers of drawn members. */
@@ -51,14 +54,16 @@ export function curveControlPoint(options: { readonly from: DrawingPoint; readon
 }
 
 /** One drawn node: its container and key, its position (null when no
- * raw absolute position is posed), its dressed glyphs (the node
- * genres), and its resolved label (null when the lens declares none
- * or the declared field is absent). */
+ * position resolves), its size datum (the scale and the orientation,
+ * the cascade's defaults when none is posed), its dressed glyphs (the
+ * node genres), and its resolved label (null when the lens declares
+ * none or the declared field is absent). */
 export interface DrawnNode {
   readonly container: string;
   readonly key: string;
   readonly address: Address;
   readonly position: DrawingPoint | null;
+  readonly size: NodeSize;
   readonly glyphs: readonly Glyph[];
   readonly label: string | null;
 }
@@ -122,27 +127,16 @@ function declaredLabelOf(options: {
   return null;
 }
 
-/** Reads one member's raw absolute position: the view's own positions
- * block first (the viewpoint's decisions), then the model's. Only the
- * grid's raw x and y resolve here - a polar or relative datum is
- * null, the resolution arrives with item 49. */
-function rawPositionOf(options: {
+/** Reads one member's position through the full resolution (item 49):
+ * the cascade (the viewpoint's decisions first, the model's next),
+ * the grid and the pole, the relative chains - the reader the
+ * positions scheme itself names. */
+function memberPositionOf(options: {
   readonly space: Space;
   readonly sources: readonly string[];
   readonly key: string;
 }): DrawingPoint | null {
-  for (const source of options.sources) {
-    const node = options.space.raw({ layer: source, path: ["positions"] });
-    if (node === null) {
-      continue;
-    }
-    const x = options.space.read({ layer: source, path: ["positions", options.key], key: "x" });
-    const y = options.space.read({ layer: source, path: ["positions", options.key], key: "y" });
-    if (typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)) {
-      return { x, y };
-    }
-  }
-  return null;
+  return positionOf({ space: options.space, sources: options.sources, key: options.key });
 }
 
 /**
@@ -174,6 +168,7 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
     readonly glyphs: readonly Glyph[];
     readonly line: Glyph | null;
     readonly position: DrawingPoint | null;
+    readonly size: NodeSize;
     readonly label: string | null;
   }
   const members: DressedMember[] = [];
@@ -214,7 +209,7 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
       }
       seen.add(memberKey_);
       const line = drawn.glyphs.find(isLineGlyph) ?? null;
-      const position = line === null ? rawPositionOf({ space: options.space, sources: [options.view, model], key: memberKey }) : null;
+      const position = line === null ? memberPositionOf({ space: options.space, sources: [options.view, model], key: memberKey }) : null;
       if (position !== null) {
         positions.set(`${container.layer}/${memberPath.join("/")}`, position);
       }
@@ -226,6 +221,7 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
         glyphs: drawn.glyphs,
         line,
         position,
+        size: sizeOf({ space: options.space, sources: [options.view, model], key: memberKey }),
         label: declaredLabelOf({ space: options.space, glyphs: drawn.glyphs, layer: container.layer, path: memberPath }),
       });
     }
@@ -241,6 +237,7 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
         key: member.key,
         address: [member.layer, member.path],
         position: member.position,
+        size: member.size,
         glyphs: member.glyphs,
         label: member.label,
       });
