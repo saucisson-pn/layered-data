@@ -149,6 +149,13 @@
       "dangling-edge": {
         "source": "{{member}} dangles: its source does not resolve to a drawn node.",
         "target": "{{member}} dangles: its target does not resolve to a drawn node."
+      },
+      "function-refused": "The lens computes {{field}} for {{member}} - {{reason}}.",
+      "reason": {
+        "unresolved-param": "a value the node does not carry",
+        "syntax": "the expression does not read",
+        "division": "a division by zero",
+        "not-textual": "the field is textual and the grammar is numeric"
       }
     }
   },
