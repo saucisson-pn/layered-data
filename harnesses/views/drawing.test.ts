@@ -75,8 +75,17 @@ void describe("the view drawing over the corpus courses (item 48)", () => {
     assert.deepEqual(e1.to, { x: 210, y: 110 });
   });
 
-  void it("refuses the unbound view: the family viewpoint draws nothing, null stated", () => {
-    assert.equal(viewDrawingOf({ space, view: "petrinet-view" }), null);
+  void it("states the unbound view: the family viewpoint draws nothing and says why", () => {
+    // The unbound view's whole answer is the verdict (item 51): a
+    // bound lens, no model - the family viewpoint's own state,
+    // explicit, never a silence.
+    const drawing = viewDrawingOf({ space, view: "petrinet-view" });
+    assert.ok(drawing !== null);
+    assert.equal(drawing.nodes.length, 0);
+    assert.equal(drawing.edges.length, 0);
+    assert.deepEqual(drawing.verdicts, [{ kind: "unbound-view", view: "petrinet-view", model: null, lens: "petrinet-display" }]);
+    // A layer that is not a view at all draws nothing - null stated.
+    assert.equal(viewDrawingOf({ space, view: "wb1" }), null);
   });
 });
 
