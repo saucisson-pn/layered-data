@@ -19,12 +19,13 @@
 
 import { AddressView } from "../domain/addresses.ts";
 import type { Address } from "../domain/addresses.ts";
-import { drawnGlyphsOf } from "../domain/display.ts";
+import { drawnGlyphsOf, unknownShapesOf } from "../domain/display.ts";
 import type { Glyph } from "../domain/display.ts";
+import { asPathSegment } from "../domain/identifiers.ts";
 import type { Space } from "../domain/space.ts";
 import { positionOf, sizeOf } from "./viewGeometry.ts";
 import type { DrawingPoint, NodeSize } from "./viewGeometry.ts";
-import { viewBindingOf } from "./viewInventory.ts";
+import { isViewLayer, viewBindingOf } from "./viewInventory.ts";
 
 /** The root keys of a model that are structure, never containers of drawn members. */
 const NON_CONTAINER_KEYS: ReadonlySet<string> = new Set(["refines", "note", "specification", "positions", "sizes", "tests"]);
@@ -81,13 +82,40 @@ export interface DrawnEdge {
   readonly label: string | null;
 }
 
-/** The drawing of one view: the bound model, the bound lens, the nodes and the edges. */
+/** One explicit verdict of the drawing (item 51, original #287,
+ * finding #335): the chain is TOTAL - it never throws, and what the
+ * kernel drops or the drawing cannot resolve is STATED as data, never
+ * left as a silence and never leaked as a raw domain error into any
+ * UI. The kinds:
+ * - unbound-view: the view binds no model or no lens (the family
+ *   viewpoint's own state - a view of the family, waiting for its
+ *   model);
+ * - unknown-shape: the lens's template names a shape outside the
+ *   closed vocabulary - the kernel dropped it, the verdict says it;
+ * - missing-position: a drawn node whose position resolves nowhere -
+ *   it is drawn in the verdict's words, not on the canvas;
+ * - dangling-edge: an edge whose end does not resolve to a drawn,
+ *   positioned node - the end says which;
+ * - label-unresolved: the lens declared a label field the node does
+ *   not carry - the drawing says the field's name. */
+export type ViewVerdict =
+  | { readonly kind: "unbound-view"; readonly view: string; readonly model: string | null; readonly lens: string | null }
+  | { readonly kind: "unknown-shape"; readonly lens: string; readonly path: readonly string[]; readonly shape: string }
+  | { readonly kind: "missing-position"; readonly member: string }
+  | { readonly kind: "dangling-edge"; readonly member: string; readonly end: "source" | "target" }
+  | { readonly kind: "label-unresolved"; readonly member: string; readonly field: string };
+
+/** The drawing of one view: the bound model (null when the view binds
+ * none), the bound lens (same), the nodes, the edges, and the explicit
+ * verdicts of the walk - one walk, so the drawing and its verdicts
+ * can never diverge. */
 export interface ViewDrawing {
   readonly view: string;
-  readonly model: string;
-  readonly lens: string;
+  readonly model: string | null;
+  readonly lens: string | null;
   readonly nodes: readonly DrawnNode[];
   readonly edges: readonly DrawnEdge[];
+  readonly verdicts: readonly ViewVerdict[];
 }
 
 /** Fields of viewDrawingOf. */
@@ -101,30 +129,37 @@ function isLineGlyph(glyph: Glyph): boolean {
   return glyph.shape === "line";
 }
 
-/** Reads the declared label of one dressed member: the lens's `label`
- * field names a FIELD of the node; the label is that field's value,
- * read through the space. A display-function label is not resolved
- * here (item 52 owns it) - null, stated. */
+/** The declared label of one dressed member: the resolved text (null
+ * when the lens declares no label), and the field the lens declared
+ * when it did NOT resolve (null when it did or none was declared) -
+ * the drawing states the unresolved field as its own verdict, never
+ * as a silence. A display-function label is not resolved here (item
+ * 52 owns it) - it declares, but resolves to nothing yet. */
+interface DeclaredLabel {
+  readonly text: string | null;
+  readonly unresolvedField: string | null;
+}
+
 function declaredLabelOf(options: {
   readonly space: Space;
   readonly glyphs: readonly Glyph[];
   readonly layer: string;
   readonly path: readonly string[];
-}): string | null {
+}): DeclaredLabel {
   for (const glyph of options.glyphs) {
     if (glyph.label === undefined || typeof glyph.label !== "string") {
       continue;
     }
     const value = options.space.read({ layer: options.layer, path: options.path, key: glyph.label });
     if (typeof value === "string") {
-      return value;
+      return { text: value, unresolvedField: null };
     }
     if (typeof value === "number" && Number.isFinite(value)) {
-      return String(value);
+      return { text: String(value), unresolvedField: null };
     }
-    return null;
+    return { text: null, unresolvedField: glyph.label };
   }
-  return null;
+  return { text: null, unresolvedField: null };
 }
 
 /** Reads one member's position through the full resolution (item 49):
@@ -142,21 +177,58 @@ function memberPositionOf(options: {
 /**
  * Draws one view of the inventory: the bound model's members dressed
  * by the bound lens through the display kernel's own law, the nodes
- * positioned by the raw absolute data (the view's decisions first,
- * the model's next), the edges resolved to their ends' positions with
- * their curves, the labels read through the space as the lens
- * declares them. Null when the view binds no model or no lens - the
- * family viewpoint's own state, stated, never guessed (the verdict
- * chain of item 51 says it in the UI). A member no entry dresses is
- * the corpus's legal degradation: not drawn, never an error.
+ * positioned through the geometry reader's full resolution, the edges
+ * resolved to their ends with their curves, the labels read through
+ * the space as the lens declares them - and every drop, every
+ * unresolved datum STATED as an explicit verdict (item 51): one
+ * walk, so the drawing and its verdicts can never diverge, and no UI
+ * ever sees a raw domain error (the chain is total, it never
+ * throws). An unbound view (the family viewpoint) draws nothing and
+ * says why: the unbound-view verdict is its whole answer. Null only
+ * when the layer is not a view at all. A member no entry dresses is
+ * the corpus's legal degradation: not drawn, never a verdict, never
+ * an error.
  */
 export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null {
+  if (!isViewLayer({ space: options.space, layer: options.view })) {
+    return null;
+  }
   const binding = viewBindingOf({ space: options.space, layer: options.view });
   if (binding.model === null || binding.display === null) {
-    return null;
+    return {
+      view: options.view,
+      model: binding.model,
+      lens: binding.display,
+      nodes: [],
+      edges: [],
+      verdicts: [{ kind: "unbound-view", view: options.view, model: binding.model, lens: binding.display }],
+    };
   }
   const model = binding.model;
   const lens = binding.display;
+  const verdicts: ViewVerdict[] = [];
+  // The lens's own templates are audited for unknown shapes (item 51):
+  // the kernel drops them, the verdict states them - the same
+  // narrowing read twice, so the drop and the verdict cannot diverge.
+  const audited = new Set<string>();
+  for (const path of [asPathSegment("specification")].flatMap((spec) =>
+    options.space.keys({ layer: lens, path: [] }).map((key) => [spec, asPathSegment(key)] as const).concat(options.space.keys({ layer: lens, path: [spec] }).map((key) => [spec, asPathSegment(key)] as const)),
+  )) {
+    for (const [sourceLayer, sourcePath] of options.space.closure({ layer: lens, path: [...path] })) {
+      const node = options.space.raw({ layer: sourceLayer, path: sourcePath });
+      if (node === null || !("display" in node)) {
+        continue;
+      }
+      const dedupe = `${sourceLayer}/${sourcePath.join("/")}`;
+      if (audited.has(dedupe)) {
+        continue;
+      }
+      audited.add(dedupe);
+      for (const shape of unknownShapesOf(node["display"])) {
+        verdicts.push({ kind: "unknown-shape", lens, path: sourcePath, shape });
+      }
+    }
+  }
   // Pass 1: every dressed member, its kind and its own data - the
   // positions land in one map before any edge resolves, so the
   // resolution never depends on the walk order.
@@ -210,8 +282,15 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
       seen.add(memberKey_);
       const line = drawn.glyphs.find(isLineGlyph) ?? null;
       const position = line === null ? memberPositionOf({ space: options.space, sources: [options.view, model], key: memberKey }) : null;
+      if (line === null && position === null) {
+        verdicts.push({ kind: "missing-position", member: memberKey });
+      }
       if (position !== null) {
         positions.set(`${container.layer}/${memberPath.join("/")}`, position);
+      }
+      const label = declaredLabelOf({ space: options.space, glyphs: drawn.glyphs, layer: container.layer, path: memberPath });
+      if (label.unresolvedField !== null) {
+        verdicts.push({ kind: "label-unresolved", member: memberKey, field: label.unresolvedField });
       }
       members.push({
         container: containerKey,
@@ -222,7 +301,7 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
         line,
         position,
         size: sizeOf({ space: options.space, sources: [options.view, model], key: memberKey }),
-        label: declaredLabelOf({ space: options.space, glyphs: drawn.glyphs, layer: container.layer, path: memberPath }),
+        label: label.text,
       });
     }
   }
@@ -248,6 +327,12 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
     const toAddress = options.space.read({ layer: member.layer, path: member.path, key: "target" });
     const from = fromAddress instanceof AddressView ? (positions.get(`${fromAddress.layer}/${fromAddress.path.join("/")}`) ?? null) : null;
     const to = toAddress instanceof AddressView ? (positions.get(`${toAddress.layer}/${toAddress.path.join("/")}`) ?? null) : null;
+    if (from === null) {
+      verdicts.push({ kind: "dangling-edge", member: member.key, end: "source" });
+    }
+    if (to === null) {
+      verdicts.push({ kind: "dangling-edge", member: member.key, end: "target" });
+    }
     edges.push({
       container: member.container,
       key: member.key,
@@ -258,5 +343,5 @@ export function viewDrawingOf(options: ViewDrawingOfOptions): ViewDrawing | null
       label: member.label,
     });
   }
-  return { view: options.view, model, lens, nodes, edges };
+  return { view: options.view, model, lens, nodes, edges, verdicts };
 }

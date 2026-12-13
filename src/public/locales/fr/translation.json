@@ -133,8 +133,24 @@
   "views": {
     "title": "Vues - un modèle à travers une lentille",
     "intro": "Une lentille lit une couche de modèle à travers un point de vue : le même réseau dessiné en diagramme, le même automate dessiné en tableau. Le point de vue est une couche aussi - il raffine les formalismes d'affichage du corpus, jamais un peintre codé en dur.",
-    "later": "Les vues interactives arrivent avec les panneaux de l'atelier et l'éditeur, plus loin dans ce jalon. Le corpus qu'elles rendront est déjà là et déjà mesuré :",
-    "counts": "{{layers}} couches, {{families}} familles, {{generations}} générations."
+    "counts": "{{layers}} couches, {{families}} familles, {{generations}} générations.",
+    "rendered": "Chaque vue du corpus, dessinée depuis ses propres données - les formes que sa lentille déclare, les positions que son point de vue pose, et les verdicts du dessin :",
+    "view": {
+      "counts": "{{nodes}} nœuds · {{edges}} arcs · {{verdicts}} verdicts"
+    },
+    "drawing": {
+      "label": "La vue {{view}} : {{nodes}} nœuds, {{edges}} arcs."
+    },
+    "verdict": {
+      "unbound-view": "Cette vue ne lie aucun modèle - un point de vue de la famille, en attente de son modèle.",
+      "unknown-shape": "La lentille {{lens}} déclare la forme {{shape}}, que le vocabulaire du dessin ne connaît pas.",
+      "missing-position": "{{member}} est dessiné sans position - aucun datum ne se résout pour lui.",
+      "label-unresolved": "La lentille déclare l'étiquette {{field}} ; {{member}} ne la porte pas.",
+      "dangling-edge": {
+        "source": "{{member}} pend : sa source ne se résout pas vers un nœud dessiné.",
+        "target": "{{member}} pend : sa cible ne se résout pas vers un nœud dessiné."
+      }
+    }
   },
   "preferences": {
     "title": "Préférences",
@@ -144,7 +160,6 @@
   },
   "install": {
     "title": "Installation - lancer l'atelier localement",
-    "intro": "L'atelier est un seul dépôt : l'application React, un serveur Node sans dépendance et le corpus de {{count}} fichiers de formalismes. Tout part d'un clone.",
     "intro": "L'atelier est un seul dépôt : l'application React, un serveur Node sans dépendance et le corpus de {{count}} fichiers de formalismes. Tout part d'un clone.",
     "run": {
       "title": "Lancer localement",

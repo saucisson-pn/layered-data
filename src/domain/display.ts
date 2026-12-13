@@ -260,6 +260,39 @@ export function asDisplayGuard(value: unknown): DisplayGuard | null {
   return null;
 }
 
+/** The unknown shapes a display template names - the ones outside the
+ * closed vocabulary the kernel drops. The kernel stays total (a
+ * dropped glyph is never a crash); the VIEW CHAIN states the drops as
+ * its own verdicts (item 51): this helper reads the same narrowing
+ * the dressing reads, so the verdict and the drop can never diverge.
+ * A template may name several; the verdict chain says each one. */
+export function unknownShapesOf(display: unknown): readonly string[] {
+  const templates: unknown[] = [];
+  if (isDictionary(display)) {
+    const glyphsBlock = display["glyphs"];
+    if (isDictionary(glyphsBlock)) {
+      for (const key of Object.keys(glyphsBlock)) {
+        templates.push(glyphsBlock[key]);
+      }
+    } else {
+      templates.push(display);
+    }
+  } else if (Array.isArray(display)) {
+    templates.push(...display);
+  }
+  const unknown: string[] = [];
+  for (const template of templates) {
+    if (!isDictionary(template)) {
+      continue;
+    }
+    const shape = template["shape"];
+    if (typeof shape === "string" && asGlyph(template) === null) {
+      unknown.push(shape);
+    }
+  }
+  return unknown;
+}
+
 // ---- the template of one path --------------------------------------------
 
 /** The display template of one lens path, read through the closure:

@@ -53,15 +53,19 @@ export interface WorkshopCorpus {
 }
 
 /**
- * Assembles the workshop corpus once: parse and compile every corpus
- * file in the catalog's order (a diagnostic is a loud failure -
- * the CI chain already refuses a corpus with diagnostics), then
- * build the measured inventory. Called exactly once by the shell;
+ * Assembles the workshop corpus once: parse every corpus file in the
+ * catalog's order (a diagnostic is a loud failure - the CI chain
+ * already refuses a corpus with diagnostics), then compile ALL the
+ * parsed layers in ONE pass - the citation expansion crosses files
+ * (the dinner cites the template of another file), so a per-file
+ * compile would silently lose the generated members; the compiled
+ * whole is the corpus as it ships. Called exactly once by the shell;
  * the corpus is build-time data, never fetched.
  */
 export function assembleWorkshopCorpus(): WorkshopCorpus {
   const trees: Record<string, RawTree> = {};
   const sources: Record<string, string> = {};
+  const layers: ReturnType<typeof parseLanguage>["layers"] = [];
   for (const { source } of loadCorpusSources()) {
     const parsed = parseLanguage({ source });
     if (parsed.diagnostics.length > 0) {
@@ -69,11 +73,14 @@ export function assembleWorkshopCorpus(): WorkshopCorpus {
       // fails to parse is a loud failure, never a thinner listing.
       throw new Error(`corpus source does not parse: ${parsed.diagnostics[0]?.code}`);
     }
-    const compiled = compileLanguage({ layers: parsed.layers });
-    for (const [name, tree] of Object.entries(compiled.layers)) {
-      trees[name] = tree;
-      sources[name] = source;
+    layers.push(...parsed.layers);
+    for (const layer of parsed.layers) {
+      sources[layer.name] = source;
     }
+  }
+  const compiled = compileLanguage({ layers });
+  for (const [name, tree] of Object.entries(compiled.layers)) {
+    trees[name] = tree;
   }
   return { trees, sources, inventory: buildWorkshopInventory({ trees }) };
 }
