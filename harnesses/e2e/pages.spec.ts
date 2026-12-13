@@ -93,15 +93,22 @@ test("the views page draws the corpus's own views, their verdicts stated (issue 
   const consoleErrors = collectConsoleErrors(page);
   await page.goto("/views", { waitUntil: "load" });
   await expect(page.getByTestId("views-page")).toBeVisible();
-  // The corpus's five views, measured: four drawn (the half-adder
+  // The corpus's seven views, measured: six drawn (the half-adder
   // through the circuit lens, the dinner through the Kahn lens, the
   // dinner through the Petri lens, the diamond through the generic
-  // lens), the family viewpoint stating its unbound state instead.
-  await expect(page.getByTestId("views-drawing")).toHaveCount(4);
-  await expect(page.getByTestId("views-verdicts")).toHaveCount(1);
+  // lens, and the two views of the proof corpus - the bound course
+  // and the deliberately faulty proof-sins), the family viewpoint
+  // stating its unbound state instead.
+  await expect(page.getByTestId("views-drawing")).toHaveCount(6);
+  // Two verdict blocks: the unbound family viewpoint, and the proof
+  // sins view - the committed witness that an invalid drawing
+  // produces explicit verdicts, never a raw error in the UI.
+  await expect(page.getByTestId("views-verdicts")).toHaveCount(2);
   await expect(page.getByTestId("views-verdicts")).toContainText("binds no model");
+  await expect(page.getByTestId("views-verdicts").filter({ hasText: "blob" })).toBeVisible();
   // The drawn counts are measured, never hardcoded: the largest view
   // (the dinner, 25 nodes) is present with its svg drawing.
   await expect(page.locator('[data-testid="views-drawing"][data-view="kahn-course"]')).toBeVisible();
+  await expect(page.locator('[data-testid="views-drawing"][data-view="proof-course"]')).toBeVisible();
   expect(consoleErrors()).toEqual([]);
 });

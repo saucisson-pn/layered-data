@@ -22,14 +22,16 @@ void describe("the view inventory over the whole corpus (item 47)", () => {
   const space = corpusSpace();
   const inventory = viewInventoryOf({ space });
 
-  void it("derives exactly the corpus's five views, in the stable order", () => {
+  void it("derives exactly the corpus's seven views, in the stable order", () => {
     assert.deepEqual(
       inventory.map((entry) => entry.name),
-      ["half-adder-course", "kahn-course", "petrinet-view", "pn-philosophers-5-course", "wb-course"],
+      ["half-adder-course", "kahn-course", "petrinet-view", "pn-philosophers-5-course", "proof-course", "proof-sins", "wb-course"],
     );
     // The total is measured, not declared: the scheme itself is not a
-    // view - it poses the slots, it views nothing.
-    assert.equal(inventory.length, 5);
+    // view - it poses the slots, it views nothing. The proof corpus of
+    // item 53 adds the bound proof course and the deliberately faulty
+    // proof-sins view (the committed witness of the verdict channel).
+    assert.equal(inventory.length, 7);
     assert.ok(!inventory.some((entry) => entry.name === VIEW_SCHEME_NAME));
   });
 
@@ -73,6 +75,22 @@ void describe("the view inventory over the whole corpus (item 47)", () => {
     assert.ok(dinner.positions.length >= 5, "the dinner's viewpoint poses its own columns");
     const rawCourse = space.raw({ layer: "pn-philosophers-5-course", path: [] });
     assert.ok(rawCourse !== null && typeof rawCourse === "object" && !("display" in rawCourse), "the course layer itself declares no display");
+    // The proof corpus's bound view (item 53): the model, the lens,
+    // the zoom, and the four placement decisions of its positions
+    // block - one of them a polar datum hanging from a cited anchor.
+    const proof = byName.get("proof-course");
+    assert.ok(proof !== undefined);
+    assert.equal(proof.model, "proof-model");
+    assert.equal(proof.display, "proof-lens");
+    assert.equal(proof.zoom, "aplati");
+    assert.deepEqual(proof.positions, ["alpha", "beta", "gamma", "sigma"]);
+    // The faulty twin: same model, the sins lens, one position only -
+    // the rest is stated by the drawing's verdicts, not the inventory.
+    const sins = byName.get("proof-sins");
+    assert.ok(sins !== undefined);
+    assert.equal(sins.model, "proof-model");
+    assert.equal(sins.display, "proof-sins-lens");
+    assert.deepEqual(sins.positions, ["alpha"]);
   });
 
   void it("agrees with the views' own declared tests - the corpus is its own witness", () => {

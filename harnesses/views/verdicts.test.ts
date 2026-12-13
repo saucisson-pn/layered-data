@@ -11,8 +11,10 @@ import { corpusSpace } from "./corpusSpace.ts";
 // Anchor tests of the explicit verdicts (item 51, original #287,
 // finding #335): the chain is TOTAL - it never throws, and what the
 // kernel drops or the drawing cannot resolve is STATED as data. The
-// corpus's own views are measured first (the four bound ones draw
-// verdict-free, the family viewpoint says its unbound state), then a
+// corpus's own views are measured first (the healthy bound ones draw
+// verdict-free, the family viewpoint says its unbound state, and
+// proof-sins - the proof corpus's committed sinner of item 53 - is
+// the living witness whose verdicts the proof harness pins), then a
 // synthetic view deliberately commits every drawing sin - an unknown
 // shape, a missing position, a dangling edge, an unresolved label -
 // and every one of them comes back as its own verdict, never as a
@@ -23,11 +25,18 @@ import { corpusSpace } from "./corpusSpace.ts";
 void describe("the corpus's own verdicts (item 51)", () => {
   const space = corpusSpace();
 
-  void it("the four bound views draw verdict-free - the measured health of the corpus", () => {
+  void it("the five healthy bound views draw verdict-free - the measured health of the corpus", () => {
     for (const entry of viewInventoryOf({ space })) {
       const drawing = viewDrawingOf({ space, view: entry.name });
       assert.ok(drawing !== null, `the view ${entry.name} must draw`);
       if (entry.name === "petrinet-view") {
+        continue;
+      }
+      // proof-sins is the corpus's committed WITNESS of the verdict
+      // channel (item 53): a view that sins on purpose, its verdicts
+      // pinned by the proof harness. Every OTHER bound view draws
+      // verdict-free - that is the corpus's health, measured.
+      if (entry.name === "proof-sins") {
         continue;
       }
       assert.deepEqual(drawing.verdicts, [], `the view ${entry.name} is expected to draw verdict-free, got ${JSON.stringify(drawing.verdicts)}`);
