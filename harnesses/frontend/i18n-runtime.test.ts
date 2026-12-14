@@ -80,7 +80,7 @@ void describe("i18n runtime", () => {
     await instance.changeLanguage("fr");
     assert.equal(
       renderKernelMessage({ t: instance.t, message }),
-      "Attente non satisfaite : attendu 1, obtenu 2.",
+      "Attente violée : attendu 1, obtenu 2.",
     );
   });
 
