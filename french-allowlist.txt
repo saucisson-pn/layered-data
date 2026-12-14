@@ -5,3 +5,8 @@
 # French edition of the embedded tutorial is user-facing page content,
 # not development prose.
 src/presentation/pages/tutorial.fr.md
+# The fr locale file carries the shipped French strings: user-facing
+# translation content, not development prose. Issue 38's standing
+# criteria require every new string in both locales (en/fr); argued in
+# PR #205.
+src/public/locales/fr/translation.json

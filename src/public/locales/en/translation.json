@@ -47,5 +47,98 @@
       "reason-placeholder": "Reason (required on refusal)",
       "recorded-title": "Recorded verdicts"
     }
+  },
+  "menu": {
+    "label": "Main menu",
+    "hierarchy": "Hierarchy",
+    "formalisms": "Formalisms",
+    "filiation": "Filiation",
+    "tutorial": "Tutorial",
+    "views": "Views",
+    "install": "Install"
+  },
+  "landing": {
+    "tagline": "Formalisms and models as layered data - refinement, inheritance, the first definition wins.",
+    "counts": "{{layers}} layers in {{families}} families over {{generations}} generations, measured from the corpus.",
+    "discover": "Discover"
+  },
+  "graph": {
+    "aria": "The refinement graph: {{count}} layers, {{edges}} relations."
+  },
+  "hierarchy": {
+    "title": "The hierarchy - the complete refinement graph",
+    "search": {
+      "label": "Search a layer",
+      "placeholder": "search a layer…"
+    },
+    "counts": "{{layers}} layers · {{refinements}} refinements · {{uses}} uses · {{generations}} generations",
+    "families": "Families",
+    "legend": {
+      "refines": "inheritance (refines)",
+      "use": "use"
+    }
+  },
+  "formalisms": {
+    "title": "Formalisms",
+    "list": {
+      "label": "The corpus's formalisms, stable order"
+    },
+    "empty": "Pick a formalism on the left.",
+    "not-found": "The corpus serves no formalism named {{name}}.",
+    "unknown": "unknown",
+    "family": "Family",
+    "generation": "Generation",
+    "refines": "Refines",
+    "refined-by": "Refined by",
+    "uses": "Uses",
+    "used-by": "Used by",
+    "source": "Source"
+  },
+  "filiation": {
+    "title": "Filiation - where the idea comes from",
+    "intro": "The workshop's one rule - the first definition wins - was not invented in a vacuum. This page tells the history honestly: {{count}} layers of the corpus stand on forty years of neighbors, and the workshop borrows, echoes and refuses in the open.",
+    "era1": {
+      "title": "Frames and semantic networks",
+      "text": "Minsky's frames (1974) and the typed semantic networks of KL-ONE (1985) lay down the whole gesture: linked concepts, slots carried by default, a read that walks the network when the local value is missing. First-wins is a frames semantics made total."
+    },
+    "era2": {
+      "title": "Defaults and non-monotonic reasoning",
+      "text": "Reiter's default logic (1980), McCarthy's circumscription, Touretzsky's mathematics of inheritance (1986): reasoning that revises itself, and the specificity debate - which of two inherited values should win. The workshop answers with data: the order is the layer's refines list, not an engine heuristic."
+    },
+    "era3": {
+      "title": "Objects that compose",
+      "text": "Self's prototypes (1987) erase the class: objects delegate to objects. CLOS pays the multiple-inheritance diamond and settles it by computed linearization; mixins and traits compose behavior without copying it. The workshop keeps the delegation and refuses the linearization: the diamond stays a data conflict the protocol diagnoses, never a silently computed order."
+    },
+    "era4": {
+      "title": "Software product lines and configuration languages",
+      "text": "Feature models (FODA, 1990) and the configuration languages that followed stack decisions the same way: a base, variants that refine it, a resolution that walks the stack. The workshop is that shape for definitions - with the language, the versioning and the read made explicit and inspectable."
+    },
+    "closing": {
+      "title": "What the workshop adds",
+      "text": "One language for the stack instead of an engine; versions stamped by the workshop instead of chosen by authors; the refinement order as the only arbitration, diagnosed at the gate; and everything - formalisms, models, views - as data you can read back. What it does not add: inference beyond the walk, a type system beyond the specification, magic. The first definition wins, visibly."
+    }
+  },
+  "tutorial": {
+    "title": "Tutorial",
+    "counts": "The corpus this tutorial walks: {{layers}} layers, {{families}} families, {{generations}} generations - measured."
+  },
+  "views": {
+    "title": "Views - a model through a look",
+    "intro": "A view reads one model layer through a display look: the same net drawn as a diagram, the same automaton drawn as a table. The look is a layer too - it refines the display formalisms of the corpus, never a hardcoded painter.",
+    "later": "The interactive views arrive with the workshop panels and the editor, later in this milestone. The corpus they will render is already here and already measured:",
+    "counts": "{{layers}} layers, {{families}} families, {{generations}} generations."
+  },
+  "install": {
+    "title": "Install - run the workshop locally",
+    "intro": "The workshop is one repository: the React app, a dependency-free Node server and the corpus of {{count}} formalism files. Everything runs from one clone.",
+    "run": {
+      "title": "Local run",
+      "text": "Clone the repository, install the dependencies and start the server without an IdP (local development):",
+      "ports": "The workshop runs on Vite with hot reload; the verification chain and the production build are one command each."
+    },
+    "extension": {
+      "title": "VS Code extension",
+      "pending": "The .ld extension - the TextMate grammar, its corpus harness and the downloadable .vsix - ships with a later item of this milestone; this page will serve it then."
+    }
   }
 }

@@ -7,13 +7,19 @@ import type { KernelMessage } from "../models/messages.ts";
 // strings through the typed hook, and kernel messages are rendered here
 // - never inside the domain, which carries codes and named params only.
 
+/** The app's closed locale set: the shipped locales, nothing else. */
+export type Language = "en" | "fr";
+
 /**
  * The app translation hook: the single typed entry point components use
- * to read localized strings.
+ * to read localized strings, and the active language for the pages
+ * that carry whole editorial documents per locale (item 38's
+ * tutorial).
  */
-export function useAppTranslation(): { readonly t: TFunction } {
-  const { t } = useTranslation();
-  return { t };
+export function useAppTranslation(): { readonly t: TFunction; readonly language: Language } {
+  const { t, i18n } = useTranslation();
+  // i18next reports regional tags (fr-FR); narrow to the shipped set: fr variants resolve to fr, everything else to the en fallback.
+  return { t, language: i18n.language.startsWith("fr") ? "fr" : "en" };
 }
 
 /** Fields of renderKernelMessage. */

@@ -47,5 +47,98 @@
       "reason-placeholder": "Motif (obligatoire en cas de refus)",
       "recorded-title": "Verdicts enregistrés"
     }
+  },
+  "menu": {
+    "label": "Menu principal",
+    "hierarchy": "Hiérarchie",
+    "formalisms": "Formalismes",
+    "filiation": "Filiation",
+    "tutorial": "Tutoriel",
+    "views": "Vues",
+    "install": "Installation"
+  },
+  "landing": {
+    "tagline": "Des formalismes et des modèles en données en couches - le raffinement, l'héritage, la première définition l'emporte.",
+    "counts": "{{layers}} couches en {{families}} familles sur {{generations}} générations, mesurées depuis le corpus.",
+    "discover": "Découvrir"
+  },
+  "graph": {
+    "aria": "Le graphe de raffinement : {{count}} couches, {{edges}} relations."
+  },
+  "hierarchy": {
+    "title": "La hiérarchie - le graphe complet de raffinement",
+    "search": {
+      "label": "Chercher une couche",
+      "placeholder": "chercher une couche…"
+    },
+    "counts": "{{layers}} couches · {{refinements}} raffinements · {{uses}} utilisations · {{generations}} générations",
+    "families": "Familles",
+    "legend": {
+      "refines": "héritage (refines)",
+      "use": "utilisation"
+    }
+  },
+  "formalisms": {
+    "title": "Formalismes",
+    "list": {
+      "label": "Les formalismes du corpus, ordre stable"
+    },
+    "empty": "Choisissez un formalisme à gauche.",
+    "not-found": "Le corpus ne sert aucun formalisme nommé {{name}}.",
+    "unknown": "inconnue",
+    "family": "Famille",
+    "generation": "Génération",
+    "refines": "Raffine",
+    "refined-by": "Raffiné par",
+    "uses": "Utilise",
+    "used-by": "Utilisé par",
+    "source": "Source"
+  },
+  "filiation": {
+    "title": "Filiation - d'où vient l'idée",
+    "intro": "La règle unique de l'atelier - la première définition l'emporte - n'est pas née du vide. Cette page raconte l'histoire honnêtement : les {{count}} couches du corpus se dressent sur quarante ans de voisins, et l'atelier emprunte, fait écho et refuse au grand jour.",
+    "era1": {
+      "title": "Frames et réseaux sémantiques",
+      "text": "Les frames de Minsky (1974) puis les réseaux sémantiques typés de KL-ONE (1985) posent tout le geste : des concepts liés, des slots portés par défaut, une lecture qui parcourt le réseau quand la valeur locale manque. La première définition l'emporte : une sémantique des frames rendue totale."
+    },
+    "era2": {
+      "title": "Défauts et raisonnement non monotone",
+      "text": "La logique des défauts de Reiter (1980), la circonscription de McCarthy, les mathématiques de l'héritage de Touretzky (1986) : un raisonnement qui se révisait, et le débat de la spécificité - laquelle de deux valeurs héritées doit l'emporter. L'atelier répond par les données : l'ordre est la liste refines de la couche, pas une heuristique du moteur."
+    },
+    "era3": {
+      "title": "Des objets qui composent",
+      "text": "Les prototypes de Self (1987) effacent la classe : des objets délèguent à des objets. CLOS paie le diamant de l'héritage multiple et le règle par linéarisation calculée ; les mixins et les traits composent le comportement sans le copier. L'atelier garde la délégation et refuse la linéarisation : le diamant reste un conflit de données que le protocole diagnostique, jamais un ordre calculé en silence."
+    },
+    "era4": {
+      "title": "Lignes de produits logicielles et langages de configuration",
+      "text": "Les modèles de features (FODA, 1990) et les langages de configuration qui ont suivi empilent les décisions de la même façon : une base, des variantes qui la raffinent, une résolution qui parcourt la pile. L'atelier est cette forme, pour des définitions - avec le langage, le versionnement et la lecture rendus explicites et inspectables."
+    },
+    "closing": {
+      "title": "Ce que l'atelier ajoute",
+      "text": "Une seule langue pour la pile plutôt qu'un moteur ; des versions frappées par l'atelier plutôt que choisies par les auteurs ; l'ordre de raffinement comme seul arbitre, diagnostiqué à la porte ; et tout - formalismes, modèles, vues - en données que l'on peut relire. Ce qu'il n'ajoute pas : l'inférence au-delà de la marche, un système de types au-delà de la spécification, la magie. La première définition l'emporte, visiblement."
+    }
+  },
+  "tutorial": {
+    "title": "Tutoriel",
+    "counts": "Le corpus que parcourt ce tutoriel : {{layers}} couches, {{families}} familles, {{generations}} générations - mesurées."
+  },
+  "views": {
+    "title": "Vues - un modèle à travers un regard",
+    "intro": "Une vue lit une couche de modèle à travers un regard d'affichage : le même réseau dessiné en diagramme, le même automate dessiné en tableau. Le regard est une couche aussi - il raffine les formalismes d'affichage du corpus, jamais un peintre codé en dur.",
+    "later": "Les vues interactives arrivent avec les panneaux de l'atelier et l'éditeur, plus loin dans ce jalon. Le corpus qu'elles rendront est déjà là et déjà mesuré :",
+    "counts": "{{layers}} couches, {{families}} familles, {{generations}} générations."
+  },
+  "install": {
+    "title": "Installation - lancer l'atelier localement",
+    "intro": "L'atelier est un seul dépôt : l'application React, un serveur Node sans dépendance et le corpus de {{count}} fichiers de formalismes. Tout part d'un clone.",
+    "run": {
+      "title": "Lancer localement",
+      "text": "Clonez le dépôt, installez les dépendances et démarrez le serveur sans IdP (développement local) :",
+      "ports": "L'atelier tourne sur Vite avec rechargement à chaud ; la chaîne de vérification et le build de production sont à une commande chacun."
+    },
+    "extension": {
+      "title": "Extension VS Code",
+      "pending": "L'extension .ld - la grammaire TextMate, son harnais sur le corpus et le .vsix téléchargeable - arrive avec un item ultérieur de ce jalon ; cette page la servira alors."
+    }
   }
 }
