@@ -46,10 +46,10 @@ jobs:
         with:
           ref: daily
 
-      - name: Install uv and pin Python 3.15
+      - name: Install uv and pin Python 3.15.3
         uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.15"
+          python-version: "3.15.3"
           enable-cache: true
 
       - name: Sync the locked environment
