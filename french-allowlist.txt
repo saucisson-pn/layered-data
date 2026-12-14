@@ -1,0 +1,7 @@
+# Argued French exceptions (docs/gates.md): bare relative POSIX paths,
+# one per line, sorted. Each entry is argued in its own pull request.
+# The tutorial page ships its prose in both locales because issue 38's
+# standing criteria require new strings in both locales (en/fr) - the
+# French edition of the embedded tutorial is user-facing page content,
+# not development prose.
+src/presentation/pages/tutorial.fr.md

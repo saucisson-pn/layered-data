@@ -23,6 +23,9 @@ docs
 # The corpus of item 10 (formalisms/), listed from its issue
 # contract so the root-inventory gate stays green on its first commit.
 formalisms
+# The argued French exception of docs/gates.md (french-allowlist.txt),
+# committed by the PR that argues the entry (the tutorial's fr edition).
+french-allowlist.txt
 gates.yaml
 license-allowlist.txt
 pyproject.toml
