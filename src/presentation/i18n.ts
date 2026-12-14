@@ -18,8 +18,9 @@ export type Language = "en" | "fr";
  */
 export function useAppTranslation(): { readonly t: TFunction; readonly language: Language } {
   const { t, i18n } = useTranslation();
-  // i18next reports regional tags (fr-FR); narrow to the shipped set: fr variants resolve to fr, everything else to the en fallback.
-  return { t, language: i18n.language.startsWith("fr") ? "fr" : "en" };
+  // i18next reports regional tags (fr-FR); narrow to the shipped set: fr variants resolve to fr, everything else to the en fallback. A bare render without an i18n instance has no active language: fall back to en.
+  const active: string | undefined = i18n?.language;
+  return { t, language: active?.startsWith("fr") ? "fr" : "en" };
 }
 
 /** Fields of renderKernelMessage. */
