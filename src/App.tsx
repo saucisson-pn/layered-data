@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
+import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
+import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -12,8 +14,8 @@ import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
 import { useAppTranslation } from "./presentation/i18n.ts";
-import { matchRoute, pathname } from "./models/route.ts";
-import type { Pathname } from "./models/route.ts";
+import { matchRoute, menuEntryOf, pathname } from "./models/route.ts";
+import type { Pathname, Route } from "./models/route.ts";
 import type { ResolvedTheme } from "./models/theme.ts";
 import type { ThemeController } from "./services/theme.ts";
 import type { ToastService } from "./services/toast.ts";
@@ -21,12 +23,25 @@ import { LoadingState } from "./presentation/LoadingState.tsx";
 import { PageShell } from "./presentation/PageShell.tsx";
 import { LandingPage } from "./presentation/pages/LandingPage.tsx";
 import { NotFoundPage } from "./presentation/pages/NotFoundPage.tsx";
+import { HierarchyPage } from "./presentation/pages/HierarchyPage.tsx";
+import { FormalismsPage } from "./presentation/pages/FormalismsPage.tsx";
+import { FiliationPage } from "./presentation/pages/FiliationPage.tsx";
+import { TutorialPage } from "./presentation/pages/TutorialPage.tsx";
+import { ViewsPage } from "./presentation/pages/ViewsPage.tsx";
+import { InstallPage } from "./presentation/pages/InstallPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 
 // Root component of the app shell. Its copy is localized through the
 // i18n plumbing of issue 04; the t() keys are string literals so the
 // extraction gate can see them, and a probe failure stays exposed as a
 // stable HealthErrorCode in the data attribute and as an error toast.
+
+/**
+ * The workshop corpus, assembled once at module scope: the shell's
+ * build-time data, the same snapshot the server's catalog serves at
+ * boot (the public pages of item 38 read it).
+ */
+const CORPUS: WorkshopCorpus = assembleWorkshopCorpus();
 
 /** Props of the app shell root. */
 export interface AppProps {
@@ -54,6 +69,57 @@ interface AppShellProps {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly theme: ThemeController;
+}
+
+/** Fields of routePage: the route and the shell's own probes' state. */
+interface RoutePageOptions {
+  readonly route: Route;
+  readonly auth: AuthState;
+  readonly reviewSource: PullRequestsSource;
+  readonly reviewVerdicts: VerdictsPort;
+}
+
+/** The Discover kinds of the route set: the public pages without the shell's own. */
+type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found">;
+
+/** The Discover page of one kind: the public pages render the corpus. */
+function discoverPage(kind: DiscoverKind): ReactElement {
+  switch (kind) {
+    case "landing":
+      return <LandingPage corpus={CORPUS} />;
+    case "hierarchy":
+      return <HierarchyPage corpus={CORPUS} />;
+    case "formalisms":
+      return <FormalismsPage corpus={CORPUS} />;
+    case "filiation":
+      return <FiliationPage corpusCount={CORPUS.inventory.counts.layers} />;
+    case "tutorial":
+      return <TutorialPage corpus={CORPUS} />;
+    case "views":
+      return <ViewsPage corpus={CORPUS} />;
+    case "install":
+      return <InstallPage corpusCount={CORPUS.inventory.counts.layers} />;
+    default: {
+      // Exhaustiveness guard over the closed Discover-kind set.
+      const exhaustive: never = kind;
+      throw new Error(`unknown Discover route kind: ${String(exhaustive)}`);
+    }
+  }
+}
+
+/** The page of one route: the closed route set renders exactly one page each. */
+function routePage(options: RoutePageOptions): ReactElement {
+  const { route, auth, reviewSource, reviewVerdicts } = options;
+  if (route.kind === "formalism") {
+    return <FormalismsPage corpus={CORPUS} layer={route.layer} />;
+  }
+  if (route.kind === "review") {
+    return <ReviewPage auth={auth} source={reviewSource} verdicts={reviewVerdicts} />;
+  }
+  if (route.kind === "not-found") {
+    return <NotFoundPage />;
+  }
+  return discoverPage(route.kind);
 }
 
 /** The shell body: health probe, theme, route and page content. */
@@ -115,18 +181,13 @@ function AppShell(props: AppShellProps): ReactElement {
   return (
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
-      <PageShell resolved={resolved} theme={props.theme} auth={auth}>
+      <PageShell resolved={resolved} theme={props.theme} auth={auth} activeMenuEntry={menuEntryOf(route)}>
         {health === undefined ? (
           <LoadingState />
-        ) : route.kind === "landing" ? (
-          <LandingPage />
-        ) : route.kind === "review" ? (
-          <ReviewPage auth={auth} source={props.reviewSource} verdicts={props.reviewVerdicts} />
         ) : (
-          <NotFoundPage />
+          routePage({ route, auth, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })
         )}
       </PageShell>
     </div>
   );
-
 }
