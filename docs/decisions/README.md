@@ -87,3 +87,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0109](adr-0109-editor-integrations.md) | The editors/ top-level directory: editor integrations as self-contained pure-data extensions, one directory per editor (draft) |
 | [0110](adr-0110-site-zones.md) | Site zones - Landing, Discover, Workshop, and the shared header (draft) |
 | [0111](adr-0111-named-connection-points.md) | Named connection points - the study, re-grounded in this corpus, no implementation (draft) |
+| [0112](adr-0112-display-functions.md) | Display functions - the closed numeric grammar, never an eval (draft) |
