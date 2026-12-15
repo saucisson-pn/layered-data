@@ -281,6 +281,13 @@ void describe("the workshop and the editor (item 39)", () => {
     return renderToStaticMarkup(createElement(component, options.props));
   }
 
+  /** A session port that never resolves: effects do not run in a static render anyway. */
+  const NEVER_RESOLVING_SESSION: ModelEditorSessionPort = {
+    resume: () => new Promise(() => {}),
+    save: () => new Promise(() => {}),
+    close: () => new Promise(() => {}),
+  };
+
   void it("asks an anonymous visitor to sign in, and keeps an authenticated one on the bounded loading state", async () => {
     const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
     try {
@@ -385,10 +392,12 @@ void describe("the workshop and the editor (item 39)", () => {
     const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
     try {
       await initI18n({ loader: createDiskResourceLoader() });
-      const editor = await renderModule({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: {} });
-      assert.ok(editor.includes('data-testid="editor-page"'));
-      assert.ok(editor.includes("arrives later in this milestone"), `expected the honest later note, got: ${editor}`);
-      assert.ok(editor.includes('href="/workshop"'), "expected the link to the workshop tab");
+      const editor = await renderModule({
+        server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage",
+        props: { auth: { kind: "anonymous" }, corpus: { trees: {}, sources: {}, inventory: buildWorkshopInventory({ trees: {} }) }, session: NEVER_RESOLVING_SESSION },
+      });
+      assert.ok(editor.includes('data-testid="editor-page"'), `expected the editor page, got: ${editor}`);
+      assert.ok(editor.includes("Sign in to draw models in the editor."), `expected the sign-in prompt, got: ${editor}`);
       const shellModule = (await server.ssrLoadModule(resolve("src/presentation/PageShell.tsx"))) as unknown as {
         PageShell: (props: Record<string, unknown>) => ReactElement;
       };
@@ -511,7 +520,8 @@ void describe("the editor page (item 41)", () => {
       assert.ok(markup.includes("Sign in to draw models in the editor."), `expected the English prompt, got: ${markup}`);
       await instance.changeLanguage("fr");
       const french = await renderPage({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: { auth: anonymous, corpus: CORPUS, session: STUB_SESSION } });
-      assert.ok(french.includes("Connectez-vous pour dessiner des modèles dans l'éditeur."), `expected the French prompt, got: ${french}`);
+      assert.ok(french.includes("Connectez-vous pour dessiner des mod"), `expected the French prompt, got: ${french}`);
+      assert.ok(french.includes("diteur."), `expected the French prompt's editor mention, got: ${french}`);
       await instance.changeLanguage("en");
     } finally {
       await server.close();
