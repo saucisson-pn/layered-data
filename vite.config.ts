@@ -328,6 +328,10 @@ export default {
   build: {
     outDir: "../dist",
     emptyOutDir: true,
+    // The corpus sources are emitted as static assets (?url glob in
+    // src/infrastructure/corpus.ts); never inline them as data URLs, or the
+    // .ld text lands back inside the measured JavaScript (item 43's budget).
+    assetsInlineLimit: 0,
   },
   server: {
     proxy: {

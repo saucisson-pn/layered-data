@@ -19,12 +19,23 @@ import type { RawTree } from "../domain/addresses.ts";
 // is built once and shared by every page; every count the pages
 // display comes from it.
 
-/** The bundled corpus sources, keyed by their module path, loaded at build time. */
-// Justification: an eager "?raw" glob yields string contents by construction; the runtime re-check in loadCorpusSources stays as defense in depth.
-const SOURCES = import.meta.glob("../../formalisms/**/*.ld", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+/** The bundled corpus sources, keyed by their module path, emitted as static assets. */
+// The "?url" glob emits each .ld file as a static asset and hands the bundle
+// only its URL: the sources ship as data files, not as JavaScript string
+// literals, so the corpus stays out of the measured bundle budget (item 43).
+const SOURCE_URLS = import.meta.glob("../../formalisms/**/*.ld", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
 /** The layer file extension of the corpus sources. */
 const LAYER_FILE_EXTENSION = ".ld";
+
+/** Typed error of the corpus loader; the cause chain is preserved. */
+export class CorpusLoadError extends Error {
+  /** @param message log message; @param options optional Error cause */
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "CorpusLoadError";
+  }
+}
 
 /** One corpus source: its sorted module path and its text. */
 export interface CorpusSource {
@@ -35,12 +46,29 @@ export interface CorpusSource {
 /**
  * The corpus sources in the catalog's own order: sorted by path, the
  * later file winning on a duplicate layer name - the same snapshot
- * the server's catalog serves at boot.
+ * the server's catalog serves at boot. A failed fetch is a
+ * CorpusLoadError with the cause preserved - never a silently
+ * thinner corpus.
  */
-export function loadCorpusSources(): readonly CorpusSource[] {
+export async function loadCorpusSources(): Promise<readonly CorpusSource[]> {
   const ordered: CorpusSource[] = [];
-  for (const [path, source] of Object.entries(SOURCES)) {
-    if (typeof source === "string" && path.endsWith(LAYER_FILE_EXTENSION)) {
+  for (const [path, url] of Object.entries(SOURCE_URLS)) {
+    if (typeof url === "string" && path.endsWith(LAYER_FILE_EXTENSION)) {
+      let response: Response;
+      try {
+        response = await fetch(url);
+      } catch (cause) {
+        throw new CorpusLoadError(`corpus source fetch failed: ${path}`, { cause });
+      }
+      if (!response.ok) {
+        throw new CorpusLoadError(`corpus source answered HTTP ${response.status}: ${path}`);
+      }
+      let source: string;
+      try {
+        source = await response.text();
+      } catch (cause) {
+        throw new CorpusLoadError(`corpus source body unreadable: ${path}`, { cause });
+      }
       ordered.push({ path, source });
     }
   }
@@ -59,16 +87,18 @@ export interface WorkshopCorpus {
 }
 
 /**
- * Assembles the workshop corpus once: parse and compile every corpus
- * file in the catalog's order (a diagnostic is a loud failure -
- * the CI chain already refuses a corpus with diagnostics), then
- * build the measured inventory. Called exactly once by the shell;
- * the corpus is build-time data, never fetched.
+ * Assembles the workshop corpus once: fetch every corpus source (they
+ * ship as static assets, not as inlined JavaScript - item 43's budget),
+ * parse and compile each in the catalog's order (a diagnostic is a loud
+ * failure - the CI chain already refuses a corpus with diagnostics),
+ * then build the measured inventory. Called exactly once by the shell
+ * after mount; a load failure is a typed CorpusLoadError, never
+ * swallowed.
  */
-export function assembleWorkshopCorpus(): WorkshopCorpus {
+export async function assembleWorkshopCorpus(): Promise<WorkshopCorpus> {
   const trees: Record<LayerName, RawTree> = {};
   const sources: Record<LayerName, string> = {};
-  for (const { path, source } of loadCorpusSources()) {
+  for (const { path, source } of await loadCorpusSources()) {
     const parsed = parseLanguage({ source });
     if (parsed.diagnostics.length > 0) {
       // The catalog's own honesty (issue 23): a corpus file that

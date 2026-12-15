@@ -26,12 +26,16 @@ import { LandingPage } from "./presentation/pages/LandingPage.tsx";
 import { NotFoundPage } from "./presentation/pages/NotFoundPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 
-// Code splitting (item 43): every route page beyond the landing (the
-// first paint) and the 404 (an emergency, never a chunk fetch) loads
-// as its own chunk - React.lazy over the dynamic import, the honest
-// loading state as the suspense fallback. The shell, the landing and
-// the corpus stay in the entry; the editor, the workshop, the review
-// panel and the public deep pages pay their cost only when visited.
+// Code splitting (item 43): every route page beyond the landing and
+// the 404 loads as its own chunk - React.lazy over the dynamic import,
+// the honest loading state as the suspense fallback. The landing and
+// the 404 ship in the entry chunk, never a chunk fetch; the 404 also
+// renders without waiting on the corpus, so the emergency page stays
+// reachable when a load fails. The corpus sources ship as static
+// assets, fetched once after mount - out of the measured JavaScript
+// budget; the corpus-dependent pages (the landing among them, it
+// displays the corpus's measured counts) show the honest loading state
+// until the corpus has answered.
 const HierarchyPage = lazy(async () => ({ default: (await import("./presentation/pages/HierarchyPage.tsx")).HierarchyPage }));
 const FormalismsPage = lazy(async () => ({ default: (await import("./presentation/pages/FormalismsPage.tsx")).FormalismsPage }));
 const FiliationPage = lazy(async () => ({ default: (await import("./presentation/pages/FiliationPage.tsx")).FiliationPage }));
@@ -46,13 +50,6 @@ const ReviewPage = lazy(async () => ({ default: (await import("./presentation/pa
 // i18n plumbing of issue 04; the t() keys are string literals so the
 // extraction gate can see them, and a probe failure stays exposed as a
 // stable HealthErrorCode in the data attribute and as an error toast.
-
-/**
- * The workshop corpus, assembled once at module scope: the shell's
- * build-time data, the same snapshot the server's catalog serves at
- * boot (the public pages of item 38 read it).
- */
-const CORPUS: WorkshopCorpus = assembleWorkshopCorpus();
 
 /** Props of the app shell root. */
 export interface AppProps {
@@ -89,6 +86,7 @@ interface AppShellProps {
 /** Fields of routePage: the route and the shell's own probes' state. */
 interface RoutePageOptions {
   readonly route: Route;
+  readonly corpus: WorkshopCorpus;
   readonly auth: AuthState;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
@@ -99,23 +97,30 @@ interface RoutePageOptions {
 /** The Discover kinds of the route set: the public pages without the shell's own. */
 type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found" | "workshop" | "editor">;
 
+/** Fields of discoverPage: the Discover kind and the assembled corpus. */
+interface DiscoverPageOptions {
+  readonly kind: DiscoverKind;
+  readonly corpus: WorkshopCorpus;
+}
+
 /** The Discover page of one kind: the public pages render the corpus. */
-function discoverPage(kind: DiscoverKind): ReactElement {
+function discoverPage(options: DiscoverPageOptions): ReactElement {
+  const { kind, corpus } = options;
   switch (kind) {
     case "landing":
-      return <LandingPage corpus={CORPUS} />;
+      return <LandingPage corpus={corpus} />;
     case "hierarchy":
-      return <HierarchyPage corpus={CORPUS} />;
+      return <HierarchyPage corpus={corpus} />;
     case "formalisms":
-      return <FormalismsPage corpus={CORPUS} />;
+      return <FormalismsPage corpus={corpus} />;
     case "filiation":
-      return <FiliationPage corpusCount={CORPUS.inventory.counts.layers} />;
+      return <FiliationPage corpusCount={corpus.inventory.counts.layers} />;
     case "tutorial":
-      return <TutorialPage corpus={CORPUS} />;
+      return <TutorialPage corpus={corpus} />;
     case "views":
-      return <ViewsPage corpus={CORPUS} />;
+      return <ViewsPage corpus={corpus} />;
     case "install":
-      return <InstallPage corpusCount={CORPUS.inventory.counts.layers} />;
+      return <InstallPage corpusCount={corpus.inventory.counts.layers} />;
     default: {
       // Exhaustiveness guard over the closed Discover-kind set.
       const exhaustive: never = kind;
@@ -126,23 +131,23 @@ function discoverPage(kind: DiscoverKind): ReactElement {
 
 /** The page of one route: the closed route set renders exactly one page each. */
 function routePage(options: RoutePageOptions): ReactElement {
-  const { route, auth, layers, editorSession, reviewSource, reviewVerdicts } = options;
+  const { route, corpus, auth, layers, editorSession, reviewSource, reviewVerdicts } = options;
   if (route.kind === "formalism") {
-    return <FormalismsPage corpus={CORPUS} layer={route.layer} />;
+    return <FormalismsPage corpus={corpus} layer={route.layer} />;
   }
   if (route.kind === "review") {
     return <ReviewPage auth={auth} source={reviewSource} verdicts={reviewVerdicts} />;
   }
   if (route.kind === "workshop") {
-    return <WorkshopPage auth={auth} corpus={CORPUS} layers={layers} />;
+    return <WorkshopPage auth={auth} corpus={corpus} layers={layers} />;
   }
   if (route.kind === "editor") {
-    return <EditorPage auth={auth} corpus={CORPUS} session={editorSession} />;
+    return <EditorPage auth={auth} corpus={corpus} session={editorSession} />;
   }
   if (route.kind === "not-found") {
     return <NotFoundPage />;
   }
-  return discoverPage(route.kind);
+  return discoverPage({ kind: route.kind, corpus });
 }
 
 /** The shell body: health probe, theme, route and page content. */
@@ -151,6 +156,25 @@ function AppShell(props: AppShellProps): ReactElement {
   const [health, setHealth] = useState<HealthStatus | undefined>(undefined);
   const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
   const { t } = useAppTranslation();
+  const [corpus, setCorpus] = useState<WorkshopCorpus | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void assembleWorkshopCorpus().then(
+      (assembled) => {
+        if (!cancelled) {
+          setCorpus(assembled);
+        }
+      },
+      (error: unknown) => {
+        // The corpus failure is logged as a structured event with the
+        // cause preserved; the shell keeps its honest loading state.
+        logEvent({ level: "ERROR", event: "corpus.assemble.failed", fields: { cause: String(error) } });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [resolved, setResolved] = useState<ResolvedTheme>(props.theme.getResolved());
   // SSR-safe initializer: the static harness render has no window.
   const [currentPath, setCurrentPath] = useState<Pathname>(() => pathname(typeof window === "undefined" ? "/" : window.location.pathname));
@@ -205,11 +229,15 @@ function AppShell(props: AppShellProps): ReactElement {
     <div data-testid="app-shell" data-health={health?.status}>
       <span data-testid="app-health-label">{label}</span>
       <PageShell resolved={resolved} theme={props.theme} auth={auth} activeMenuEntry={menuEntryOf(route)}>
-        {health === undefined ? (
+        {route.kind === "not-found" ? (
+          // The emergency page never waits on a fetch: it renders as soon
+          // as the shell mounts, even when the corpus load failed.
+          <NotFoundPage />
+        ) : health === undefined || corpus === null ? (
           <LoadingState />
         ) : (
           <Suspense fallback={<LoadingState />}>
-            {routePage({ route, auth, layers: props.layers, editorSession: props.editorSession, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })}
+            {routePage({ route, corpus, auth, layers: props.layers, editorSession: props.editorSession, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })}
           </Suspense>
         )}
       </PageShell>
