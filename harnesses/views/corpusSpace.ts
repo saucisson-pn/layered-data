@@ -3,7 +3,6 @@ import { parseLanguage } from "../../src/domain/language/parser.ts";
 import { compileLanguage } from "../../src/domain/language/compiler.ts";
 import { makeSpace } from "../../src/domain/space.ts";
 import type { Space } from "../../src/domain/space.ts";
-import type { RawTree } from "../../src/domain/addresses.ts";
 import assert from "node:assert/strict";
 
 // The shared corpus space of the view harnesses (item 47): the whole
@@ -35,17 +34,25 @@ function corpusFiles(): string[] {
 }
 
 /**
- * Assembles the corpus space once: parse, compile (both through the
- * real chain, a diagnostic a loud failure), then the space kernel.
- * Every view harness reads this same space - one corpus, one chain.
+ * Assembles the corpus space once: every source parsed through the
+ * real chain (a diagnostic a loud failure), then ALL the parsed
+ * layers compiled in ONE call - the citation expansion crosses files
+ * (the dinner cites the template of another file), so a per-file
+ * compile would silently lose the generated members; the assembled
+ * space is the one the specification harness itself builds. Every
+ * view harness reads this same space - one corpus, one chain.
  */
 export function corpusSpace(): Space {
-  const trees: Record<string, RawTree> = {};
-  for (const path of corpusFiles()) {
+  const files = corpusFiles();
+  const layers: ReturnType<typeof parseLanguage>["layers"] = [];
+  for (const path of files) {
     const parsed = parseLanguage({ source: readFileSync(path, "utf8") });
     assert.deepEqual(parsed.diagnostics, [], `the corpus file ${path} must parse clean`);
-    Object.assign(trees, compileLanguage({ layers: parsed.layers }).layers);
+    layers.push(...parsed.layers);
   }
+  assert.ok(layers.length > 0, "expected the corpus to parse to layers");
+  const compiled = compileLanguage({ layers });
+  const trees = compiled.layers;
   assert.ok(Object.keys(trees).length > 0, "expected the corpus to compile to layers");
   return makeSpace(trees);
 }
