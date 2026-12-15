@@ -84,3 +84,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0106](adr-0106-what-is-a-formalism.md) | What a formalism is: one versioned layer named @owner/name, drafts born namespaced, the bare-name space is the kernel's alone (end of built-in shadowing, draft) |
 | [0107](adr-0107-visibility-and-sharing.md) | Visibility and sharing: private by default, one mover act, the 404-not-403 no-leak read rule, cross-user payloads never carry the owner subject (draft) |
 | [0108](adr-0108-formalism-versioning.md) | Formalism versioning: workshop-assigned versions, major pinning in refines, one major per closure, drift policing, frozen-only refinable; the layer-versions records (draft) |
+| [0109](adr-0109-editor-integrations.md) | The editors/ top-level directory: editor integrations as self-contained pure-data extensions, one directory per editor (draft) |
