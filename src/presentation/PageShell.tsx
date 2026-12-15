@@ -20,6 +20,9 @@ import { ThemePicker } from "./ThemePicker.tsx";
 // from the package manifest; like the brand name it is product
 // identity, not translatable copy.
 
+/** The main landmark's id - the skip link's target, one name for both ends (item 42). */
+const MAIN_CONTENT_ID = "main-content";
+
 /** The href of one menu entry. */
 const MENU_HREFS: Readonly<Record<MenuEntry, Pathname>> = {
   hierarchy: pathname("/hierarchy"),
@@ -59,6 +62,10 @@ export function PageShell(props: PageShellProps): ReactElement {
   };
   return (
     <div className="page-shell" data-testid="page-shell">
+      {/* The skip link: the first focusable element, the keyboard user's door past the header (item 42). */}
+      <a href={`#${MAIN_CONTENT_ID}`} className="skip-link">
+        {t("menu.skip")}
+      </a>
       <header className="page-shell__header">
         <a href="/" aria-label={BRAND_NAME}>
           <Logo resolved={props.resolved} />
@@ -78,7 +85,7 @@ export function PageShell(props: PageShellProps): ReactElement {
         <ThemePicker theme={props.theme} />
         <AuthPanel auth={props.auth} />
       </header>
-      <main className="page-shell__main" style={{ maxWidth: PAGE_CONTAINER_MAX_WIDTH_PX }}>
+      <main id={MAIN_CONTENT_ID} className="page-shell__main" style={{ maxWidth: PAGE_CONTAINER_MAX_WIDTH_PX }}>
         {props.children}
       </main>
       <footer className="page-shell__footer" data-testid="page-shell-footer">

@@ -50,6 +50,7 @@
   },
   "menu": {
     "label": "Menu principal",
+    "skip": "Aller au contenu",
     "hierarchy": "Hiérarchie",
     "formalisms": "Formalismes",
     "filiation": "Filiation",
