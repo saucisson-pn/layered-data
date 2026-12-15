@@ -80,6 +80,12 @@ const BARYCENTER_SWEEP_ROUNDS = 3;
 /** The adjacent-swap descent guard: a cap against a pathological non-convergence. */
 const ADJACENT_SWAP_GUARD = 16;
 
+/** The clearance a corridor keeps away from a foreign pill. */
+const CORRIDOR_CLEARANCE = 6;
+
+/** The narrowest possible pill label, probing the minimum pill width as the floor of the available width. */
+const MIN_WIDTH_PROBE_LABEL = "x";
+
 /** Fields of pillWidth. */
 export interface PillWidthOptions {
   readonly label: string;
@@ -311,6 +317,35 @@ function swapImproves(options: { readonly row: LayoutRow; readonly position: num
   return true;
 }
 
+/** The x a vertical corridor may run at: the nearest free position to the desired one. */
+function corridorX(options: { desired: number; pillsByRow: readonly (readonly GraphPill[])[]; crossedRows: readonly number[] }): number {
+  const blocked: Array<{ low: number; high: number }> = [];
+  for (const rowIndex of options.crossedRows) {
+    for (const pill of options.pillsByRow[rowIndex] ?? []) {
+      blocked.push({ low: pill.x - CORRIDOR_CLEARANCE, high: pill.x + pill.width + CORRIDOR_CLEARANCE });
+    }
+  }
+  const free = (x: number): boolean => blocked.every((interval) => x < interval.low || x > interval.high);
+  if (free(options.desired)) {
+    return options.desired;
+  }
+  const candidates: number[] = [];
+  for (const interval of blocked) {
+    candidates.push(interval.low - CORRIDOR_CLEARANCE, interval.high + CORRIDOR_CLEARANCE);
+  }
+  candidates.sort((first, second) => Math.abs(first - options.desired) - Math.abs(second - options.desired) || first - second);
+  for (const candidate of candidates) {
+    if (free(candidate)) {
+      return candidate;
+    }
+  }
+  // Unreachable in practice: the gaps between the pills of a wrapped
+  // row are at least two clearances wide, so a free candidate always
+  // exists; the desired position is the honest fallback and the
+  // routing property test would catch the violation loudly.
+  return options.desired;
+}
+
 /** The pill width of every layer of the inventory. */
 function pillWidthsOf(options: { readonly inventory: WorkshopInventory }): Record<string, number> {
   const widths: Record<string, number> = {};
@@ -373,3 +408,136 @@ function rowYOf(options: RowYOfOptions): number {
   return options.pillsByRow[options.row]?.[0]?.y ?? GRAPH_PAD;
 }
 
+/** Fields of channelBelowOf. */
+interface ChannelBelowOfOptions {
+  readonly pillsByRow: readonly (readonly GraphPill[])[];
+  readonly row: number;
+}
+
+/** The y of the channel below a row. */
+function channelBelowOf(options: ChannelBelowOfOptions): number {
+  return rowYOf({ pillsByRow: options.pillsByRow, row: options.row }) + PILL_HEIGHT + ROW_GAP / 2;
+}
+
+/** The routed points of one edge: same-row dip, downward channel route, or its upward mirror. */
+function routeEdgePoints(options: { readonly edge: { readonly from: string; readonly to: string }; readonly pills: Record<string, GraphPill>; readonly pillsByRow: GraphPill[][] }): GraphPoint[] | null {
+  const source = options.pills[options.edge.from];
+  const target = options.pills[options.edge.to];
+  if (source === undefined || target === undefined) return null;
+  const sourceRow = source.row;
+  const targetRow = target.row;
+  if (targetRow === sourceRow) {
+    // Same row: the route dips into the channel below and comes
+    // back up to the target's bottom edge.
+    const channel = channelBelowOf({ pillsByRow: options.pillsByRow, row: sourceRow });
+    return [
+      { x: source.x + source.width / 2, y: source.y + source.height },
+      { x: source.x + source.width / 2, y: channel },
+      { x: target.x + target.width / 2, y: channel },
+      { x: target.x + target.width / 2, y: target.y + target.height },
+    ];
+  }
+  const downward = targetRow > sourceRow;
+  const fromRow = downward ? sourceRow : targetRow;
+  const toRow = downward ? targetRow : sourceRow;
+  const crossedRows: number[] = [];
+  for (let row = fromRow + 1; row < toRow; row += 1) {
+    crossedRows.push(row);
+  }
+  const corridor = corridorX({ desired: target.x + target.width / 2, pillsByRow: options.pillsByRow, crossedRows });
+  if (downward) {
+    // Downward: out of the source's bottom edge, through the
+    // channel below its row, down a corridor that avoids every
+    // crossed row's pills, along the channel above the target,
+    // and in through the target's top edge.
+    const startChannel = channelBelowOf({ pillsByRow: options.pillsByRow, row: sourceRow });
+    const endChannel = channelBelowOf({ pillsByRow: options.pillsByRow, row: targetRow - 1 });
+    return [
+      { x: source.x + source.width / 2, y: source.y + source.height },
+      { x: source.x + source.width / 2, y: startChannel },
+      { x: corridor, y: startChannel },
+      { x: corridor, y: endChannel },
+      { x: target.x + target.width / 2, y: endChannel },
+      { x: target.x + target.width / 2, y: target.y },
+    ];
+  }
+  // Upward: the mirror - out of the source's top edge, through
+  // the channel above its row, up a corridor, along the channel
+  // below the target, and in through the target's bottom edge.
+  const startChannel = channelBelowOf({ pillsByRow: options.pillsByRow, row: sourceRow - 1 });
+  const endChannel = channelBelowOf({ pillsByRow: options.pillsByRow, row: targetRow });
+  return [
+    { x: source.x + source.width / 2, y: source.y },
+    { x: source.x + source.width / 2, y: startChannel },
+    { x: corridor, y: startChannel },
+    { x: corridor, y: endChannel },
+    { x: target.x + target.width / 2, y: endChannel },
+    { x: target.x + target.width / 2, y: target.y + target.height },
+  ];
+}
+
+/** Every edge routed; an edge whose endpoints are unplaced is skipped. */
+function routeEdges(options: { readonly edges: WorkshopInventory["edges"]; readonly pills: Record<string, GraphPill>; readonly pillsByRow: GraphPill[][] }): GraphEdgeRoute[] {
+  const routes: GraphEdgeRoute[] = [];
+  for (const edge of options.edges) {
+    const points = routeEdgePoints({ edge, pills: options.pills, pillsByRow: options.pillsByRow });
+    if (points === null) continue;
+    routes.push({ kind: edge.kind, from: edge.from, to: edge.to, points });
+  }
+  return routes;
+}
+
+/** The straight-line crossings of the edges' center segments - the layout's rough edges count. */
+function countStraightCrossings(options: { readonly edges: WorkshopInventory["edges"]; readonly pills: Record<string, GraphPill> }): number {
+  const segments = options.edges.map((edge) => {
+    const from = options.pills[edge.from];
+    const to = options.pills[edge.to];
+    return {
+      from: { x: (from?.x ?? 0) + (from?.width ?? 0) / 2, y: (from?.y ?? 0) + (from?.height ?? 0) / 2 },
+      to: { x: (to?.x ?? 0) + (to?.width ?? 0) / 2, y: (to?.y ?? 0) + (to?.height ?? 0) / 2 },
+    };
+  });
+  let count = 0;
+  for (let first = 0; first < segments.length; first += 1) {
+    for (let second = first + 1; second < segments.length; second += 1) {
+      const firstSegment = segments[first];
+      const secondSegment = segments[second];
+      if (firstSegment === undefined || secondSegment === undefined) continue;
+      const intersects = segmentsIntersect({
+        firstFrom: firstSegment.from,
+        firstTo: firstSegment.to,
+        secondFrom: secondSegment.from,
+        secondTo: secondSegment.to,
+      });
+      if (intersects) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * Lays out the whole refinement graph inside the width budget: the
+ * levels wrap (#202), the order minimizes measured crossings (#214),
+ * and every edge is routed through the empty channels with a
+ * corridor that avoids every foreign pill (#360). Deterministic: the
+ * same inventory and width always answer the same geometry.
+ */
+export function layoutRefinementGraph(options: LayoutRefinementGraphOptions): GraphGeometry {
+  const available = Math.max(options.width - 2 * GRAPH_PAD, pillWidth({ label: MIN_WIDTH_PROBE_LABEL }));
+  const widths = pillWidthsOf({ inventory: options.inventory });
+  const rows = buildRows({ inventory: options.inventory, widths, available });
+  const { pills, pillsByRow } = placePills({ rows, widths, available });
+  const routes = routeEdges({ edges: options.inventory.edges, pills, pillsByRow });
+  const lastRow = rows.length - 1;
+  const height = lastRow >= 0 ? rowYOf({ pillsByRow, row: lastRow }) + PILL_HEIGHT + GRAPH_PAD : 2 * GRAPH_PAD;
+  const placedWidth = Object.values(pills).reduce((max, pill) => Math.max(max, pill.x + pill.width), 0);
+  return {
+    width: Math.min(options.width, Math.ceil(placedWidth) + GRAPH_PAD),
+    height: Math.ceil(height),
+    pills: Object.values(pills).sort((first, second) => first.row - second.row || first.x - second.x),
+    routes,
+    crossings: countStraightCrossings({ edges: options.inventory.edges, pills }),
+  };
+}
