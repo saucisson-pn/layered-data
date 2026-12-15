@@ -11,6 +11,7 @@ import { observeAuth } from "./services/auth.ts";
 import type { AuthProbe } from "./services/auth.ts";
 import type { AuthState } from "./models/auth.ts";
 import type { PullRequestsSource, VerdictsPort } from "./services/reviewPanel.ts";
+import type { LanguageController } from "./services/language.ts";
 import { PROBE_FAILED_CODE } from "./models/health.ts";
 import { toastCode } from "./models/toast.ts";
 import type { HealthStatus } from "./models/health.ts";
@@ -45,6 +46,7 @@ const InstallPage = lazy(async () => ({ default: (await import("./presentation/p
 const WorkshopPage = lazy(async () => ({ default: (await import("./presentation/pages/WorkshopPage.tsx")).WorkshopPage }));
 const EditorPage = lazy(async () => ({ default: (await import("./presentation/pages/EditorPage.tsx")).EditorPage }));
 const ReviewPage = lazy(async () => ({ default: (await import("./presentation/pages/ReviewPage.tsx")).ReviewPage }));
+const PreferencesPage = lazy(async () => ({ default: (await import("./presentation/pages/PreferencesPage.tsx")).PreferencesPage }));
 
 // Root component of the app shell. Its copy is localized through the
 // i18n plumbing of issue 04; the t() keys are string literals so the
@@ -59,6 +61,7 @@ export interface AppProps {
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
+  readonly language: LanguageController;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -67,7 +70,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} language={props.language} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -80,6 +83,7 @@ interface AppShellProps {
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
+  readonly language: LanguageController;
   readonly theme: ThemeController;
 }
 
@@ -88,6 +92,8 @@ interface RoutePageOptions {
   readonly route: Route;
   readonly corpus: WorkshopCorpus;
   readonly auth: AuthState;
+  readonly language: LanguageController;
+  readonly theme: ThemeController;
   readonly layers: SharedLayersSource;
   readonly editorSession: ModelEditorSessionPort;
   readonly reviewSource: PullRequestsSource;
@@ -95,7 +101,7 @@ interface RoutePageOptions {
 }
 
 /** The Discover kinds of the route set: the public pages without the shell's own. */
-type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found" | "workshop" | "editor">;
+type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found" | "workshop" | "editor" | "preferences">;
 
 /** Fields of discoverPage: the Discover kind and the assembled corpus. */
 interface DiscoverPageOptions {
@@ -131,12 +137,15 @@ function discoverPage(options: DiscoverPageOptions): ReactElement {
 
 /** The page of one route: the closed route set renders exactly one page each. */
 function routePage(options: RoutePageOptions): ReactElement {
-  const { route, corpus, auth, layers, editorSession, reviewSource, reviewVerdicts } = options;
+  const { route, corpus, auth, language, theme, layers, editorSession, reviewSource, reviewVerdicts } = options;
   if (route.kind === "formalism") {
     return <FormalismsPage corpus={corpus} layer={route.layer} />;
   }
   if (route.kind === "review") {
     return <ReviewPage auth={auth} source={reviewSource} verdicts={reviewVerdicts} />;
+  }
+  if (route.kind === "preferences") {
+    return <PreferencesPage auth={auth} language={language} theme={theme} />;
   }
   if (route.kind === "workshop") {
     return <WorkshopPage auth={auth} corpus={corpus} layers={layers} />;
@@ -237,7 +246,7 @@ function AppShell(props: AppShellProps): ReactElement {
           <LoadingState />
         ) : (
           <Suspense fallback={<LoadingState />}>
-            {routePage({ route, corpus, auth, layers: props.layers, editorSession: props.editorSession, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })}
+            {routePage({ route, corpus, auth, language: props.language, theme: props.theme, layers: props.layers, editorSession: props.editorSession, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })}
           </Suspense>
         )}
       </PageShell>

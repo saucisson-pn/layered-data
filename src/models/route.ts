@@ -13,7 +13,7 @@ export type MenuEntry = "hierarchy" | "formalisms" | "filiation" | "tutorial" | 
 /** Every menu entry, in the menu's stable order. */
 export const MENU_ENTRIES: readonly MenuEntry[] = ["hierarchy", "formalisms", "filiation", "tutorial", "views", "install", "workshop", "editor"];
 
-/** The routes of the app shell (item 38 extends the closed set). */
+/** The routes of the app shell (item 38 extends the closed set; item 46 adds the preferences page of the account). */
 export type Route =
   | { readonly kind: "landing" }
   | { readonly kind: "hierarchy" }
@@ -26,6 +26,7 @@ export type Route =
   | { readonly kind: "workshop" }
   | { readonly kind: "editor" }
   | { readonly kind: "review" }
+  | { readonly kind: "preferences" }
   | { readonly kind: "not-found" };
 
 import { asLayerName } from "../domain/identifiers.ts";
@@ -87,49 +88,40 @@ export function matchRoute(path: Pathname): Route {
       return { kind: "formalism", layer: asLayerName(layer) };
     }
   }
+  if (path === "/preferences") {
+    return { kind: "preferences" };
+  }
   return { kind: "not-found" };
 }
 
-/** The menu kinds: the Discover set plus the single formalism page. */
-type MenuKind = Exclude<Route["kind"], "landing" | "review" | "not-found">;
-
-/** The menu entry of one menu kind: the public pages carry their own entry. */
-function menuEntryOfKind(kind: MenuKind): MenuEntry {
-  switch (kind) {
-    case "hierarchy":
-      return "hierarchy";
-    case "formalisms":
-    case "formalism":
-      return "formalisms";
-    case "filiation":
-      return "filiation";
-    case "tutorial":
-      return "tutorial";
-    case "views":
-      return "views";
-    case "install":
-      return "install";
-    case "workshop":
-      return "workshop";
-    case "editor":
-      return "editor";
-    default: {
-      // Exhaustiveness guard over the closed menu-kind set.
-      const exhaustive: never = kind;
-      throw new Error(`unknown menu route kind: ${String(exhaustive)}`);
-    }
-  }
-}
+/**
+ * The one active menu entry of every route kind, as a Record over the
+ * closed Route union: adding a route kind makes the compiler list this
+ * site (the exhaustiveness guard of the closed set). The public pages
+ * carry their own entry, a formalism address highlights the Formalisms
+ * entry, and the landing, the review panel, the preferences page and
+ * NotFound carry none - no entry is active outside the public pages.
+ */
+const MENU_ENTRY_BY_ROUTE_KIND: Readonly<Record<Route["kind"], MenuEntry | null>> = {
+  landing: null,
+  hierarchy: "hierarchy",
+  formalisms: "formalisms",
+  formalism: "formalisms",
+  filiation: "filiation",
+  tutorial: "tutorial",
+  views: "views",
+  install: "install",
+  workshop: "workshop",
+  editor: "editor",
+  review: null,
+  preferences: null,
+  "not-found": null,
+};
 
 /**
- * The one active menu entry of a route (item 38): the six public
- * pages carry their own entry, a formalism address highlights the
- * Formalisms entry, and the landing, the review panel and NotFound
- * carry none - no entry is active outside the public pages.
+ * The one active menu entry of a route (item 38, item 46 adds the
+ * preferences page): derived, never stored twice.
  */
 export function menuEntryOf(route: Route): MenuEntry | null {
-  if (route.kind === "landing" || route.kind === "review" || route.kind === "not-found") {
-    return null;
-  }
-  return menuEntryOfKind(route.kind);
+  return MENU_ENTRY_BY_ROUTE_KIND[route.kind];
 }

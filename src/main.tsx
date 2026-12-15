@@ -10,6 +10,8 @@ import { createAuthClient } from "./infrastructure/api/authClient.ts";
 import { createPullRequestsSource, createVerdictsClient } from "./infrastructure/api/reviewClient.ts";
 import { createSharedLayersClient } from "./infrastructure/api/layersClient.ts";
 import { createModelEditorClient } from "./infrastructure/api/modelEditorClient.ts";
+import { createI18nSink, createLocalStorageLanguageStore } from "./infrastructure/languageAdapters.ts";
+import { createLanguageController } from "./services/language.ts";
 import {
   SYSTEM_DARK_QUERY,
   applyResolvedTheme,
@@ -29,7 +31,7 @@ import { createToastService } from "./services/toast.ts";
 setLogSink(CONSOLE_SINK);
 const baseUrl = parseBaseUrl(window.location.origin);
 initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
-  .then(() => {
+  .then((instance) => {
     const container = document.getElementById("root");
     if (container === null) {
       throw new Error("missing #root container");
@@ -41,6 +43,12 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     const layers = createSharedLayersClient({ baseUrl });
     const editorSession = createModelEditorClient({ baseUrl });
     const toasts = createToastService();
+    // The language controller of the Preferences page (item 46): the
+    // persisted choice applies at boot, before the first render.
+    const language = createLanguageController({
+      store: createLocalStorageLanguageStore({ storage: window.localStorage }),
+      sink: createI18nSink({ instance }),
+    });
     const theme: ThemeController = createThemeController({
       store: createLocalStorageThemeStore({ storage: window.localStorage }),
       system: createSystemTheme({ media: window.matchMedia(SYSTEM_DARK_QUERY) }),
@@ -52,7 +60,7 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     createRoot(container).render(
       <StrictMode>
         <ErrorBoundary>
-          <App probe={probe} authProbe={authProbe} reviewSource={reviewSource} reviewVerdicts={reviewVerdicts} layers={layers} editorSession={editorSession} theme={theme} toasts={toasts} />
+          <App probe={probe} authProbe={authProbe} reviewSource={reviewSource} reviewVerdicts={reviewVerdicts} layers={layers} editorSession={editorSession} language={language} theme={theme} toasts={toasts} />
         </ErrorBoundary>
       </StrictMode>,
     );
