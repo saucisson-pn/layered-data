@@ -20,7 +20,9 @@
 import { AddressView } from "../domain/addresses.ts";
 import type { Address } from "../domain/addresses.ts";
 import { drawnGlyphsOf, unknownShapesOf } from "../domain/display.ts";
-import type { Glyph } from "../domain/display.ts";
+import type { DisplayFunction, Glyph } from "../domain/display.ts";
+import { resolveDisplayFunction } from "../domain/displayFunctions.ts";
+import type { DisplayBindings } from "../domain/displayFunctions.ts";
 import { asLayerPath, asPathSegment } from "../domain/identifiers.ts";
 import type { LayerName, LayerPath } from "../domain/identifiers.ts";
 import type { Space } from "../domain/space.ts";
@@ -100,7 +102,8 @@ export type ViewVerdict =
   | { readonly kind: "unknown-shape"; readonly lens: string; readonly path: readonly string[]; readonly shape: string }
   | { readonly kind: "missing-position"; readonly member: string }
   | { readonly kind: "dangling-edge"; readonly member: string; readonly end: "source" | "target" }
-  | { readonly kind: "label-unresolved"; readonly member: string; readonly field: string };
+  | { readonly kind: "label-unresolved"; readonly member: string; readonly field: string }
+  | { readonly kind: "function-refused"; readonly member: string; readonly field: string; readonly reason: "unresolved-param" | "syntax" | "division" | "overflow" | "not-textual" };
 
 /** The drawing of one view: the bound model (null when the view binds
  * none), the bound lens (same), the nodes, the edges, and the explicit
@@ -124,6 +127,111 @@ export interface ViewDrawingOfOptions {
 /** The line glyph: the edge genre, carrying its curve and its arrow. */
 type LineGlyph = Extract<Glyph, { readonly shape: "line" }>;
 
+/** The display functions resolved per drawn node (item 52,
+ * ADR-0112): each glyph field kept as a `__fn` datum is evaluated
+ * against the node's own fields, read through the space - the
+ * numeric fields (r, curve, ports) take the number, the label
+ * stringifies it, the textual fields (fill, stroke, d, arrow)
+ * refuse (the grammar is numeric, ADR-0112). Every refusal is a
+ * function-refused verdict with the field and the reason - never a
+ * throw (the evaluator is total), never a silent default. The
+ * returned glyphs carry PLAIN values: the canvas never sees a
+ * function. */
+function resolvedGlyphsOf(options: {
+  readonly space: Space;
+  readonly layer: LayerName;
+  readonly path: LayerPath;
+  readonly member: string;
+  readonly glyphs: readonly Glyph[];
+  readonly verdicts: ViewVerdict[];
+}): { readonly glyphs: readonly Glyph[]; readonly functionLabel: string | null } {
+  // The label a RESOLVED function produced - kept apart from the
+  // lens's plain-string declarations (those name fields, these are
+  // already text), so the two paths never read each other's data.
+  let functionLabel: string | null = null;
+  const bindingsOf = (fn: DisplayFunction): DisplayBindings => {
+    const bindings: Record<string, number> = {};
+    for (const param of fn.params) {
+      const value = options.space.read({ layer: options.layer, path: options.path, key: param });
+      if (typeof value === "number" && Number.isFinite(value)) {
+        bindings[param] = value;
+      }
+    }
+    return bindings;
+  };
+  /** Evaluates one function, stating its refusal as a verdict. */
+  const evaluate = (evaluation: { readonly fn: DisplayFunction; readonly field: string }): number | null => {
+    const resolution = resolveDisplayFunction({ params: evaluation.fn.params, code: evaluation.fn.code, bindings: bindingsOf(evaluation.fn) });
+    if ("refused" in resolution) {
+      options.verdicts.push({ kind: "function-refused", member: options.member, field: evaluation.field, reason: resolution.refused.kind });
+      return null;
+    }
+    return resolution.value;
+  };
+  /** A textual field: a function is refused - the grammar is numeric. */
+  const textual = (textualField: { readonly value: string | DisplayFunction | undefined; readonly field: string }): string | undefined => {
+    if (textualField.value === undefined || typeof textualField.value === "string") {
+      return textualField.value;
+    }
+    options.verdicts.push({ kind: "function-refused", member: options.member, field: textualField.field, reason: "not-textual" });
+    return undefined;
+  };
+  /** The label: a resolved function stringifies into the text. */
+  const labelField = (value: string | DisplayFunction | undefined): string | undefined => {
+    if (value === undefined || typeof value === "string") {
+      return value;
+    }
+    const resolved = evaluate({ fn: value, field: "label" });
+    if (resolved === null) {
+      return undefined;
+    }
+    functionLabel = String(resolved);
+    return functionLabel;
+  };
+  /** A numeric field: the function's number, a refusal undefined. */
+  const numericField = (numericReading: { readonly value: number | DisplayFunction | undefined; readonly field: string }): number | undefined => {
+    if (numericReading.value === undefined || typeof numericReading.value === "number") {
+      return numericReading.value;
+    }
+    const resolved = evaluate({ fn: numericReading.value, field: numericReading.field });
+    return resolved === null ? undefined : resolved;
+  };
+  const resolved: Glyph[] = options.glyphs.map((glyph): Glyph => {
+    // Locals first: the ternary narrows them, so the optional spreads
+    // stay exact under exactOptionalPropertyTypes.
+    const fill = textual({ value: glyph.fill, field: "fill" });
+    const stroke = textual({ value: glyph.stroke, field: "stroke" });
+    const label = labelField(glyph.label);
+    const common = {
+      ...(fill === undefined ? {} : { fill }),
+      ...(stroke === undefined ? {} : { stroke }),
+      ...(label === undefined ? {} : { label }),
+    };
+    if (glyph.shape === "circle") {
+      const r = numericField({ value: glyph.r, field: "r" });
+      return r === undefined ? { ...common, shape: "circle" as const } : { ...common, shape: "circle" as const, r };
+    }
+    if (glyph.shape === "line") {
+      const curve = numericField({ value: glyph.curve, field: "curve" });
+      const ports = numericField({ value: glyph.ports, field: "ports" });
+      const arrow = textual({ value: glyph.arrow, field: "arrow" });
+      return {
+        ...common,
+        shape: "line" as const,
+        ...(arrow === undefined ? {} : { arrow }),
+        ...(ports === undefined ? {} : { ports }),
+        ...(curve === undefined ? {} : { curve }),
+      };
+    }
+    if (glyph.shape === "path") {
+      const d = textual({ value: glyph.d, field: "d" });
+      return d === undefined ? { ...common, shape: "path" as const } : { ...common, shape: "path" as const, d };
+    }
+    return { ...common, shape: glyph.shape };
+  });
+  return { glyphs: resolved, functionLabel };
+}
+
 /** Is this glyph the edge genre? */
 function isLineGlyph(glyph: Glyph): glyph is LineGlyph {
   return glyph.shape === "line";
@@ -133,8 +241,7 @@ function isLineGlyph(glyph: Glyph): glyph is LineGlyph {
  * when the lens declares no label), and the field the lens declared
  * when it did NOT resolve (null when it did or none was declared) -
  * the drawing states the unresolved field as its own verdict, never
- * as a silence. A display-function label is not resolved here (item
- * 52 owns it) - it declares, but resolves to nothing yet. */
+ * as a silence. */
 interface DeclaredLabel {
   readonly text: string | null;
   readonly unresolvedField: string | null;
@@ -244,15 +351,23 @@ function dressedMemberOf(options: {
   if (drawn === null) {
     return null;
   }
-  const line = drawn.glyphs.find(isLineGlyph) ?? null;
-  const position = line === null ? memberPositionOf({ space: options.space, sources: [options.view, options.model], key: options.memberKey }) : null;
   const verdicts: ViewVerdict[] = [];
+  // The lens's plain-string label declarations name FIELDS - they are
+  // read on the raw glyphs (a resolved function's label is already
+  // text, never a field name). Then the display functions resolve per
+  // node (item 52, ADR-0112): the canvas, the label and the edge
+  // classification all see plain values, and the refusals are stated
+  // as verdicts.
+  const declared = declaredLabelOf({ space: options.space, glyphs: drawn.glyphs, layer: options.container.layer, path: options.memberPath });
+  const resolution = resolvedGlyphsOf({ space: options.space, layer: options.container.layer, path: options.memberPath, member: options.memberKey, glyphs: drawn.glyphs, verdicts });
+  const glyphs = resolution.glyphs;
+  const line = glyphs.find(isLineGlyph) ?? null;
+  const position = line === null ? memberPositionOf({ space: options.space, sources: [options.view, options.model], key: options.memberKey }) : null;
   if (line === null && position === null) {
     verdicts.push({ kind: "missing-position", member: options.memberKey });
   }
-  const label = declaredLabelOf({ space: options.space, glyphs: drawn.glyphs, layer: options.container.layer, path: options.memberPath });
-  if (label.unresolvedField !== null) {
-    verdicts.push({ kind: "label-unresolved", member: options.memberKey, field: label.unresolvedField });
+  if (declared.unresolvedField !== null && resolution.functionLabel === null) {
+    verdicts.push({ kind: "label-unresolved", member: options.memberKey, field: declared.unresolvedField });
   }
   return {
     member: {
@@ -260,11 +375,11 @@ function dressedMemberOf(options: {
       key: options.memberKey,
       layer: options.container.layer,
       path: options.memberPath,
-      glyphs: drawn.glyphs,
+      glyphs,
       line,
       position,
       size: sizeOf({ space: options.space, sources: [options.view, options.model], key: options.memberKey }),
-      label: label.text,
+      label: resolution.functionLabel !== null ? resolution.functionLabel : declared.text,
     },
     verdicts,
   };

@@ -164,6 +164,21 @@ function VerdictText(props: { readonly verdict: ViewVerdict }): ReactElement {
   if (verdict.kind === "label-unresolved") {
     return <>{t("views.verdict.label-unresolved", { member: verdict.member, field: verdict.field })}</>;
   }
+  if (verdict.kind === "function-refused") {
+    // The reasons are literal t() calls - a computed key would be
+    // invisible to the i18n extraction gate.
+    let reason = t("views.verdict.reason.syntax");
+    if (verdict.reason === "unresolved-param") {
+      reason = t("views.verdict.reason.unresolved-param");
+    } else if (verdict.reason === "division") {
+      reason = t("views.verdict.reason.division");
+    } else if (verdict.reason === "overflow") {
+      reason = t("views.verdict.reason.overflow");
+    } else if (verdict.reason === "not-textual") {
+      reason = t("views.verdict.reason.not-textual");
+    }
+    return <>{t("views.verdict.function-refused", { member: verdict.member, field: verdict.field, reason })}</>;
+  }
   // The two ends are literal t() calls - a ternary's computed key
   // would be invisible to the i18n extraction gate.
   if (verdict.end === "source") {

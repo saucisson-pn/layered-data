@@ -149,6 +149,14 @@
       "dangling-edge": {
         "source": "{{member}} pend : sa source ne se résout pas vers un nœud dessiné.",
         "target": "{{member}} pend : sa cible ne se résout pas vers un nœud dessiné."
+      },
+      "function-refused": "La lentille calcule {{field}} pour {{member}} - {{reason}}.",
+      "reason": {
+        "unresolved-param": "une valeur que le nœud ne porte pas",
+        "syntax": "l'expression ne se lit pas",
+        "division": "une division par zéro",
+        "overflow": "l'arithmétique déborde des nombres finis",
+        "not-textual": "le champ est textuel et la grammaire est numérique"
       }
     }
   },
