@@ -113,7 +113,7 @@ void describe("the curve geometry (item 48)", () => {
  * `a1 refines @wb1/specification/left_type` idiom), and the lens's
  * display nodes pose the templates over the same scheme's types. */
 function parametricSpace(): Space {
-  return makeSpace({
+  return makeSpace({ trees: {
     "view-scheme": { refines: [new LayerReference({ layer: asLayerName("record") })] },
     record: {},
     scheme: {
@@ -175,7 +175,7 @@ function parametricSpace(): Space {
         mark: { x: 20, y: 30 },
       },
     },
-  });
+  } });
 }
 
 void describe("the parametric vocabulary (item 48)", () => {

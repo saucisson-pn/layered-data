@@ -86,7 +86,7 @@ void describe("the dinner's polar chain over the corpus (item 49)", () => {
 void describe("the geometry reader on synthetic data (item 49)", () => {
   /** A minimal space over the positions and sizes schemes' own shapes. */
   function geometrySpace(): Space {
-    return makeSpace({
+    return makeSpace({ trees: {
       scheme: {
         specification: {
           position_type: {},
@@ -109,7 +109,7 @@ void describe("the geometry reader on synthetic data (item 49)", () => {
           relativeGrid: { refines: [new PathReference({ anchor: asLayerName("model"), path: asLayerPath(["specification", "size_type"]) })], angle: 90 },
         },
       },
-    });
+    } });
   }
 
   void it("reads the grid, the pole and the relative chains as the schemes pose them", () => {

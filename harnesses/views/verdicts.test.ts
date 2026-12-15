@@ -45,7 +45,7 @@ void describe("the corpus's own verdicts (item 51)", () => {
 
 /** Builds the deliberately sinful view: every verdict kind committed at once. */
 function sinfulSpace(): Space {
-  return makeSpace({
+  return makeSpace({ trees: {
     "view-scheme": { refines: [new LayerReference({ layer: asLayerName("record") })] },
     record: {},
     scheme: {
@@ -112,7 +112,7 @@ function sinfulSpace(): Space {
         uno: { x: 0, y: 0 },
       },
     },
-  });
+  } });
 }
 
 void describe("the verdict kinds on a deliberately sinful view (item 51)", () => {

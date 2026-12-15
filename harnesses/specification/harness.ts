@@ -850,7 +850,7 @@ const obligations: Obligation[] = [
         "",
         "layer ac refines @aa then @ab",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O1: the closure of a scalar member is empty",
         actual: closureList({ space: space, layer: "ac", segments: ["box", "one"] }),
@@ -886,7 +886,7 @@ const obligations: Obligation[] = [
         "  extend places",
         "    size = 3",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O2: the closure runs from the own node to the generic chain",
         actual: closureList({ space: space, layer: "dc", segments: ["places"] }),
@@ -904,7 +904,7 @@ const obligations: Obligation[] = [
       // The miniature diamond of the re-rooting section: the
       // re-rooted edge_type of the reading layer precedes the
       // generic one in the closure.
-      const diamond = domain.makeSpace(assemble([
+      const diamond = domain.makeSpace({ trees: assemble([
         "layer da1",
         "  edge_type",
         "    weight = 1",
@@ -920,7 +920,7 @@ const obligations: Obligation[] = [
         "layer da3 refines @da2",
         "  extend edge_type",
         "    override weight = 5",
-      ].join("\n")));
+      ].join("\n")) });
       const closure = closureList({ space: diamond, layer: "da3", segments: ["arcs", "a1"] });
       const ownEdge = closure.findIndex((entry) => entry[0] === "da3" && entry[1].join("/") === "edge_type");
       const inheritedEdge = closure.findIndex((entry) => entry[0] === "da2" && entry[1].join("/") === "edge_type");
@@ -947,7 +947,7 @@ const obligations: Obligation[] = [
         "layer u3 refines @u2",
         "  bundle refines @u3/items",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O3: a source reached by several routes appears once",
         actual: closureList({ space: space, layer: "u3", segments: ["bundle"] }),
@@ -965,7 +965,7 @@ const obligations: Obligation[] = [
       // The double route: a designation that normalizes to a
       // source the union shadow already pushed - the pushed target
       // stays unique.
-      const double = domain.makeSpace(assemble([
+      const double = domain.makeSpace({ trees: assemble([
         "layer w1",
         "  items",
         "    a = 1",
@@ -979,7 +979,7 @@ const obligations: Obligation[] = [
         "",
         "layer w4 refines @w3",
         "  double refines @w4/bundle then @w4/items",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "O3: a source reached by designation and by shadow appears once",
         actual: closureList({ space: double, layer: "w4", segments: ["double"] }),
@@ -1011,7 +1011,7 @@ const obligations: Obligation[] = [
         "  e2",
         "    c = 1",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O4: an inherited member carrying entries stays bare",
         actual: closureList({ space: space, layer: "q2", segments: ["box", "inner"] }),
@@ -1048,7 +1048,7 @@ const obligations: Obligation[] = [
       let detail = "";
       let space: Space | null = null;
       try {
-        space = domain.makeSpace(assemble(source));
+        space = domain.makeSpace({ trees: assemble(source) });
         closureList({ space: space, layer: "ca", segments: [] });
         closureList({ space: space, layer: "cb", segments: [] });
       } catch (error) {
@@ -1083,14 +1083,14 @@ const obligations: Obligation[] = [
       // Late binding: a reference resolves at read time, in the
       // reading layer; the origin layer without the anchor leaves
       // it unresolved, recorded, never fatal.
-      const late = domain.makeSpace(assemble([
+      const late = domain.makeSpace({ trees: assemble([
         "layer lroot",
         "  point = @lchild/missing",
         "",
         "layer lchild refines @lroot",
         "  extend missing",
         "    found = 9",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "O6: the reading layer resolves the chain member's reference",
         actual: readPlain({ space: late, layer: "lchild", segments: [], key: "point" }).value,
@@ -1104,7 +1104,7 @@ const obligations: Obligation[] = [
       // The deepest anchor of the holder wins: `child` names a node
       // two prefixes deep AND a layer of the chain - the deepest
       // prefix is the reading position, the root would miss qq.
-      const deep = domain.makeSpace(assemble([
+      const deep = domain.makeSpace({ trees: assemble([
         "layer o6a",
         "  deep",
         "    child",
@@ -1117,7 +1117,7 @@ const obligations: Obligation[] = [
         "    child",
         "      qq = 7",
         "      point = @child/qq",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "O6: the deepest prefix of the holder resolves first",
         actual: readPlain({ space: deep, layer: "o6b", segments: ["deep", "child"], key: "point" }).value,
@@ -1140,7 +1140,7 @@ const obligations: Obligation[] = [
         "",
         "layer ac refines @aa then @ab",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O7: the layer names of the chain, in order",
         actual: anchorList({ space: space, layer: "ac", segments: [] }),
@@ -1151,7 +1151,7 @@ const obligations: Obligation[] = [
         actual: anchorList({ space: space, layer: "ac", segments: ["box"] }),
         expected: ["box"],
       });
-      const union = domain.makeSpace(assemble([
+      const union = domain.makeSpace({ trees: assemble([
         "layer u1",
         "  items",
         "    a = 1",
@@ -1162,7 +1162,7 @@ const obligations: Obligation[] = [
         "",
         "layer u3 refines @u2",
         "  bundle refines @u3/items",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "O7: the union's anchor list deduplicates the shadow",
         actual: anchorList({ space: union, layer: "u3", segments: ["bundle"] }),
@@ -1181,7 +1181,7 @@ const obligations: Obligation[] = [
         "",
         "layer tb refines @ta",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       const transparent = readPlain({ space: space, layer: "tb", segments: [], key: "slot" });
       kit.equal({ name: "O8: the abstract slot stays silent", actual: transparent.value, expected: null });
       kit.equal({
@@ -1224,7 +1224,7 @@ const obligations: Obligation[] = [
         "layer u5 refines @u1 then @u4",
         "  bundle refines @u5/items then @u5/box",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O10: the designated view carries its whole chain (shadow)",
         actual: closureList({ space: space, layer: "u3", segments: ["bundle"] }),
@@ -1263,19 +1263,19 @@ const obligations: Obligation[] = [
         "  extend places",
         "    size = 3",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O11: the members of every source, in closure order",
         actual: keyList({ space: space, layer: "dc", segments: ["places"] }),
         expected: ["size", "color"],
       });
-      const slots = domain.makeSpace(assemble([
+      const slots = domain.makeSpace({ trees: assemble([
         "layer ta",
         "  abstract slot",
         "  value = 1",
         "",
         "layer tb refines @ta",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "O11: a null declaration stays enumerated (the abstract slot)",
         actual: keyList({ space: slots, layer: "tb", segments: [] }),
@@ -1288,7 +1288,7 @@ const obligations: Obligation[] = [
     title: "the desugaring copy is idempotent",
     run: ({ kit, domain }) => {
       const trees = dzTrees();
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       domain.desugaring.desugarSpace(space);
       kit.equal({
         name: "O12: the implicits of the root land on its children",
@@ -1307,7 +1307,7 @@ const obligations: Obligation[] = [
         },
       });
       const snapshot = snapshotTrees(trees);
-      domain.desugaring.desugarSpace(domain.makeSpace(trees));
+      domain.desugaring.desugarSpace(domain.makeSpace({ trees: trees }));
       kit.equal({
         name: "O12: a second pass copies nothing new",
         actual: snapshotTrees(trees),
@@ -1320,7 +1320,7 @@ const obligations: Obligation[] = [
     title: "the desugaring pass runs in topological order",
     run: ({ kit, domain }) => {
       const trees = dzTrees();
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O13: the layer order runs the sources first",
         actual: domain.desugaring.layerOrder(trees),
@@ -1335,7 +1335,7 @@ const obligations: Obligation[] = [
       // The order is load-bearing, measured: the same trees driven
       // in the reversed order leave the grandchild bare.
       const wrong = dzTrees();
-      const wrongSpace = domain.makeSpace(wrong);
+      const wrongSpace = domain.makeSpace({ trees: wrong });
       for (const layer of [...domain.desugaring.layerOrder(wrong)].reverse()) {
         domain.desugaring.desugarLayer({ space: wrongSpace, layer });
       }
@@ -1362,7 +1362,7 @@ const obligations: Obligation[] = [
         "layer u3 refines @u2",
         "  bundle refines @u3/items",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "O14: the designated node normalizes to its first concrete source",
         actual: closureList({ space: space, layer: "u3", segments: ["bundle"] }),
@@ -1391,7 +1391,7 @@ const obligations: Obligation[] = [
         "  extend node",
         "    x = 1",
       ].join("\n");
-      const space = domain.makeSpace(assemble(source));
+      const space = domain.makeSpace({ trees: assemble(source) });
       closureList({ space: space, layer: "ca", segments: [] });
       kit.isTrue({
         name: "O16: the guarded cycle left the journal empty",
@@ -1400,14 +1400,14 @@ const obligations: Obligation[] = [
       });
       // The cycle of three chained nodes: the guard fires, the
       // results stay unmemorized.
-      const ring = domain.makeSpace(assemble([
+      const ring = domain.makeSpace({ trees: assemble([
         "layer xa refines @xb",
         "  hub refines @xb/n1",
         "",
         "layer xb refines @xa",
         "  n1 refines @xb/deep",
         "  deep refines @xa/hub",
-      ].join("\n")));
+      ].join("\n")) });
       closureList({ space: ring, layer: "xa", segments: ["hub"] });
       kit.isTrue({
         name: "O16: the guarded node cycle left the journal empty too",
@@ -1431,7 +1431,7 @@ const obligations: Obligation[] = [
         "  extend node",
         "    x = 1",
       ].join("\n");
-      const spaceA = domain.makeSpace(assemble(source));
+      const spaceA = domain.makeSpace({ trees: assemble(source) });
       closureList({ space: spaceA, layer: "ca", segments: [] });
       kit.isTrue({
         name: "O17: a cycle walk memorizes nothing",
@@ -1440,10 +1440,10 @@ const obligations: Obligation[] = [
       });
       // The observed results never depend on call order (C8): two
       // fresh spaces walked in opposite orders answer the same.
-      const spaceB = domain.makeSpace(assemble(source));
+      const spaceB = domain.makeSpace({ trees: assemble(source) });
       closureList({ space: spaceB, layer: "cb", segments: [] });
       closureList({ space: spaceB, layer: "ca", segments: [] });
-      const spaceC = domain.makeSpace(assemble(source));
+      const spaceC = domain.makeSpace({ trees: assemble(source) });
       closureList({ space: spaceC, layer: "ca", segments: [] });
       closureList({ space: spaceC, layer: "cb", segments: [] });
       kit.equal({
@@ -1471,7 +1471,7 @@ const obligations: Obligation[] = [
         "  vertices refines @mchild/places/spec/vtype",
         "    name = \"v\"",
       ].join("\n");
-      const space = domain.makeSpace(assemble(source));
+      const space = domain.makeSpace({ trees: assemble(source) });
       kit.equal({
         name: "O18: the chained member reads through the walked path",
         actual: readPlain({ space: space, layer: "mchild", segments: ["vertices"], key: "color" }).value,
@@ -1494,7 +1494,7 @@ const obligations: Obligation[] = [
       // FIRST (its memo is warm), then the composed entry reads it
       // back - the composition inherits the dependencies of the
       // memo entry it consults, or its own memo is blind.
-      const warm = domain.makeSpace(assemble(source));
+      const warm = domain.makeSpace({ trees: assemble(source) });
       kit.equal({
         name: "O18: the designated node reads on its own first",
         actual: readPlain({ space: warm, layer: "mchild", segments: ["places", "spec", "vtype"], key: "color" }).value,
@@ -1518,7 +1518,7 @@ const obligations: Obligation[] = [
       // without it the observer's memo is blind to the cycle's
       // reads, and no re-lecture ever compensates (there is no memo
       // of a tainted frame to hit).
-      const cyclic = domain.makeSpace(assemble([
+      const cyclic = domain.makeSpace({ trees: assemble([
         "layer oa",
         "  deep",
         "    x = 1",
@@ -1529,7 +1529,7 @@ const obligations: Obligation[] = [
         "",
         "layer oc refines @ob",
         "  obs refines @ob/cyc1",
-      ].join("\n")));
+      ].join("\n")) });
       const observed = closureList({ space: cyclic, layer: "oc", segments: ["obs"] });
       kit.isTrue({
         name: "O18: the cycle observer reads the guarded members",
@@ -1563,7 +1563,7 @@ const obligations: Obligation[] = [
         "  vertices refines @mchild/places/spec/vtype",
         "    name = \"v\"",
       ].join("\n");
-      const space = domain.makeSpace(assemble(source));
+      const space = domain.makeSpace({ trees: assemble(source) });
       kit.equal({
         name: "C7: the chained member reads through the walked path",
         actual: readPlain({ space: space, layer: "mchild", segments: ["vertices"], key: "color" }).value,
@@ -1600,7 +1600,7 @@ const obligations: Obligation[] = [
       // that depends on the layer dies, the entries of the other
       // layers survive. The empty-path branch of the covering test,
       // measured (review of PR #97).
-      const rooted = domain.makeSpace(assemble([
+      const rooted = domain.makeSpace({ trees: assemble([
         "layer rbase",
         "  shared",
         "    size = 1",
@@ -1610,7 +1610,7 @@ const obligations: Obligation[] = [
         "layer reuser refines @rbase",
         "  taken refines @rbase/shared",
         "    size = 3",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "C7: the root write protocol - the reads before any event",
         actual: [readPlain({ space: rooted, layer: "reuser", segments: ["taken"], key: "size" }).value, readPlain({ space: rooted, layer: "rother", segments: ["own"], key: "size" }).value],
@@ -1662,7 +1662,7 @@ const obligations: Obligation[] = [
         "layer u5 refines @u1 then @u4",
         "  bundle refines @u5/items then @u5/box",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "T1: two incomparable providers - the declared order reads the first",
         actual: readPlain({ space: space, layer: "u5", segments: ["bundle"], key: "a" }).value,
@@ -1673,7 +1673,7 @@ const obligations: Obligation[] = [
         actual: readPlain({ space: space, layer: "u5", segments: ["bundle"], key: "a" }).statuses,
         expected: ["absent", "provides"],
       });
-      const chain = domain.makeSpace(assemble([
+      const chain = domain.makeSpace({ trees: assemble([
         "layer da",
         "  places",
         "    size = 1",
@@ -1685,7 +1685,7 @@ const obligations: Obligation[] = [
         "layer dc refines @db",
         "  extend places",
         "    size = 3",
-      ].join("\n")));
+      ].join("\n")) });
       kit.equal({
         name: "T1: the comparable chain reads the most specific first",
         actual: readPlain({ space: chain, layer: "dc", segments: ["places"], key: "size" }).value,
@@ -1714,7 +1714,7 @@ const obligations: Obligation[] = [
         "  places",
         "    size = 99",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "T2: an unrelated layer of the space never enters the closure",
         actual: closureList({ space: space, layer: "t2c", segments: ["places"] }),
@@ -1742,13 +1742,13 @@ const obligations: Obligation[] = [
         "",
         "layer tb refines @ta",
       ].join("\n"));
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       kit.equal({
         name: "T3: a null declaration stays enumerated - the abstract slot",
         actual: keyList({ space: space, layer: "tb", segments: [] }),
         expected: ["slot", "value"],
       });
-      const chain = domain.makeSpace(assemble([
+      const chain = domain.makeSpace({ trees: assemble([
         "layer da",
         "  places",
         "    size = 1",
@@ -1756,9 +1756,9 @@ const obligations: Obligation[] = [
         "layer db refines @da",
         "  extend places",
         "    color = \"red\"",
-      ].join("\n")));
+      ].join("\n")) });
       const before = keyList({ space: chain, layer: "db", segments: ["places"] });
-      const grown = domain.makeSpace(assemble([
+      const grown = domain.makeSpace({ trees: assemble([
         "layer da",
         "  places",
         "    size = 1",
@@ -1770,7 +1770,7 @@ const obligations: Obligation[] = [
         "layer dc refines @db",
         "  extend places",
         "    size = 3",
-      ].join("\n")));
+      ].join("\n")) });
       const after = keyList({ space: grown, layer: "db", segments: ["places"] });
       kit.isTrue({
         name: "T3: growing the stack never removes keys",
@@ -1784,7 +1784,7 @@ const obligations: Obligation[] = [
     title: "a label has one semantics per registry; an unknown label never breaks the execution",
     run: ({ kit, domain }) => {
       // Silent: the execution meets an unknown label and withdraws.
-      const space = domain.makeSpace({ oa: { checks: ["bogus"] } });
+      const space = domain.makeSpace({ trees: { oa: { checks: ["bogus"] } } });
       kit.equal({
         name: "O15: an unknown label never errors",
         actual: domain.checks.runChecks({ space, layer: asLayerName("oa") }),
@@ -1829,7 +1829,7 @@ const obligations: Obligation[] = [
         },
       };
       const reposed = domain.validation.validateSpace({
-        space: domain.makeSpace(trees),
+        space: domain.makeSpace({ trees: trees }),
         layerNames: [asLayerName("ob-def"), asLayerName("ob-rediv"), asLayerName("ob-same")],
       });
       kit.equal({
@@ -1882,7 +1882,7 @@ const obligations: Obligation[] = [
         vd: { checks: ["oriented"] },
         ve: { refines: [new LayerReference({ layer: asLayerName("vd") })] },
       };
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       const names = ["va", "vb", "vc", "vd", "ve"].map(asLayerName);
       const inventory = domain.checks.vacantChecksOf({
         space,
@@ -1950,11 +1950,11 @@ const obligations: Obligation[] = [
     id: "V2",
     title: "an instance-level slot bound at a root is dead for every descending reading layer",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace({
+      const space = domain.makeSpace({ trees: {
         ...registryTrees(),
         da: { bindings: { "end-source": "src" } },
         db: { refines: [new LayerReference({ layer: asLayerName("da") })], checks: ["oriented"] },
-      });
+      } });
       const outcome = domain.validation.validateSpace({
         space,
         layerNames: [asLayerName("da"), asLayerName("db")],
@@ -1987,7 +1987,7 @@ const obligations: Obligation[] = [
     id: "V3",
     title: "an embedded test replays at its layer, never at the layers that inherit it",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace({
+      const space = domain.makeSpace({ trees: {
         ta: {
           tests: {
             "a/one": 1,
@@ -2011,7 +2011,7 @@ const obligations: Obligation[] = [
         },
         tb: {},
         tc: { refines: [new LayerReference({ layer: asLayerName("ta") })] },
-      });
+      } });
       const violated = ({ address, expected, read }: { address: string; expected: string; read: string }) => ({
         kind: "expectation-violated",
         fact: {
@@ -2066,7 +2066,7 @@ const obligations: Obligation[] = [
     id: "V4",
     title: "an unreadable couple is a verdict, never a silence",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace({
+      const space = domain.makeSpace({ trees: {
         ua: { "check-definitions": { lv: { level: "instance", condition: null, judgments: [] } } },
         ub: {
           "check-definitions": {
@@ -2095,7 +2095,7 @@ const obligations: Obligation[] = [
             },
           },
         },
-      });
+      } });
       const outcome = domain.validation.validateSpace({
         space,
         layerNames: ["ua", "ub", "uc", "ud"].map(asLayerName),
@@ -2136,7 +2136,7 @@ const obligations: Obligation[] = [
       // A space without the registry reads an empty registry: the
       // existence of a contract comes from the data, never from the
       // algorithm table.
-      const bare = domain.makeSpace({ sa: { checks: ["simple"] } });
+      const bare = domain.makeSpace({ trees: { sa: { checks: ["simple"] } } });
       kit.equal({
         name: "S1: a space without the registry layer reads an empty registry",
         actual: domain.checks.registryContractsOf({ space: bare }),
@@ -2162,7 +2162,7 @@ const obligations: Obligation[] = [
       // type level, a dictionary at runtime; the guard spells the
       // narrowing the checker demands.
       const contractsBase = registryTrees()["check-registry"]?.["specification"];
-      const ghost = domain.makeSpace({
+      const ghost = domain.makeSpace({ trees: {
         "check-registry": {
           specification: {
             ...(isDictionary(contractsBase) ? contractsBase : {}),
@@ -2170,7 +2170,7 @@ const obligations: Obligation[] = [
           },
         },
         sb: {},
-      });
+      } });
       kit.equal({
         name: "S1: a contract without an algorithm is the lint's other divergence",
         actual: domain.checks.registryAuditOf({ space: ghost }),
@@ -2178,12 +2178,12 @@ const obligations: Obligation[] = [
       });
       // An unreadable contract record: the divergence names the
       // unreadable field.
-      const unreadable = domain.makeSpace({
+      const unreadable = domain.makeSpace({ trees: {
         "check-registry": {
           specification: { containers: registryContractOf({ level: "root" }), weird: { level: "bogus" } },
         },
         sc: {},
-      });
+      } });
       kit.equal({
         name: "S1: an unreadable contract is a divergence naming the unreadable field",
         actual: domain.checks.registryAuditOf({ space: unreadable }),
@@ -2205,7 +2205,7 @@ const obligations: Obligation[] = [
     id: "F1",
     title: "a sentence that exhausts its budget never judges in silence",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace({
+      const space = domain.makeSpace({ trees: {
         fa: {
           vertices: { v1: {}, v2: {} },
           edges: {
@@ -2222,7 +2222,7 @@ const obligations: Obligation[] = [
             },
           },
         },
-      });
+      } });
       const parsed = domain.formulas.tryParseFormula(
         "forall e1, e2 in edges: forall a1, a2 in e1/arrows: a1/vertex = a2/vertex",
       );
@@ -2246,7 +2246,7 @@ const obligations: Obligation[] = [
       });
       // An ill-formed sentence never judges: the FO walk records the
       // diagnostic, the execution withdraws.
-      const unreadable = domain.makeSpace({
+      const unreadable = domain.makeSpace({ trees: {
         fb: {
           checks: ["bad"],
           "check-definitions": {
@@ -2257,7 +2257,7 @@ const obligations: Obligation[] = [
             },
           },
         },
-      });
+      } });
       kit.equal({
         name: "F1: an ill-formed sentence never judges",
         actual: domain.checks.runChecksFirstOrder({ space: unreadable, layer: asLayerName("fb") }),
@@ -2275,7 +2275,7 @@ const obligations: Obligation[] = [
     title: "the desugaring pass writes what the writer would have written, once",
     run: ({ kit, domain }) => {
       const work = dzTrees();
-      domain.desugaring.desugarSpace(domain.makeSpace(work));
+      domain.desugaring.desugarSpace(domain.makeSpace({ trees: work }));
       // The hand-written counterpart: the same trees with every copy
       // the pass makes pre-written as an explicit refinement.
       const explicit: Record<string, RawTree> = {
@@ -2304,7 +2304,7 @@ const obligations: Obligation[] = [
         expected: snapshotTrees(explicit),
       });
       const snapshot = snapshotTrees(work);
-      domain.desugaring.desugarSpace(domain.makeSpace(work));
+      domain.desugaring.desugarSpace(domain.makeSpace({ trees: work }));
       kit.equal({
         name: "C5: a second pass copies nothing (idempotence, full tree)",
         actual: snapshotTrees(work),
@@ -2315,8 +2315,8 @@ const obligations: Obligation[] = [
       // both measured on fresh spaces, never on the polluted memo.
       kit.equal({
         name: "C5: the desugared space and the hand-written one answer identically",
-        actual: dzAnswersOf(domain.makeSpace(work)),
-        expected: dzAnswersOf(domain.makeSpace(explicit)),
+        actual: dzAnswersOf(domain.makeSpace({ trees: work })),
+        expected: dzAnswersOf(domain.makeSpace({ trees: explicit })),
       });
     },
   },
@@ -2325,7 +2325,7 @@ const obligations: Obligation[] = [
     title: "the two strates of the checks agree, order and format included",
     run: ({ kit, domain }) => {
       const trees = assemble(C6_SOURCE);
-      const space = domain.makeSpace(trees);
+      const space = domain.makeSpace({ trees: trees });
       // The algorithmic strate: exact lines, exact order, exact format.
       kit.equal({
         name: "C6: the set probe's algorithmic errors - repeated vertex, multiple edge, empty edge",
@@ -2448,7 +2448,7 @@ const obligations: Obligation[] = [
       });
       kit.equal({
         name: "C6: a fresh space answers identically",
-        actual: domain.checks.runChecks({ space: domain.makeSpace(assemble(C6_SOURCE)), layer: asLayerName("c6set") }),
+        actual: domain.checks.runChecks({ space: domain.makeSpace({ trees: assemble(C6_SOURCE) }), layer: asLayerName("c6set") }),
         expected: firstAlgorithmic,
       });
       // The message template renders the witnesses in place, through
@@ -2517,7 +2517,7 @@ const obligations: Obligation[] = [
     id: "D1",
     title: "the template of one path: a glyphs block is whole at its nearest source, a single-glyph template merges field by field",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace(assemble(DV_SOURCE));
+      const space = domain.makeSpace({ trees: assemble(DV_SOURCE) });
       // The template of the generic lens: one circle, as written.
       kit.equal({
         name: "D1: the generic lens's template is its own circle",
@@ -2627,7 +2627,7 @@ const obligations: Obligation[] = [
     id: "D2",
     title: "the first winning guard takes the node - the entries walk child-first",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace(assemble(DV_SOURCE));
+      const space = domain.makeSpace({ trees: assemble(DV_SOURCE) });
       // The entries of the guarded child, in walk order: the child's
       // guarded box, the parent's guarded ellipse, the generic
       // unguarded circle - then the same three inherited along the
@@ -2700,7 +2700,7 @@ const obligations: Obligation[] = [
     id: "D3",
     title: "when no guard holds, the most recent guard's fall leaves the node to the unguarded fallback",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace(assemble(DV_SOURCE));
+      const space = domain.makeSpace({ trees: assemble(DV_SOURCE) });
       // mark = 0 fails the child's guard, holds the parent's: the
       // parent's guarded entry dresses the node.
       kit.equal({
@@ -2762,7 +2762,7 @@ const obligations: Obligation[] = [
     id: "D4",
     title: "the fallback is the most specific unguarded entry - order-invariant where specificity decides, the first stays on an incomparable tie",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace(assemble(DV_SOURCE));
+      const space = domain.makeSpace({ trees: assemble(DV_SOURCE) });
       // The special entry covers the generic one (special_type refines
       // thing_type): the special box wins.
       kit.equal({
@@ -2812,7 +2812,7 @@ const obligations: Obligation[] = [
     id: "D5",
     title: "the kernel stays total: absent keys, non-numbers, broken paths, unknown shapes - never a crash, never a silent dress",
     run: ({ kit, domain }) => {
-      const space = domain.makeSpace(assemble(DV_SOURCE));
+      const space = domain.makeSpace({ trees: assemble(DV_SOURCE) });
       // A comparison on a non-number does not hold - not a crash,
       // not a coercion: the fallback dresses the node.
       kit.equal({
@@ -3670,7 +3670,7 @@ if (!fs.existsSync(corpusDirectory)) {
     actual: replaced,
     expected: ["collection", "graph", "record"],
   });
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress({ space: space, address: address }));
   const reads = dump.reduce((total, entry) => total + entry.reads.length, 0);
@@ -3806,7 +3806,7 @@ if (!fs.existsSync(corpusDirectory)) {
       const names = order(Object.keys(trees));
       const permutedTrees: Record<string, RawTree> = {};
       for (const name of names) permutedTrees[name] = trees[name] as RawTree;
-      const permutedSpace = makeSpace(permutedTrees);
+      const permutedSpace = makeSpace({ trees: permutedTrees });
       const permutedDump = addressesOf(permutedTrees).map((address) => dumpAddress({ space: permutedSpace, address: address }));
       kitCorpus.equal({
         name: "corpus: the " + label + " assembly answers identically (O16)",
@@ -4076,10 +4076,10 @@ if (!fs.existsSync(corpusDirectory)) {
         walk(tutorial[name]);
         dependencies.set(name, [...depends].filter((target) => target in tutorial && target !== name));
       }
-      const fullSpace = makeSpace(tutorial);
+      const fullSpace = makeSpace({ trees: tutorial });
       const fullAddresses = addressesOf(tutorial);
       const dumpOf = (subset: Record<string, RawTree>): string =>
-        serializeDump(addressesOf(subset).map((address) => dumpAddress({ space: makeSpace(subset), address })));
+        serializeDump(addressesOf(subset).map((address) => dumpAddress({ space: makeSpace({ trees: subset }), address })));
       const dumpOfShared = (subsetNames: readonly string[]): string =>
         serializeDump(
           fullAddresses
@@ -4124,7 +4124,7 @@ if (!fs.existsSync(corpusDirectory)) {
       for (let count = 1; count <= order.length; count++) {
         const grownTrees: Record<string, RawTree> = {};
         for (const name of order.slice(0, count)) grownTrees[name] = tutorial[name] as RawTree;
-        const grownSpace = makeSpace(grownTrees);
+        const grownSpace = makeSpace({ trees: grownTrees });
         const currentKeys = new Map<string, string[]>();
         for (const address of addressesOf(grownTrees)) {
           const segments = address[1].map((segment) => segment as string);

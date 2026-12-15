@@ -264,13 +264,13 @@ const operations: readonly BenchOperation[] = [
   {
     name: "assemble",
     noun: "layers",
-    run: () => Object.keys(makeSpace(compileCorpus(files)).layers).length,
+    run: () => Object.keys(makeSpace({ trees: compileCorpus(files) }).layers).length,
   },
   {
     name: "closure",
     noun: "addresses",
     run: () => {
-      const space = makeSpace(compileCorpus(files));
+      const space = makeSpace({ trees: compileCorpus(files) });
       const addresses = addressesOf(space.layers);
       let closures = 0;
       for (const [layer, segments] of addresses) {
@@ -283,7 +283,7 @@ const operations: readonly BenchOperation[] = [
     name: "read",
     noun: "reads",
     run: () => {
-      const space = makeSpace(compileCorpus(files));
+      const space = makeSpace({ trees: compileCorpus(files) });
       return readsOf(space, addressesOf(space.layers));
     },
   },
@@ -291,7 +291,7 @@ const operations: readonly BenchOperation[] = [
     name: "desugar",
     noun: "layers",
     run: () => {
-      const space = makeSpace(compileCorpus(files));
+      const space = makeSpace({ trees: compileCorpus(files) });
       desugarSpace(space);
       return Object.keys(space.layers).length;
     },
@@ -302,7 +302,7 @@ const operations: readonly BenchOperation[] = [
     name: "version-closure",
     noun: "closure entries",
     run: () => {
-      const space = makeSpace(compileCorpus(files));
+      const space = makeSpace({ trees: compileCorpus(files) });
       let entries = 0;
       for (const layerName of Object.keys(space.layers)) {
         entries += layerClosurePaths({ space, layer: asLayerName(layerName) }).length;
@@ -316,7 +316,7 @@ const operations: readonly BenchOperation[] = [
     name: "version-conflicts",
     noun: "conflicts",
     run: () => {
-      const space = makeSpace(diamondCorpusTrees());
+      const space = makeSpace({ trees: diamondCorpusTrees() });
       const conflicts = detectVersionConflicts({ space });
       if (conflicts.length !== DIAMOND_MOTIF_COUNT) {
         throw new Error("the conflict detector found " + conflicts.length + " conflicts, expected " + DIAMOND_MOTIF_COUNT);
@@ -330,7 +330,7 @@ const operations: readonly BenchOperation[] = [
     name: "version-cycles",
     noun: "cycles",
     run: () => {
-      const space = makeSpace(cycleCorpusTrees());
+      const space = makeSpace({ trees: cycleCorpusTrees() });
       const cycles = closureMajorCycles({ space, layer: asLayerName("ventry") });
       if (cycles.length !== 1) {
         throw new Error("the cycle detector found " + cycles.length + " cycles, expected 1");
@@ -344,7 +344,7 @@ const operations: readonly BenchOperation[] = [
     name: "version-fingerprint",
     noun: "fingerprints",
     run: () => {
-      const space = makeSpace(diamondCorpusTrees());
+      const space = makeSpace({ trees: diamondCorpusTrees() });
       const names = Object.keys(space.layers).map(asLayerName);
       const measured = measuredFingerprintsOf({ space, layers: names });
       if (Object.keys(measured).length !== names.length) {
@@ -359,7 +359,7 @@ const operations: readonly BenchOperation[] = [
     name: "repin-impact",
     noun: "impact rows",
     run: () => {
-      const space = makeSpace(diamondCorpusTrees());
+      const space = makeSpace({ trees: diamondCorpusTrees() });
       let rows = 0;
       for (let motif = 0; motif < DIAMOND_MOTIF_COUNT; motif++) {
         const root = `vf${motif}`;

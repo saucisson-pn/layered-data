@@ -54,5 +54,5 @@ export function corpusSpace(): Space {
   const compiled = compileLanguage({ layers });
   const trees = compiled.layers;
   assert.ok(Object.keys(trees).length > 0, "expected the corpus to compile to layers");
-  return makeSpace(trees);
+  return makeSpace({ trees: trees });
 }

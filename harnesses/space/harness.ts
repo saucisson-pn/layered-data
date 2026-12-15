@@ -144,7 +144,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  extend places",
     "    size = 3",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   equal({
     name: "closure: the own node, then the refinement chain (O2)",
     actual: closureList({ space: space, layer: "dc", segments: ["places"] }),
@@ -186,7 +186,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "",
     "layer tb refines @ta",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   const transparent = readPlain({ space: space, layer: "tb", segments: [], key: "slot" });
   equal({ name: "read: the abstract slot is transparent, never an answer", actual: transparent.value, expected: null });
   equal({
@@ -217,7 +217,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  extend missing",
     "    found = 9",
   ].join("\n"));
-  const inChain = makeSpace(trees);
+  const inChain = makeSpace({ trees: trees });
   equal({
     name: "late binding: the reading layer resolves the chain member's reference (O6)",
     actual: readPlain({ space: inChain, layer: "lchild", segments: [], key: "point" }).value,
@@ -250,7 +250,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "layer fother",
     "  leaf = 42",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   equal({
     name: "root anchor: a chain layer resolves in the current view - a scalar ends on its value",
     actual: readPlain({ space: space, layer: "fb", segments: ["holder"], key: "chain-scalar" }).value,
@@ -291,7 +291,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  extend edge_type",
     "    override weight = 5",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   equal({
     name: "re-rooting: the inherited arc reads the reading layer's edge_type (4.3)",
     actual: readPlain({ space: space, layer: "da3", segments: ["arcs", "a1"], key: "weight" }).value,
@@ -326,7 +326,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "",
     "layer ac refines @aa then @ab",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   equal({ name: "anchors: the layer names of the chain, in order (O7)", actual: anchorList({ space: space, layer: "ac", segments: [] }), expected: ["ac", "aa", "ab"] });
   equal({ name: "anchors: the last segment of the closure's sources", actual: anchorList({ space: space, layer: "ac", segments: ["box"] }), expected: ["box"] });
   equal({
@@ -360,7 +360,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "layer u5 refines @u1 then @u4",
     "  bundle refines @u5/items then @u5/box",
   ].join("\n"));
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   equal({
     name: "union: the designated view carries its whole chain - the shadow (7)",
     actual: closureList({ space: space, layer: "u3", segments: ["bundle"] }),
@@ -388,7 +388,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  extend node",
     "    x = 1",
   ].join("\n");
-  const spaceA = makeSpace(assemble(source));
+  const spaceA = makeSpace({ trees: assemble(source) });
   equal({
     name: "cycle guard: the layer-level cycle yields its two layers, no more (O5)",
     actual: closureList({ space: spaceA, layer: "ca", segments: [] }),
@@ -406,10 +406,10 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     ok: spaceA.memoSize() === 0,
     detail: "memo size " + spaceA.memoSize(),
   });
-  const spaceB = makeSpace(assemble(source));
+  const spaceB = makeSpace({ trees: assemble(source) });
   closureList({ space: spaceB, layer: "cb", segments: [] });
   closureList({ space: spaceB, layer: "ca", segments: [] });
-  const spaceC = makeSpace(assemble(source));
+  const spaceC = makeSpace({ trees: assemble(source) });
   closureList({ space: spaceC, layer: "ca", segments: [] });
   closureList({ space: spaceC, layer: "cb", segments: [] });
   equal({
@@ -441,7 +441,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  vertices refines @mchild/places/spec/vtype",
     "    name = \"v\"",
   ].join("\n");
-  const space = makeSpace(assemble(source));
+  const space = makeSpace({ trees: assemble(source) });
   equal({
     name: "memo: the chained member reads through the walked path",
     actual: readPlain({ space: space, layer: "mchild", segments: ["vertices"], key: "color" }).value,
@@ -477,7 +477,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
   equal({
     name: "invalidation: the recomputed closure is the old one - the space did not change",
     actual: closureList({ space: space, layer: "mchild", segments: ["vertices"] }),
-    expected: closureList({ space: makeSpace(assemble(source)), layer: "mchild", segments: ["vertices"] }),
+    expected: closureList({ space: makeSpace({ trees: assemble(source) }), layer: "mchild", segments: ["vertices"] }),
   });
   const afterRecompute = space.staleMemoKeys();
   isTrue({
@@ -512,7 +512,7 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     "  taken refines @rbase/shared",
     "    size = 3",
   ].join("\n");
-  const space = makeSpace(assemble(source));
+  const space = makeSpace({ trees: assemble(source) });
   equal({
     name: "invalidation: the root write protocol - the reads before any event",
     actual: [readPlain({ space: space, layer: "reuser", segments: ["taken"], key: "size" }).value, readPlain({ space: space, layer: "rother", segments: ["own"], key: "size" }).value],
@@ -576,8 +576,8 @@ const touchOf = ({ space, layer, segments }: { space: Space; layer: string; segm
     }
     return dump;
   };
-  const forward = makeSpace(assemble(source));
-  const backward = makeSpace(assemble(source));
+  const forward = makeSpace({ trees: assemble(source) });
+  const backward = makeSpace({ trees: assemble(source) });
   equal({
     name: "immutability: the dump never depends on call order (O16)",
     actual: dumpOf(forward),
@@ -725,7 +725,7 @@ if (!fs.existsSync(corpusDirectory)) {
     actual: replaced,
     expected: ["collection", "graph", "record"],
   });
-  const space = makeSpace(trees);
+  const space = makeSpace({ trees: trees });
   const addresses = addressesOf(trees);
   const dump = addresses.map((address) => dumpAddress({ space: space, address: address }));
   const reads = dump.reduce((total, entry) => total + entry.reads.length, 0);
@@ -754,7 +754,7 @@ if (!fs.existsSync(corpusDirectory)) {
 
   // Immutability at corpus scale: a fresh space, the same addresses
   // in reverse order, the identical dump.
-  const reversed = makeSpace(assembleCorpus(corpusDirectory).trees);
+  const reversed = makeSpace({ trees: assembleCorpus(corpusDirectory).trees });
   const reversedDump = [...addresses].reverse().map((address) => dumpAddress({ space: reversed, address: address }));
   equal({
     name: "corpus: the dump of the reverse-order walk is the dump of the forward walk (O16)",

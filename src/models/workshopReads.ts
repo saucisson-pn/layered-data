@@ -276,7 +276,7 @@ export function assembleWorkshopSpace(options: AssembleWorkshopSpaceOptions): As
     }
   }
   return {
-    space: makeSpace(trees),
+    space: makeSpace({ trees: trees }),
     layerNames: Object.keys(trees).sort(),
     sources,
     parseFailures,

@@ -151,7 +151,7 @@ export interface AssembleBuiltinSpaceOptions {
  * makeSpace branding the names, the catalog's order preserved.
  */
 export function assembleBuiltinSpace(options: AssembleBuiltinSpaceOptions): Space {
-  return makeSpace(compileBuiltinTrees({ builtinLayerSources: options.builtinLayerSources }));
+  return makeSpace({ trees: compileBuiltinTrees({ builtinLayerSources: options.builtinLayerSources }) });
 }
 
 /**
@@ -175,7 +175,7 @@ export function assembleFormalismSpace(options: AssembleFormalismSpaceOptions): 
   for (const [name, tree] of Object.entries(compiled.layers)) {
     trees[name] = tree;
   }
-  return makeSpace(trees);
+  return makeSpace({ trees: trees });
 }
 
 /** The outcome of one freeze act. */

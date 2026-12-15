@@ -667,10 +667,10 @@ export class Space {
  * compiler emits the exact raw shape the kernel reads). The layer
  * names are branded here once: this is the parse boundary of the
  * space (rebuild plan item 13). */
-export function makeSpace(layerTrees: Record<string, RawTree>): Space {
+export function makeSpace(options: { readonly trees: Record<string, RawTree> }): Space {
   const layers: Record<string, RawTree> = {};
-  for (const name of Object.keys(layerTrees)) {
-    const tree = layerTrees[name];
+  for (const name of Object.keys(options.trees)) {
+    const tree = options.trees[name];
     if (tree !== undefined) layers[asLayerName(name)] = tree;
   }
   return new Space(layers);
