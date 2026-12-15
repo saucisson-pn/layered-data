@@ -1,20 +1,20 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-// The bundle budget check (item 43): the shipped JavaScript measured
-// against the plan's budget - 400 KB of raw script across the built
-// chunks, gzip reported beside it for honesty. The measurement runs
-// AFTER `npm run build` (the Makefile's node-bundle target, wired into
-// the check-node chain): the check reads the real dist output, it
-// never estimates. Code splitting (the lazy route pages) keeps the
-// entry small and pays each page's cost on visit; the budget covers
-// the SUM, so a split that merely moved weight around cannot pass a
-// fat total. The script is not a .test.ts on purpose: the test chain
-// runs before the build, and a budget check without the build would
-// be a skip, not a measurement.
-
-/** The plan's budget: 400 KB of raw shipped JavaScript. */
-const BUNDLE_BUDGET_BYTES = 400 * 1024;
+// The bundle measurement (item 43, re-ruled by the owner on
+// 2026-12-15): the bundle carries NO size limit - the rule is that
+// ASSETS stay out of the bundle (the corpus .ld sources, the locales,
+// images: emitted as static files via the ?url glob and
+// assetsInlineLimit: 0 in vite.config.ts) while the PROGRAM ships inside
+// it. This check measures the shipped JavaScript for honesty - raw
+// per chunk plus gzip, the totals reported - and refuses a build whose
+// route pages are not split into lazy chunks (a single-chunk build
+// means the split moved nothing). The measurement runs AFTER
+// `npm run build` (the Makefile's node-bundle target, wired into the
+// check-node chain): the check reads the real dist output, it never
+// estimates. The script is not a .test.ts on purpose: the test chain
+// runs before the build, and a measurement without the build would be
+// a skip, not a measurement.
 
 /** The build output directory of vite.config.ts (root "src", outDir "../dist"). */
 const DIST_DIRECTORY = "dist";
@@ -62,10 +62,6 @@ if (chunks.length === 0) {
   // cannot be the whole build once the route pages are lazy chunks.
   if (chunks.length < 2) {
     console.error("bundle-check: a single chunk - the route pages are not split (item 43's lazy imports)");
-    process.exitCode = 1;
-  }
-  if (totalBytes > BUNDLE_BUDGET_BYTES) {
-    console.error(`bundle-check: ${totalBytes} B of shipped JavaScript exceeds the ${BUNDLE_BUDGET_BYTES} B budget`);
     process.exitCode = 1;
   }
 }

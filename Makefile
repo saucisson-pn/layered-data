@@ -94,7 +94,7 @@ node-bench: ## Kernel benchmarks under an exposed collector (issue 17).
 node-build: ## Build the frontend (issue 03).
 	npm run build
 
-node-bundle: ## Measure the built bundle against the 400 KB budget (issue 43).
+node-bundle: ## Measure the built bundle: assets out, program in, lazy chunks pinned (issue 43).
 	node harnesses/frontend/bundle-check.ts
 
 node-end-to-end: ## Run the end-to-end suite against the built app (issue 44).

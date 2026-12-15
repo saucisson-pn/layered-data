@@ -43,14 +43,22 @@ void describe("the code splitting of the route pages (item 43)", () => {
   });
 });
 
-void describe("the measured bundle budget (item 43)", () => {
-  void it("pins the budget the bundle check enforces after the build", () => {
+void describe("the bundle measurement (item 43, re-ruled by the owner 2026-12-15)", () => {
+  void it("pins the rule: no size cap, assets out of the bundle, lazy chunks pinned", () => {
     const check = readFileSync("harnesses/frontend/bundle-check.ts", "utf8");
-    assert.match(check, /BUNDLE_BUDGET_BYTES = 400 \* 1024/, "the budget must stay the plan's 400 KB");
-    // The check refuses both failure modes: a fat total and a
-    // single-chunk build (a split that moved nothing).
-    assert.match(check, /totalBytes > BUNDLE_BUDGET_BYTES/);
+    // The bundle carries no byte budget - the owner re-ruled it: the
+    // program ships inside the bundle, assets stay outside it.
+    assert.doesNotMatch(check, /BUNDLE_BUDGET/, "the bundle check must not carry a size cap");
+    // The check still refuses a single-chunk build (a split that moved
+    // nothing) and still measures the real dist output.
     assert.match(check, /chunks\.length < 2/);
+    assert.match(check, /totalBytes/);
+    // Assets stay out of the shipped JavaScript: the build inlines
+    // nothing (assetsInlineLimit: 0) and the corpus loads as ?url.
+    const viteConfig = readFileSync("vite.config.ts", "utf8");
+    assert.match(viteConfig, /assetsInlineLimit:\s*0/, "no asset may be inlined into the JavaScript");
+    const corpus = readFileSync("src/infrastructure/corpus.ts", "utf8");
+    assert.match(corpus, /\?url/, "the corpus sources must load as static assets, never as inlined script");
   });
 });
 
