@@ -21,6 +21,7 @@ export type HttpErrorCode =
   | "invalid-visibility"
   | "formalism-not-frozen"
   | "invalid-gesture"
+  | "invalid-editor-session"
   | "session-version-conflict"
   | "staging-refused"
   | "unauthorized"
@@ -320,6 +321,25 @@ export class InvalidEditorSessionRecordError extends Error {
   constructor(fields: InvalidEditorSessionRecordFields) {
     super(`invalid editor session record: ${fields.violation}`, { cause: fields.cause });
     this.name = "InvalidEditorSessionRecordError";
+    this.violation = fields.violation;
+  }
+}
+
+/** Fields of an InvalidModelEditorSessionRecordError. */
+export interface InvalidModelEditorSessionRecordFields {
+  readonly payload: unknown;
+  readonly violation: string;
+  readonly cause?: unknown;
+}
+
+/** Thrown when a model-editor-session record fails contract validation at the boundary. */
+export class InvalidModelEditorSessionRecordError extends Error {
+  readonly violation: string;
+
+  /** @param fields named fields: the rejected payload, the violated rule, optional cause */
+  constructor(fields: InvalidModelEditorSessionRecordFields) {
+    super(`invalid model editor session record: ${fields.violation}`, { cause: fields.cause });
+    this.name = "InvalidModelEditorSessionRecordError";
     this.violation = fields.violation;
   }
 }
