@@ -346,6 +346,18 @@ function corridorX(options: { desired: number; pillsByRow: readonly (readonly Gr
   return options.desired;
 }
 
+/** Deduplicates consecutive equal points of a route. */
+function deduplicatePoints(options: { readonly points: readonly GraphPoint[] }): GraphPoint[] {
+  const out: GraphPoint[] = [];
+  for (const point of options.points) {
+    const last = out[out.length - 1];
+    if (last === undefined || last.x !== point.x || last.y !== point.y) {
+      out.push(point);
+    }
+  }
+  return out;
+}
+
 /** The pill width of every layer of the inventory. */
 function pillWidthsOf(options: { readonly inventory: WorkshopInventory }): Record<string, number> {
   const widths: Record<string, number> = {};
@@ -482,7 +494,7 @@ function routeEdges(options: { readonly edges: WorkshopInventory["edges"]; reado
   for (const edge of options.edges) {
     const points = routeEdgePoints({ edge, pills: options.pills, pillsByRow: options.pillsByRow });
     if (points === null) continue;
-    routes.push({ kind: edge.kind, from: edge.from, to: edge.to, points });
+    routes.push({ kind: edge.kind, from: edge.from, to: edge.to, points: deduplicatePoints({ points }) });
   }
   return routes;
 }
@@ -540,4 +552,116 @@ export function layoutRefinementGraph(options: LayoutRefinementGraphOptions): Gr
     routes,
     crossings: countStraightCrossings({ edges: options.inventory.edges, pills }),
   };
+}
+
+/** Fields of the rounded path serialization. */
+export interface RoundedPathOptions {
+  readonly points: readonly GraphPoint[];
+  readonly radius: number;
+}
+
+/**
+ * Serializes a polyline as an SVG path with rounded corners: every
+ * corner becomes a quadratic curve of the given radius, clamped to
+ * half the shorter adjacent segment so the curve never overshoots.
+ */
+export function roundedPathOf(options: RoundedPathOptions): string {
+  const { points, radius } = options;
+  if (points.length === 0) {
+    return "";
+  }
+  const first = points[0];
+  if (first === undefined) {
+    return "";
+  }
+  if (points.length === 1) {
+    return `M ${first.x} ${first.y}`;
+  }
+  let path = `M ${first.x} ${first.y}`;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const previous = points[index - 1];
+    const corner = points[index];
+    const next = points[index + 1];
+    if (previous === undefined || corner === undefined || next === undefined) {
+      continue;
+    }
+    const toCorner = Math.hypot(corner.x - previous.x, corner.y - previous.y);
+    const fromCorner = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const r = Math.min(radius, toCorner / 2, fromCorner / 2);
+    const inX = previous.x + ((corner.x - previous.x) * r) / toCorner;
+    const inY = previous.y + ((corner.y - previous.y) * r) / toCorner;
+    const outX = corner.x + ((next.x - corner.x) * r) / fromCorner;
+    const outY = corner.y + ((next.y - corner.y) * r) / fromCorner;
+    path += ` L ${inX} ${inY} Q ${corner.x} ${corner.y} ${outX} ${outY}`;
+  }
+  const last = points[points.length - 1];
+  if (last !== undefined) {
+    path += ` L ${last.x} ${last.y}`;
+  }
+  return path;
+}
+
+/** Fields of the pill-traversal check, the layout's own property (original #360's d2b). */
+export interface RouteViolationsOptions {
+  readonly geometry: GraphGeometry;
+}
+
+/** One violation of the channel-routing property: an unrouted edge, or a route crossing a foreign pill. */
+export type RouteViolation =
+  | { readonly kind: "unrouted"; readonly from: string; readonly to: string }
+  | { readonly kind: "crossing"; readonly from: string; readonly to: string; readonly pill: string };
+
+/** Whether a point is strictly inside a pill. */
+function pointInsidePill(options: { point: GraphPoint; pill: GraphPill }): boolean {
+  const { point, pill } = options;
+  return point.x > pill.x && point.x < pill.x + pill.width && point.y > pill.y && point.y < pill.y + pill.height;
+}
+
+/**
+ * The violations of the channel-routing property: every edge must
+ * carry a route, and no sampled point of a route may sit strictly
+ * inside a pill that is neither its source nor its target. The
+ * segments are sampled densely - the same check the original's
+ * pages harness ran.
+ */
+export function routeViolationsOf(options: RouteViolationsOptions): readonly RouteViolation[] {
+  const violations: RouteViolation[] = [];
+  for (const route of options.geometry.routes) {
+    if (route.points.length < 2) {
+      violations.push({ kind: "unrouted", from: route.from, to: route.to });
+      continue;
+    }
+    const crossing = crossingPillOf({ route, pills: options.geometry.pills });
+    if (crossing !== null) {
+      violations.push({ kind: "crossing", from: route.from, to: route.to, pill: crossing });
+    }
+  }
+  return violations;
+}
+
+/** The first foreign pill a route's polyline crosses, walking every segment at one-unit steps. */
+function crossingPillOf(options: { readonly route: GraphEdgeRoute; readonly pills: readonly GraphPill[] }): string | null {
+  for (let index = 0; index + 1 < options.route.points.length; index += 1) {
+    const a = options.route.points[index];
+    const b = options.route.points[index + 1];
+    if (a === undefined || b === undefined) continue;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+    for (let step = 0; step <= steps; step += 1) {
+      const t = step / steps;
+      const point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      const crossing = foreignPillAt({ point, route: options.route, pills: options.pills });
+      if (crossing !== null) return crossing;
+    }
+  }
+  return null;
+}
+
+/** The pill holding the point, when it is foreign to the route's endpoints. */
+function foreignPillAt(options: { readonly point: { readonly x: number; readonly y: number }; readonly route: GraphEdgeRoute; readonly pills: readonly GraphPill[] }): string | null {
+  for (const pill of options.pills) {
+    if (pill.name !== options.route.from && pill.name !== options.route.to && pointInsidePill({ point: options.point, pill })) {
+      return pill.name;
+    }
+  }
+  return null;
 }
