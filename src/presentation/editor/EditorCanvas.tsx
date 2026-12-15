@@ -1,5 +1,5 @@
 import type { ReactElement, PointerEvent as ReactPointerEvent } from "react";
-import { addArc, addWaypoint, moveElement } from "../../models/modelCanvas.ts";
+import { addArc, addWaypoint, arcMidpointOf, moveElement } from "../../models/modelCanvas.ts";
 import type { CanvasState, PaletteEntry } from "../../models/modelCanvas.ts";
 import { useAppTranslation } from "../i18n.ts";
 
@@ -23,6 +23,17 @@ const ARROW_MARKER_PATH = "M 0 0 L 10 5 L 0 10 z";
 const ELEMENT_RECTANGLE_GLYPH = { x: -26, y: -16, width: 52, height: 32, rx: 4 } as const;
 const ELEMENT_ELLIPSE_GLYPH = { rx: 28, ry: 20 } as const;
 const ELEMENT_LABEL_Y = 34;
+
+/** The arrow-key move step of a focused element, in canvas coordinates (item 42). */
+const KEYBOARD_MOVE_STEP = 10;
+
+/** The arrow keys' move deltas, keyed by the key name (item 42). */
+const KEYBOARD_MOVES: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-KEYBOARD_MOVE_STEP, 0],
+  ArrowRight: [KEYBOARD_MOVE_STEP, 0],
+  ArrowUp: [0, -KEYBOARD_MOVE_STEP],
+  ArrowDown: [0, KEYBOARD_MOVE_STEP],
+};
 
 /** The arc tool: the arc type being wired and its picked source, if any. */
 export interface ArcTool {
@@ -68,6 +79,25 @@ export function CanvasSvg(props: {
       width="100%"
       role="application"
       aria-label={t("editor.canvas.label")}
+      onKeyDown={(event) => {
+        // The keyboard path of the canvas (item 42): Escape cancels
+        // the connector tool and the selection; with an arc selected,
+        // Enter drops the inflection point at the arc's measured
+        // midpoint - the same addWaypoint op the pointer commits.
+        if (event.key === "Escape") {
+          props.onArcToolChange(null);
+          props.onSelectArc(null);
+          props.onAnnounce(t("editor.keyboard-escape"));
+          return;
+        }
+        if (event.key === "Enter" && props.selectedArc !== null) {
+          const midpoint = arcMidpointOf({ state: props.canvas, arcId: props.selectedArc });
+          if (midpoint !== null) {
+            props.onCanvasChange(addWaypoint({ state: props.canvas, arcId: props.selectedArc, x: midpoint.x, y: midpoint.y }));
+            props.onAnnounce(t("editor.waypoint-mid"));
+          }
+        }
+      }}
       onPointerUp={(event) => {
         const point = svgPointOf(event);
         if (props.selectedArc !== null) {
@@ -131,10 +161,21 @@ function ArcLayer(props: {
               x2={points[1]?.x}
               y2={points[1]?.y}
               className="editor__arc-hitbox"
+              tabIndex={0}
+              role="button"
+              aria-label={t("editor.arc-label", { id: arc.id })}
               onPointerUp={(event) => {
                 event.stopPropagation();
                 props.onSelectArc(arc.id);
                 props.onAnnounce(t("editor.arc-selected", { id: arc.id }));
+              }}
+              onKeyDown={(event) => {
+                // The arc is selectable from the keyboard (item 42).
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  props.onSelectArc(arc.id);
+                  props.onAnnounce(t("editor.arc-selected", { id: arc.id }));
+                }
               }}
             />
           </g>
@@ -157,6 +198,22 @@ function ElementLayer(props: {
   readonly onAnnounce: (text: string) => void;
 }): ReactElement {
   const { t } = useAppTranslation();
+  // The element-pick logic, shared by the pointer path and the
+  // keyboard path (item 42): with the connector tool armed the pick
+  // wires the arc (source first, then target).
+  const pickElement = (elementId: string): void => {
+    if (props.arcTool === null) {
+      return;
+    }
+    if (props.arcTool.source === null) {
+      props.onArcToolChange({ ...props.arcTool, source: elementId });
+      props.onAnnounce(t("editor.palette.pick-target", { type: props.arcTool.type }));
+      return;
+    }
+    props.onCanvasChange(addArc({ state: props.canvas, type: props.arcTool.type, source: props.arcTool.source, target: elementId }));
+    props.onAnnounce(t("editor.arc-added", { type: props.arcTool.type }));
+    props.onArcToolChange(null);
+  };
   return (
     <>
       {props.canvas.elements.map((element) => {
@@ -173,19 +230,29 @@ function ElementLayer(props: {
             onPointerDown={(event) => {
               event.stopPropagation();
               if (props.arcTool !== null) {
-                if (props.arcTool.source === null) {
-                  props.onArcToolChange({ ...props.arcTool, source: element.id });
-                  props.onAnnounce(t("editor.palette.pick-target", { type: props.arcTool.type }));
-                } else {
-                  props.onCanvasChange(addArc({ state: props.canvas, type: props.arcTool.type, source: props.arcTool.source, target: element.id }));
-                  props.onAnnounce(t("editor.arc-added", { type: props.arcTool.type }));
-                  props.onArcToolChange(null);
-                }
+                pickElement(element.id);
                 return;
               }
               const point = svgPointOf(event);
               props.onDragChange({ id: element.id, deltaX: point.x - element.x, deltaY: point.y - element.y });
               props.onSelectArc(null);
+            }}
+            onKeyDown={(event) => {
+              // The keyboard path (item 42): Enter or Space wires the
+              // armed connector, the arrow keys move the element by
+              // the step - the same moveElement op the drag commits.
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                pickElement(element.id);
+                return;
+              }
+              const delta = KEYBOARD_MOVES[event.key];
+              if (delta === undefined) {
+                return;
+              }
+              event.preventDefault();
+              props.onCanvasChange(moveElement({ state: props.canvas, id: element.id, x: element.x + delta[0], y: element.y + delta[1] }));
+              props.onAnnounce(t("editor.moved", { id: element.id }));
             }}
             onPointerMove={(event) => {
               if (props.drag?.id !== element.id) {
