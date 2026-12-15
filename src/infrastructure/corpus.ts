@@ -1,6 +1,7 @@
 import { asLayerName } from "../domain/identifiers.ts";
 import type { LayerName } from "../domain/identifiers.ts";
 import { parseLanguage } from "../domain/language/parser.ts";
+import type { LanguageLayer } from "../domain/language/parser.ts";
 import { compileLanguage } from "../domain/language/compiler.ts";
 import { buildWorkshopInventory } from "../models/workshopInventory.ts";
 import type { WorkshopInventory } from "../models/workshopInventory.ts";
@@ -88,16 +89,19 @@ export interface WorkshopCorpus {
 
 /**
  * Assembles the workshop corpus once: fetch every corpus source (they
- * ship as static assets, not as inlined JavaScript - item 43's budget),
- * parse and compile each in the catalog's order (a diagnostic is a loud
- * failure - the CI chain already refuses a corpus with diagnostics),
- * then build the measured inventory. Called exactly once by the shell
- * after mount; a load failure is a typed CorpusLoadError, never
- * swallowed.
+ * ship as static assets, not as inlined JavaScript - item 43's rule),
+ * parse each in the catalog's order (a diagnostic is a loud failure -
+ * the CI chain already refuses a corpus with diagnostics), compile ALL
+ * the parsed layers in ONE pass - the citation expansion crosses files
+ * (the dinner cites the template of another file), so a per-file
+ * compile would silently lose the generated members - then build
+ * the measured inventory. Called exactly once by the shell after
+ * mount; a load failure is a typed CorpusLoadError, never swallowed.
  */
 export async function assembleWorkshopCorpus(): Promise<WorkshopCorpus> {
   const trees: Record<LayerName, RawTree> = {};
   const sources: Record<LayerName, string> = {};
+  const layers: LanguageLayer[] = [];
   for (const { path, source } of await loadCorpusSources()) {
     const parsed = parseLanguage({ source });
     if (parsed.diagnostics.length > 0) {
@@ -105,13 +109,16 @@ export async function assembleWorkshopCorpus(): Promise<WorkshopCorpus> {
       // fails to parse is a loud failure, never a thinner listing.
       throw new Error(`corpus source does not parse: ${path} (${parsed.diagnostics[0]?.code})`);
     }
-    const compiled = compileLanguage({ layers: parsed.layers });
-    for (const [name, tree] of Object.entries(compiled.layers)) {
-      // The compiler's keys are the layer names the parser branded at its boundary.
-      const layerName = asLayerName(name);
-      trees[layerName] = tree;
-      sources[layerName] = source;
+    layers.push(...parsed.layers);
+    for (const layer of parsed.layers) {
+      // The later file wins on a duplicate layer name (issue 23).
+      sources[asLayerName(layer.name)] = source;
     }
+  }
+  const compiled = compileLanguage({ layers });
+  for (const [name, tree] of Object.entries(compiled.layers)) {
+    // The compiler's keys are the layer names the parser branded at its boundary.
+    trees[asLayerName(name)] = tree;
   }
   return { trees, sources, inventory: buildWorkshopInventory({ trees }) };
 }
