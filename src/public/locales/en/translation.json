@@ -190,7 +190,39 @@
   },
   "editor": {
     "title": "The editor",
-    "intro": "The graphical model editor: draw a model of any formalism, drag it on a full-page canvas, and let the workshop validate it while you edit.",
-    "later": "The editor arrives later in this milestone (the palette, the canvas and the shared resumable session); the workshop already reads every formalism today."
+    "sign-in-required": "Sign in to draw models in the editor.",
+    "error": "The editor session failed to load.",
+    "new": {
+      "title": "New model",
+      "name": "Model name",
+      "name-placeholder": "my-model",
+      "formalism": "Refines the formalism",
+      "display": "Drawn by the display",
+      "create": "Create the model"
+    },
+    "created": "The model is created - the canvas is yours.",
+    "palette": {
+      "title": "The palette",
+      "empty": "This display declares no glyph.",
+      "placed": "One {{type}} placed.",
+      "pick-source": "Click the source of the {{type}}.",
+      "pick-target": "Click the target of the {{type}}.",
+      "connector": "connector",
+      "node": "node"
+    },
+    "canvas": {
+      "label": "The model canvas"
+    },
+    "waypoint-added": "Inflection point added to the selected arc.",
+    "arc-selected": "Arc {{id}} selected - a click on the canvas adds an inflection point.",
+    "arc-added": "A {{type}} arc is drawn.",
+    "saved": "Saved (version {{version}}).",
+    "conflict": "The session moved under you - the canvas follows the current version.",
+    "verdict": {
+      "valid": "{{elements}} elements, {{arcs}} arcs - valid.",
+      "empty": "The canvas is empty - pick a glyph from the palette.",
+      "unknown-type": "{{type}} is not declared by this display.",
+      "arc-missing-ends": "Arc {{id}} misses a placed end."
+    }
   }
 }

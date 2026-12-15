@@ -4,6 +4,7 @@ import { logEvent } from "./infrastructure/logging.ts";
 import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { SharedLayersSource } from "./services/workshopLayers.ts";
+import type { ModelEditorSessionPort } from "./services/modelEditorSession.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -53,6 +54,7 @@ export interface AppProps {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -61,7 +63,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} editorSession={props.editorSession} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -73,6 +75,7 @@ interface AppShellProps {
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly theme: ThemeController;
 }
 
@@ -81,6 +84,7 @@ interface RoutePageOptions {
   readonly route: Route;
   readonly auth: AuthState;
   readonly layers: SharedLayersSource;
+  readonly editorSession: ModelEditorSessionPort;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
 }
@@ -115,7 +119,7 @@ function discoverPage(kind: DiscoverKind): ReactElement {
 
 /** The page of one route: the closed route set renders exactly one page each. */
 function routePage(options: RoutePageOptions): ReactElement {
-  const { route, auth, layers, reviewSource, reviewVerdicts } = options;
+  const { route, auth, layers, editorSession, reviewSource, reviewVerdicts } = options;
   if (route.kind === "formalism") {
     return <FormalismsPage corpus={CORPUS} layer={route.layer} />;
   }
@@ -126,7 +130,7 @@ function routePage(options: RoutePageOptions): ReactElement {
     return <WorkshopPage auth={auth} corpus={CORPUS} layers={layers} />;
   }
   if (route.kind === "editor") {
-    return <EditorPage />;
+    return <EditorPage auth={auth} corpus={CORPUS} session={editorSession} />;
   }
   if (route.kind === "not-found") {
     return <NotFoundPage />;
@@ -197,7 +201,7 @@ function AppShell(props: AppShellProps): ReactElement {
         {health === undefined ? (
           <LoadingState />
         ) : (
-          routePage({ route, auth, layers: props.layers, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })
+          routePage({ route, auth, layers: props.layers, editorSession: props.editorSession, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })
         )}
       </PageShell>
     </div>

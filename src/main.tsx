@@ -9,6 +9,7 @@ import { createHealthClient } from "./infrastructure/api/healthClient.ts";
 import { createAuthClient } from "./infrastructure/api/authClient.ts";
 import { createPullRequestsSource, createVerdictsClient } from "./infrastructure/api/reviewClient.ts";
 import { createSharedLayersClient } from "./infrastructure/api/layersClient.ts";
+import { createModelEditorClient } from "./infrastructure/api/modelEditorClient.ts";
 import {
   SYSTEM_DARK_QUERY,
   applyResolvedTheme,
@@ -38,6 +39,7 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     const reviewSource = createPullRequestsSource();
     const reviewVerdicts = createVerdictsClient({ baseUrl });
     const layers = createSharedLayersClient({ baseUrl });
+    const editorSession = createModelEditorClient({ baseUrl });
     const toasts = createToastService();
     const theme: ThemeController = createThemeController({
       store: createLocalStorageThemeStore({ storage: window.localStorage }),
@@ -50,7 +52,7 @@ initI18n({ loader: createFetchResourceLoader({ baseUrl }) })
     createRoot(container).render(
       <StrictMode>
         <ErrorBoundary>
-          <App probe={probe} authProbe={authProbe} reviewSource={reviewSource} reviewVerdicts={reviewVerdicts} layers={layers} theme={theme} toasts={toasts} />
+          <App probe={probe} authProbe={authProbe} reviewSource={reviewSource} reviewVerdicts={reviewVerdicts} layers={layers} editorSession={editorSession} theme={theme} toasts={toasts} />
         </ErrorBoundary>
       </StrictMode>,
     );
