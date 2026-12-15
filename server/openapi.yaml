@@ -998,6 +998,182 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorPayload"
+  /api/model-editor-session:
+    get:
+      summary: Resume the account's model-editor session (issue 41)
+      description: 'The resumable canvas of the graphical model editor (issue 41, original #198, #218 to #221): ONE session per account, stored through the one StateStore behind the credential middleware. The GET answers the session - the model being drawn, its formalism and display, the placed elements with their positions, the arcs with their ordered inflection points - or a truthful 404 when there is nothing to resume (the client then shows the new-model form, never an invented session). An anonymous caller answers 401, which the client renders as the sign-in prompt instead of an infinite spinner (the original''s fix). No request body.'
+      operationId: resumeModelEditorSession
+      responses:
+        "200":
+          description: The account's session, resumable as it was left
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelEditorSessionRecord"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: Nothing to resume - no session stored for the account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+    put:
+      summary: Save the account's model-editor session under the optimistic base (issue 41)
+      description: 'Saves the canvas state under the optimistic protocol: the body carries the base version it was computed from; a stale base answers 409 with the current record (the client decides - the canvas follows the winner, never a silent overwrite), a fresh base writes version + 1. The canvas state is the contract''s own shape - the elements with their positions and the arcs with their inflection points - revalidated on the way in: duplicate ids, an arc referencing an unplaced element or a non-finite coordinate answers 400 invalid-editor-session with the violated rule.'
+      operationId: saveModelEditorSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base_version, model, elements, arcs]
+              properties:
+                base_version:
+                  type: integer
+                  minimum: 0
+                  description: The version the client computed its canvas from; 0 creates the session
+                model:
+                  type: object
+                  required: [name, formalism, display]
+                  properties:
+                    name:
+                      type: string
+                      description: The model's own name segment, claimed under the account's namespace
+                    formalism:
+                      type: string
+                      description: The formalism the model refines (the parent, picked from a list)
+                    display:
+                      type: string
+                      description: The display formalism that declares the palette's glyphs
+                elements:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, type, x, y]
+                    properties:
+                      id:
+                        type: string
+                        description: The element's id, unique inside the session
+                      type:
+                        type: string
+                        description: The palette member type the element instantiates
+                      x:
+                        type: number
+                        description: The element's canvas abscissa
+                      y:
+                        type: number
+                        description: The element's canvas ordinate
+                arcs:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, type, source, target, waypoints]
+                    properties:
+                      id:
+                        type: string
+                        description: The arc's id, unique inside the session
+                      type:
+                        type: string
+                        description: The connector member type the arc instantiates
+                      source:
+                        type: string
+                        description: The source element's id
+                      target:
+                        type: string
+                        description: The target element's id
+                      waypoints:
+                        type: array
+                        description: The arc's ordered inflection points (original #220)
+                        items:
+                          type: object
+                          required: [x, y]
+                          properties:
+                            x:
+                              type: number
+                            y:
+                              type: number
+      responses:
+        "200":
+          description: The stored session, at its new version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelEditorSessionRecord"
+        "400":
+          description: The canvas state is refused - the violated rule travels in the message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "409":
+          description: The session moved - the current record travels beside the typed error
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, session]
+                properties:
+                  error:
+                    $ref: "#/components/schemas/ErrorPayload"
+                  session:
+                    $ref: "#/components/schemas/ModelEditorSessionRecord"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+    delete:
+      summary: Close the account's model-editor session (issue 41)
+      description: 'Deletes the account''s session - the canvas is closed, the next resume answers 404. A session that does not exist answers 404, never an invented close. No request body.'
+      operationId: closeModelEditorSession
+      responses:
+        "200":
+          description: The session is closed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed:
+                    type: boolean
+        "401":
+          description: No acceptable credential presented (auth enabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        "404":
+          description: No session to close
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
+        default:
+          description: Typed error payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorPayload"
   /api/layers/{owner}/{name}/freeze:
     post:
       summary: Freeze the owner's own formalism into an immutable version (issue 36)
@@ -1322,6 +1498,79 @@ components:
         updated_at:
           type: string
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+    ModelEditorSessionRecord:
+      type: object
+      description: The account's resumable model-editor session (issue 41, original ADR-0110's session, rebuilt per-user) - one canvas per account under one optimistic version
+      required: [schema_version, subject, version, model, elements, arcs, updated_at]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+          description: The model-editor-session contract's schema version, born at 1
+        subject:
+          type: string
+          description: The session owner's authenticated subject
+        version:
+          type: integer
+          minimum: 1
+          description: The optimistic version - a save with a stale base answers 409, never a silent overwrite
+        model:
+          type: object
+          required: [name, formalism, display]
+          properties:
+            name:
+              type: string
+              description: The model's full @owner/name, claimed under the session owner's namespace
+            formalism:
+              type: string
+              description: The formalism the model refines
+            display:
+              type: string
+              description: The display formalism declaring the palette's glyphs
+        elements:
+          type: array
+          description: The placed elements with their canvas positions
+          items:
+            type: object
+            required: [id, type, x, y]
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+              x:
+                type: number
+              y:
+                type: number
+        arcs:
+          type: array
+          description: The arcs with their ordered inflection points (original #220)
+          items:
+            type: object
+            required: [id, type, source, target, waypoints]
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+              source:
+                type: string
+              target:
+                type: string
+              waypoints:
+                type: array
+                items:
+                  type: object
+                  required: [x, y]
+                  properties:
+                    x:
+                      type: number
+                    y:
+                      type: number
+        updated_at:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+          description: The save instant
     StagingVerdict:
       type: object
       description: One refusal verdict of the staging protocol (issues 29 and 30, original ADR-0103; the assembly verdicts of issue 34, ADR-0108 draft rules 3 to 5)
@@ -1431,7 +1680,7 @@ components:
           properties:
             code:
               type: string
-              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-visibility, invalid-gesture, session-version-conflict, staging-refused, formalism-not-frozen, unauthorized, rate-limited, internal)
+              description: Stable machine code (not-found, method-not-allowed, malformed-path, invalid-json, empty-body, payload-too-large, forbidden, invalid-verdict, verdict-already-recorded, invalid-pagination, invalid-account, access-code-taken, invalid-layer-name, invalid-layer-source, invalid-visibility, invalid-gesture, session-version-conflict, invalid-editor-session, editor-session-conflict, staging-refused, formalism-not-frozen, unauthorized, rate-limited, internal)
             message:
               type: string
     ReviewVerdictInput:

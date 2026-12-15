@@ -12,6 +12,7 @@ import { healthRouteHandler } from "./health.ts";
 import { listReviewVerdictsHandler, recordReviewVerdictHandler } from "./reviewVerdicts.ts";
 import { createAdminRoutes, createUserHandler } from "./users.ts";
 import { createWriteRoutes } from "./writes.ts";
+import { createModelEditorRoutes } from "./modelEditor.ts";
 import { createLayerRoutes } from "./layers.ts";
 
 // The route table of the app server, built from the resolved config.
@@ -54,6 +55,10 @@ export const GESTURE_ROUTE_KEY: RouteKey = "POST /api/editor-sessions/gesture";
 export const LAYER_VISIBILITY_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/visibility";
 export const FREEZE_LAYER_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/freeze";
 export const FORK_LAYER_ROUTE_KEY: RouteKey = "POST /api/layers/:owner/:name/fork";
+/** Route keys of the model-editor session (issue 41): one resumable canvas per account. */
+export const RESUME_MODEL_EDITOR_ROUTE_KEY: RouteKey = "GET /api/model-editor-session";
+export const SAVE_MODEL_EDITOR_ROUTE_KEY: RouteKey = "PUT /api/model-editor-session";
+export const CLOSE_MODEL_EDITOR_ROUTE_KEY: RouteKey = "DELETE /api/model-editor-session";
 /** The rate-limit scope shared by the two verdict routes (issue 25). */
 export const REVIEW_VERDICTS_RATE_LIMIT_SCOPE = "review-verdicts";
 
@@ -145,6 +150,13 @@ export function buildRouteTable(options: BuildRouteTableOptions): Map<RouteKey, 
     const writeHandlers = createWriteRoutes({ corpus: options.corpus });
     routes.set(PUBLISH_LAYER_ROUTE_KEY, protect(writeHandlers.publish, checker));
     routes.set(GESTURE_ROUTE_KEY, protect(writeHandlers.gesture, checker));
+    // The model-editor session of issue 41: one resumable canvas per
+    // account, always behind the credential middleware (a 401 the
+    // client shows as the sign-in prompt, never an infinite spinner).
+    const modelEditorHandlers = createModelEditorRoutes({ now: () => new Date().toISOString() });
+    routes.set(RESUME_MODEL_EDITOR_ROUTE_KEY, protect(modelEditorHandlers.resume, checker));
+    routes.set(SAVE_MODEL_EDITOR_ROUTE_KEY, protect(modelEditorHandlers.save, checker));
+    routes.set(CLOSE_MODEL_EDITOR_ROUTE_KEY, protect(modelEditorHandlers.close, checker));
     routes.set(LAYER_VISIBILITY_ROUTE_KEY, protect(writeHandlers.visibility, checker));
     routes.set(FREEZE_LAYER_ROUTE_KEY, protect(writeHandlers.freeze, checker));
     routes.set(FORK_LAYER_ROUTE_KEY, protect(writeHandlers.fork, checker));
