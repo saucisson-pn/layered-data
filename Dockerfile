@@ -16,6 +16,10 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
+# Item 45: the build also packages editors/vscode into
+# dist/layered-data.vsix (vite.config.ts, pure Node - no packaging
+# tool fetched), so the Install page serves the built .vsix from the
+# same origin as the app.
 
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \

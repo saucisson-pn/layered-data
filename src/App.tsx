@@ -120,7 +120,7 @@ function discoverPage(options: DiscoverPageOptions): ReactElement {
     case "views":
       return <ViewsPage corpus={corpus} />;
     case "install":
-      return <InstallPage corpusCount={corpus.inventory.counts.layers} />;
+      return <InstallPage corpusCount={corpus.inventory.counts.layers} extensionVersion={__EXTENSION_VERSION__} />;
     default: {
       // Exhaustiveness guard over the closed Discover-kind set.
       const exhaustive: never = kind;

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Layered Data",
+  "scopeName": "source.ld",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#code" },
+    { "include": "#keyword" },
+    { "include": "#number" },
+    { "include": "#namespace" },
+    { "include": "#identifier" },
+    { "include": "#operator-arrow" },
+    { "include": "#operator-comparison" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.ld",
+      "match": "//[^\\n]*"
+    },
+    "string": {
+      "name": "string.quoted.double.ld",
+      "begin": "\"",
+      "end": "\""
+    },
+    "code": {
+      "name": "meta.embedded.block.ld",
+      "begin": "\\[\\[",
+      "end": "\\]\\]"
+    },
+    "keyword": {
+      "name": "keyword.control.ld",
+      "match": "(?<![A-Za-z0-9_.-])(?:layer|refines|then|extend|override|abstract|bind|expect|when|in|fn|absent|true|false|check)(?![A-Za-z0-9_.-])"
+    },
+    "number": {
+      "name": "constant.numeric.ld",
+      "match": "(?<![A-Za-z0-9_.-])-?[0-9][0-9.]*(?![A-Za-z0-9_.-])"
+    },
+    "namespace": {
+      "name": "entity.name.namespace.ld",
+      "match": "@[A-Za-z_][A-Za-z0-9_.\\-/]*"
+    },
+    "identifier": {
+      "name": "variable.other.ld",
+      "match": "[A-Za-z_][A-Za-z0-9_.-]*"
+    },
+    "operator-arrow": {
+      "name": "keyword.operator.arrow.ld",
+      "match": "->"
+    },
+    "operator-comparison": {
+      "name": "keyword.operator.comparison.ld",
+      "match": ">=|<=|!=|=|>|<"
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.comma.ld", "match": "," },
+        { "name": "punctuation.separator.slash.ld", "match": "/" },
+        { "name": "punctuation.section.brackets.ld", "match": "[\\[\\]]" },
+        { "name": "punctuation.section.parens.ld", "match": "[()]" },
+        { "name": "punctuation.section.braces.ld", "match": "[{}]" }
+      ]
+    }
+  }
+}

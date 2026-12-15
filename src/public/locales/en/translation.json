@@ -141,7 +141,8 @@
     },
     "extension": {
       "title": "VS Code extension",
-      "pending": "The .ld extension - the TextMate grammar, its corpus harness and the downloadable .vsix - ships with a later item of this milestone; this page will serve it then."
+      "text": "The .ld grammar as a VS Code extension - comments, strings, display code blocks, the language's closed keyword set, namespace references. Download the .vsix built from this site's own corpus:",
+      "version": "Extension version {{version}} - the same version this site ships, read from the extension's own manifest at build time."
     }
   },
   "workshop": {

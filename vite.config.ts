@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
 import type { Plugin, ResolvedConfig } from "vite";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 
 // The Vite root is src/ so the repository root stays exactly the
 // allowed-root.txt inventory (no index.html at the root). The dev
@@ -29,6 +29,20 @@ interface PackageManifestShape {
 
 // Justification: the manifest shape is validated by the harness pinning the footer version.
   const packageVersion = (JSON.parse(readFileSync("package.json", "utf8")) as PackageManifestShape).version;
+
+// The VS Code extension's own version (item 45): read from the
+// extension manifest the same way, so the Install page displays the
+// same value the shipped .vsix carries - the documented version is
+// the shipped one, measured, never hardcoded.
+// Justification: the manifest shape is validated by the harness pinning the install page's version line.
+  const extensionVersion = (JSON.parse(readFileSync("editors/vscode/package.json", "utf8")) as PackageManifestShape).version;
+
+// The extension's version must equal the repository's own: the Install
+// page displays the extension manifest's value, so a drift would
+// document a version the shipped .vsix does not carry.
+if (extensionVersion !== packageVersion) {
+  throw new Error(`the extension manifest version (${extensionVersion}) must equal the repository version (${packageVersion})`);
+}
 
 // Open Graph image (issue 24): og:image must be a raster image, the
 // repository ships no font, and no image dependency is allowed, so the
@@ -319,12 +333,263 @@ function ogImagePlugin(): Plugin {
   };
 }
 
+// The VS Code extension's .vsix (item 45): packaged at build time into
+// the static output, beside the app's own assets, so the Install page
+// serves the built file from the same origin. Pure Node like the Open
+// Graph encoder above: a minimal ZIP writer over node:zlib. No packaging
+// tool is fetched at build time - the locked graph is untouched and the
+// N2 license/CVE gates stay meaningful (ADR-0008).
+
+/** ZIP local file header signature ("PK\x03\x04"). */
+const ZIP_LOCAL_SIGNATURE = 0x04034b50;
+/** ZIP central directory header signature ("PK\x01\x02"). */
+const ZIP_CENTRAL_SIGNATURE = 0x02014b50;
+/** ZIP end of central directory signature ("PK\x05\x06"). */
+const ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
+/** ZIP version needed to extract: 2.0, deflate. */
+const ZIP_VERSION = 20;
+/** General purpose flag bit 11: UTF-8 file names. */
+const ZIP_FLAG_UTF8 = 0x0800;
+/** Compression method 8: deflate. */
+const ZIP_METHOD_DEFLATE = 8;
+/** Fixed DOS date 1980-01-01: byte-identical rebuilds, no clock in the archive. */
+const ZIP_DOS_DATE = 0x0021;
+/** Local file header size without name and extra fields. */
+const ZIP_LOCAL_HEADER_SIZE = 30;
+/** Central directory header size without name, extra and comment fields. */
+const ZIP_CENTRAL_HEADER_SIZE = 46;
+/** End of central directory record size. */
+const ZIP_END_OF_CENTRAL_DIRECTORY_SIZE = 22;
+/** Field offsets inside a ZIP local file header. */
+const ZIP_LOCAL_SIGNATURE_OFFSET = 0;
+const ZIP_LOCAL_VERSION_OFFSET = 4;
+const ZIP_LOCAL_FLAGS_OFFSET = 6;
+const ZIP_LOCAL_METHOD_OFFSET = 8;
+const ZIP_LOCAL_TIME_OFFSET = 10;
+const ZIP_LOCAL_DATE_OFFSET = 12;
+const ZIP_LOCAL_CHECKSUM_OFFSET = 14;
+const ZIP_LOCAL_COMPRESSED_OFFSET = 18;
+const ZIP_LOCAL_UNCOMPRESSED_OFFSET = 22;
+const ZIP_LOCAL_NAME_LENGTH_OFFSET = 26;
+const ZIP_LOCAL_EXTRA_LENGTH_OFFSET = 28;
+/** Field offsets inside a ZIP central directory header. */
+const ZIP_CENTRAL_SIGNATURE_OFFSET = 0;
+const ZIP_CENTRAL_MADE_BY_OFFSET = 4;
+const ZIP_CENTRAL_VERSION_OFFSET = 6;
+const ZIP_CENTRAL_FLAGS_OFFSET = 8;
+const ZIP_CENTRAL_METHOD_OFFSET = 10;
+const ZIP_CENTRAL_TIME_OFFSET = 12;
+const ZIP_CENTRAL_DATE_OFFSET = 14;
+const ZIP_CENTRAL_CHECKSUM_OFFSET = 16;
+const ZIP_CENTRAL_COMPRESSED_OFFSET = 20;
+const ZIP_CENTRAL_UNCOMPRESSED_OFFSET = 24;
+const ZIP_CENTRAL_NAME_LENGTH_OFFSET = 28;
+const ZIP_CENTRAL_EXTRA_LENGTH_OFFSET = 30;
+const ZIP_CENTRAL_COMMENT_LENGTH_OFFSET = 32;
+const ZIP_CENTRAL_DISK_OFFSET = 34;
+const ZIP_CENTRAL_INTERNAL_OFFSET = 36;
+const ZIP_CENTRAL_EXTERNAL_OFFSET = 38;
+const ZIP_CENTRAL_LOCAL_OFFSET_OFFSET = 42;
+/** Field offsets inside the ZIP end of central directory record. */
+const ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE_OFFSET = 0;
+const ZIP_END_OF_CENTRAL_DIRECTORY_DISK_OFFSET = 4;
+const ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_DISK_OFFSET = 6;
+const ZIP_END_OF_CENTRAL_DIRECTORY_ENTRIES_DISK_OFFSET = 8;
+const ZIP_END_OF_CENTRAL_DIRECTORY_ENTRIES_OFFSET = 10;
+const ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_SIZE_OFFSET = 12;
+const ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_OFFSET_OFFSET = 16;
+const ZIP_END_OF_CENTRAL_DIRECTORY_COMMENT_LENGTH_OFFSET = 20;
+
+/** One file of the archive: its zip path and its bytes. */
+interface ZipEntry {
+  readonly name: string;
+  readonly data: Uint8Array;
+}
+
+/** Serializes the entries as a deflate ZIP archive. */
+function zipArchive(options: { readonly entries: readonly ZipEntry[] }): Uint8Array {
+  const { entries } = options;
+  const encoder = new TextEncoder();
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = encoder.encode(entry.name);
+    const checksum = crc32(entry.data);
+    // Raw deflate: the ZIP format wraps the deflate stream itself, a
+    // zlib-wrapped stream (deflateSync) is not a valid zip entry.
+    const compressed = deflateRawSync(entry.data);
+    const local = new Uint8Array(ZIP_LOCAL_HEADER_SIZE + name.length);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(ZIP_LOCAL_SIGNATURE_OFFSET, ZIP_LOCAL_SIGNATURE, true);
+    localView.setUint16(ZIP_LOCAL_VERSION_OFFSET, ZIP_VERSION, true);
+    localView.setUint16(ZIP_LOCAL_FLAGS_OFFSET, ZIP_FLAG_UTF8, true);
+    localView.setUint16(ZIP_LOCAL_METHOD_OFFSET, ZIP_METHOD_DEFLATE, true);
+    localView.setUint16(ZIP_LOCAL_TIME_OFFSET, 0, true);
+    localView.setUint16(ZIP_LOCAL_DATE_OFFSET, ZIP_DOS_DATE, true);
+    localView.setUint32(ZIP_LOCAL_CHECKSUM_OFFSET, checksum, true);
+    localView.setUint32(ZIP_LOCAL_COMPRESSED_OFFSET, compressed.length, true);
+    localView.setUint32(ZIP_LOCAL_UNCOMPRESSED_OFFSET, entry.data.length, true);
+    localView.setUint16(ZIP_LOCAL_NAME_LENGTH_OFFSET, name.length, true);
+    localView.setUint16(ZIP_LOCAL_EXTRA_LENGTH_OFFSET, 0, true);
+    local.set(name, ZIP_LOCAL_HEADER_SIZE);
+    locals.push(local, compressed);
+    const central = new Uint8Array(ZIP_CENTRAL_HEADER_SIZE + name.length);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(ZIP_CENTRAL_SIGNATURE_OFFSET, ZIP_CENTRAL_SIGNATURE, true);
+    centralView.setUint16(ZIP_CENTRAL_MADE_BY_OFFSET, ZIP_VERSION, true);
+    centralView.setUint16(ZIP_CENTRAL_VERSION_OFFSET, ZIP_VERSION, true);
+    centralView.setUint16(ZIP_CENTRAL_FLAGS_OFFSET, ZIP_FLAG_UTF8, true);
+    centralView.setUint16(ZIP_CENTRAL_METHOD_OFFSET, ZIP_METHOD_DEFLATE, true);
+    centralView.setUint16(ZIP_CENTRAL_TIME_OFFSET, 0, true);
+    centralView.setUint16(ZIP_CENTRAL_DATE_OFFSET, ZIP_DOS_DATE, true);
+    centralView.setUint32(ZIP_CENTRAL_CHECKSUM_OFFSET, checksum, true);
+    centralView.setUint32(ZIP_CENTRAL_COMPRESSED_OFFSET, compressed.length, true);
+    centralView.setUint32(ZIP_CENTRAL_UNCOMPRESSED_OFFSET, entry.data.length, true);
+    centralView.setUint16(ZIP_CENTRAL_NAME_LENGTH_OFFSET, name.length, true);
+    centralView.setUint16(ZIP_CENTRAL_EXTRA_LENGTH_OFFSET, 0, true);
+    centralView.setUint16(ZIP_CENTRAL_COMMENT_LENGTH_OFFSET, 0, true);
+    centralView.setUint16(ZIP_CENTRAL_DISK_OFFSET, 0, true);
+    centralView.setUint16(ZIP_CENTRAL_INTERNAL_OFFSET, 0, true);
+    centralView.setUint32(ZIP_CENTRAL_EXTERNAL_OFFSET, 0, true);
+    centralView.setUint32(ZIP_CENTRAL_LOCAL_OFFSET_OFFSET, offset, true);
+    central.set(name, ZIP_CENTRAL_HEADER_SIZE);
+    centrals.push(central);
+    offset += local.length + compressed.length;
+  }
+  const directorySize = centrals.reduce((sum, part) => sum + part.length, 0);
+  const endRecord = new Uint8Array(ZIP_END_OF_CENTRAL_DIRECTORY_SIZE);
+  const endRecordView = new DataView(endRecord.buffer);
+  endRecordView.setUint32(ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE_OFFSET, ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE, true);
+  endRecordView.setUint16(ZIP_END_OF_CENTRAL_DIRECTORY_DISK_OFFSET, 0, true);
+  endRecordView.setUint16(ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_DISK_OFFSET, 0, true);
+  endRecordView.setUint16(ZIP_END_OF_CENTRAL_DIRECTORY_ENTRIES_DISK_OFFSET, entries.length, true);
+  endRecordView.setUint16(ZIP_END_OF_CENTRAL_DIRECTORY_ENTRIES_OFFSET, entries.length, true);
+  endRecordView.setUint32(ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_SIZE_OFFSET, directorySize, true);
+  endRecordView.setUint32(ZIP_END_OF_CENTRAL_DIRECTORY_DIRECTORY_OFFSET_OFFSET, offset, true);
+  endRecordView.setUint16(ZIP_END_OF_CENTRAL_DIRECTORY_COMMENT_LENGTH_OFFSET, 0, true);
+  const parts = [...locals, ...centrals, endRecord];
+  const archive = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let position = 0;
+  for (const part of parts) {
+    archive.set(part, position);
+    position += part.length;
+  }
+  return archive;
+}
+
+/** The extension manifest fields the .vsix manifest is generated from. */
+interface ExtensionManifestShape {
+  readonly name: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly version: string;
+  readonly publisher: string;
+  readonly categories: readonly string[];
+  readonly engines: { readonly vscode: string };
+  readonly repository: { readonly url: string };
+}
+
+/** Escapes the five XML predefined entities. */
+function escapeXml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** The OPC content-types part every .vsix carries. */
+const VSIX_CONTENT_TYPES = `<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".md" ContentType="text/markdown"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>`;
+
+/** Renders extension.vsixmanifest from the extension's own package.json. */
+function vsixManifestXml(options: { readonly manifest: ExtensionManifestShape }): string {
+  const { manifest } = options;
+  return `<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Language="en-US" Id="${escapeXml(manifest.name)}" Version="${escapeXml(manifest.version)}" Publisher="${escapeXml(manifest.publisher)}"/>
+    <DisplayName>${escapeXml(manifest.displayName)}</DisplayName>
+    <Description xml:space="preserve">${escapeXml(manifest.description)}</Description>
+    <Categories>${manifest.categories.map(escapeXml).join(",")}</Categories>
+    <Properties>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${escapeXml(manifest.engines.vscode)}"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value="${escapeXml(manifest.repository.url)}"/>
+    </Properties>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Code"/>
+  </Installation>
+  <Dependencies/>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+  </Assets>
+</PackageManifest>`;
+}
+
+/** Lists one directory of the extension as zip entries under the prefix. */
+function extensionEntries(options: { readonly directory: string; readonly prefix: string }): ZipEntry[] {
+  const { directory, prefix } = options;
+  const entries: ZipEntry[] = [];
+  const names = readdirSync(directory, { withFileTypes: true }).map((dirent) => dirent.name).sort();
+  for (const name of names) {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) {
+      entries.push(...extensionEntries({ directory: path, prefix: `${prefix}/${name}` }));
+    } else {
+      entries.push({ name: `${prefix}/${name}`, data: new Uint8Array(readFileSync(path)) });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Packs the extension directory into a .vsix archive: the OPC content
+ * types, the generated extension.vsixmanifest, and the extension files
+ * under extension/. Deterministic: fixed DOS date, sorted entries.
+ */
+export function vsixArchive(options: { readonly extensionDirectory: string }): Uint8Array {
+  const { extensionDirectory } = options;
+  // Justification: the manifest shape is validated by the harness pinning the .vsix contents.
+  const manifest = JSON.parse(readFileSync(join(extensionDirectory, "package.json"), "utf8")) as ExtensionManifestShape;
+  const encoder = new TextEncoder();
+  const entries: ZipEntry[] = [
+    { name: "[Content_Types].xml", data: encoder.encode(VSIX_CONTENT_TYPES) },
+    { name: "extension.vsixmanifest", data: encoder.encode(vsixManifestXml({ manifest })) },
+    ...extensionEntries({ directory: extensionDirectory, prefix: "extension" }),
+  ];
+  return zipArchive({ entries });
+}
+
+/**
+ * Writes layered-data.vsix into the build output at the end of every
+ * build, so the Install page serves the built extension from the same
+ * origin as the app. The extension directory read is working-directory
+ * relative, like the package.json reads above.
+ */
+function vsixPlugin(): Plugin {
+  let resolved: ResolvedConfig | undefined;
+  return {
+    name: "layered-data:vsix",
+    configResolved(config) {
+      resolved = config;
+    },
+    closeBundle() {
+      if (resolved === undefined) {
+        throw new Error("vsix: the resolved config is not available");
+      }
+      // resolve, not join: an absolute outDir in the resolved config
+      // must not be concatenated onto the root.
+      writeFileSync(resolve(resolved.root, resolved.build.outDir, "layered-data.vsix"), vsixArchive({ extensionDirectory: "editors/vscode" }));
+    },
+  };
+}
+
 export default {
   root: "src",
   define: {
     __APP_VERSION__: JSON.stringify(packageVersion),
+    __EXTENSION_VERSION__: JSON.stringify(extensionVersion),
   },
-  plugins: [react(), ogImagePlugin()],
+  plugins: [react(), ogImagePlugin(), vsixPlugin()],
   build: {
     outDir: "../dist",
     emptyOutDir: true,

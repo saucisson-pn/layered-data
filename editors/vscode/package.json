@@ -1,0 +1,40 @@
+{
+  "name": "layered-data",
+  "displayName": "Layered Data",
+  "description": "Language support for .ld, the layered formalism language of the Layered Data workshop: comments, strings, display code blocks, the closed keyword set, namespace references and operators.",
+  "version": "0.0.0",
+  "publisher": "saucisson-pn",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/saucisson-pn/layered-data"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "ld",
+        "aliases": [
+          "Layered Data",
+          "layered-data"
+        ],
+        "extensions": [
+          ".ld"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ld",
+        "scopeName": "source.ld",
+        "path": "./syntaxes/ld.tmLanguage.json"
+      }
+    ]
+  }
+}
