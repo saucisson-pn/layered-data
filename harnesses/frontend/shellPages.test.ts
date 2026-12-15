@@ -242,8 +242,14 @@ void describe("the public pages (item 38)", () => {
       assert.ok(install.includes("Extension version 0.0.0"), `expected the measured extension version line, got: ${install}`);
       const views = await renderPage({ server, path: "src/presentation/pages/ViewsPage.tsx", name: "ViewsPage", props: { corpus: CORPUS } });
       assert.ok(views.includes('data-testid="views-page"'));
-      assert.ok(views.includes('data-testid="views-later"'));
+      // Item 51: the rendering has arrived - the door became the room.
+      // The synthetic corpus carries no view, so no drawing renders
+      // here (the e2e suite drives the real corpus's five); the
+      // page's own honest states are pinned.
+      assert.ok(views.includes('data-testid="views-rendered"'));
       assert.ok(views.includes('data-testid="views-counts"'));
+      assert.ok(!views.includes('data-testid="views-drawing"'), `a corpus without views draws nothing, got: ${views.slice(0, 400)}`);
+      assert.ok(!views.includes('data-testid="views-verdicts"'), `a corpus without views states no verdict`);
       // French renders the same pages localized.
       await instance.changeLanguage("fr");
       const frenchTutorial = await renderPage({ server, path: "src/presentation/pages/TutorialPage.tsx", name: "TutorialPage", props: { corpus: CORPUS } });

@@ -1074,3 +1074,66 @@ body {
 .editor__error {
   color: var(--error);
 }
+
+/* The views page's drawings (items 48, 49 and 51): every view of the
+ * corpus, drawn from its own data, its verdicts stated beside it. */
+.views__view {
+  margin: 1.5rem 0;
+}
+
+.views__view h2 {
+  font-size: 1.0625rem;
+  margin: 0 0 0.25rem;
+}
+
+.views__view-counts {
+  font-size: 0.8125rem;
+  opacity: 0.8;
+  margin: 0 0 0.5rem;
+}
+
+.views__drawing {
+  width: 100%;
+  max-width: 640px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-background);
+  display: block;
+}
+
+.views__glyph {
+  fill: var(--surface-background);
+  stroke: var(--surface-foreground);
+  stroke-width: 2;
+}
+
+.views__glyph--path {
+  fill: none;
+}
+
+.views__node-label {
+  font-size: 11px;
+  fill: var(--surface-foreground);
+}
+
+.views__edge {
+  fill: none;
+  stroke: var(--surface-foreground);
+  stroke-width: 1.5;
+}
+
+.views__edge-label {
+  font-size: 11px;
+  fill: var(--surface-foreground);
+}
+
+.views__arrow {
+  fill: var(--surface-foreground);
+}
+
+.views__verdicts {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--error);
+}

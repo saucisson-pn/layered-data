@@ -133,8 +133,24 @@
   "views": {
     "title": "Views - a model through a lens",
     "intro": "A lens reads one model layer through a viewpoint: the same net drawn as a diagram, the same automaton drawn as a table. The viewpoint is a layer too - it refines the display formalisms of the corpus, never a hardcoded painter.",
-    "later": "The interactive views arrive with the workshop panels and the editor, later in this milestone. The corpus they will render is already here and already measured:",
-    "counts": "{{layers}} layers, {{families}} families, {{generations}} generations."
+    "counts": "{{layers}} layers, {{families}} families, {{generations}} generations.",
+    "rendered": "Every view of the corpus, drawn from its own data - the shapes its lens declares, the positions its viewpoint poses, and the drawing's own verdicts:",
+    "view": {
+      "counts": "{{nodes}} nodes · {{edges}} edges · {{verdicts}} verdicts"
+    },
+    "drawing": {
+      "label": "The view {{view}}: {{nodes}} nodes, {{edges}} edges."
+    },
+    "verdict": {
+      "unbound-view": "This view binds no model - a viewpoint of the family, waiting for its model.",
+      "unknown-shape": "The lens {{lens}} declares the shape {{shape}}, which the drawing vocabulary does not know.",
+      "missing-position": "{{member}} is drawn without a position - no datum resolves for it.",
+      "label-unresolved": "The lens declares the label {{field}}; {{member}} does not carry it.",
+      "dangling-edge": {
+        "source": "{{member}} dangles: its source does not resolve to a drawn node.",
+        "target": "{{member}} dangles: its target does not resolve to a drawn node."
+      }
+    }
   },
   "preferences": {
     "title": "Preferences",

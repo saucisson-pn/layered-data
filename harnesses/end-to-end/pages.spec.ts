@@ -88,3 +88,20 @@ test("an unknown route answers the 404 page inside the shell", async ({ page }) 
   await expect(page.getByTestId("page-shell-footer")).toBeVisible();
   expect(consoleErrors()).toEqual([]);
 });
+
+test("the views page draws the corpus's own views, their verdicts stated (issue 51)", async ({ page }) => {
+  const consoleErrors = collectConsoleErrors(page);
+  await page.goto("/views", { waitUntil: "load" });
+  await expect(page.getByTestId("views-page")).toBeVisible();
+  // The corpus's five views, measured: four drawn (the half-adder
+  // through the circuit lens, the dinner through the Kahn lens, the
+  // dinner through the Petri lens, the diamond through the generic
+  // lens), the family viewpoint stating its unbound state instead.
+  await expect(page.getByTestId("views-drawing")).toHaveCount(4);
+  await expect(page.getByTestId("views-verdicts")).toHaveCount(1);
+  await expect(page.getByTestId("views-verdicts")).toContainText("binds no model");
+  // The drawn counts are measured, never hardcoded: the largest view
+  // (the dinner, 25 nodes) is present with its svg drawing.
+  await expect(page.locator('[data-testid="views-drawing"][data-view="kahn-course"]')).toBeVisible();
+  expect(consoleErrors()).toEqual([]);
+});
