@@ -310,3 +310,66 @@ function swapImproves(options: { readonly row: LayoutRow; readonly position: num
   positions[second] = swappedSecond;
   return true;
 }
+
+/** The pill width of every layer of the inventory. */
+function pillWidthsOf(options: { readonly inventory: WorkshopInventory }): Record<string, number> {
+  const widths: Record<string, number> = {};
+  for (const layer of options.inventory.layers) {
+    widths[layer.name] = pillWidth({ label: layer.name });
+  }
+  return widths;
+}
+
+/** The rows of the graph: one level per generation, wrapped to the available width, then ordered. */
+function buildRows(options: { readonly inventory: WorkshopInventory; readonly widths: Record<string, number>; readonly available: number }): LayoutRow[] {
+  const byRank = new Map<number, string[]>();
+  for (const layer of options.inventory.layers) {
+    const rank = options.inventory.ranks[layer.name] ?? 0;
+    const level = byRank.get(rank) ?? [];
+    level.push(layer.name);
+    byRank.set(rank, level);
+  }
+  const rows: LayoutRow[] = [];
+  for (const rank of [...byRank.keys()].sort((first, second) => first - second)) {
+    const names = (byRank.get(rank) ?? []).slice().sort();
+    for (const wrapped of wrapLevel({ names, widths: options.widths, available: options.available })) {
+      rows.push({ names: wrapped });
+    }
+  }
+  orderRows({ inventory: options.inventory, rows });
+  return rows;
+}
+
+/** The final placement: the rows in order, each row's pills centered. */
+function placePills(options: { readonly rows: readonly LayoutRow[]; readonly widths: Record<string, number>; readonly available: number }): { readonly pills: Record<string, GraphPill>; readonly pillsByRow: GraphPill[][] } {
+  const pills: Record<string, GraphPill> = {};
+  const pillsByRow: GraphPill[][] = [];
+  let y = GRAPH_PAD;
+  options.rows.forEach((row, rowIndex) => {
+    const totalWidth = row.names.reduce((total, name) => total + (options.widths[name] ?? 0), 0) + PILL_GAP_X * Math.max(0, row.names.length - 1);
+    let x = GRAPH_PAD + Math.max(0, (options.available - totalWidth) / 2);
+    const placed: GraphPill[] = [];
+    for (const name of row.names) {
+      const width = options.widths[name] ?? 0;
+      const pill: GraphPill = { name, x, y, width, height: PILL_HEIGHT, row: rowIndex };
+      placed.push(pill);
+      pills[name] = pill;
+      x += width + PILL_GAP_X;
+    }
+    pillsByRow.push(placed);
+    y += PILL_HEIGHT + ROW_GAP;
+  });
+  return { pills, pillsByRow };
+}
+
+/** Fields of rowYOf. */
+interface RowYOfOptions {
+  readonly pillsByRow: readonly (readonly GraphPill[])[];
+  readonly row: number;
+}
+
+/** The y of a row's first pill. */
+function rowYOf(options: RowYOfOptions): number {
+  return options.pillsByRow[options.row]?.[0]?.y ?? GRAPH_PAD;
+}
+
