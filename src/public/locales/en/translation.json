@@ -131,6 +131,12 @@
     "later": "The interactive views arrive with the workshop panels and the editor, later in this milestone. The corpus they will render is already here and already measured:",
     "counts": "{{layers}} layers, {{families}} families, {{generations}} generations."
   },
+  "preferences": {
+    "title": "Preferences",
+    "sign-in-required": "Sign in to set your preferences.",
+    "language": "Language",
+    "theme": "Theme"
+  },
   "install": {
     "title": "Install - run the workshop locally",
     "intro": "The workshop is one repository: the React app, a dependency-free Node server and the corpus of {{count}} formalism files. Everything runs from one clone.",
