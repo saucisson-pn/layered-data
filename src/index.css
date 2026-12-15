@@ -1,7 +1,10 @@
 /* Theme variables and base styles of the app shell (issue 09). The
  * resolved theme lands on <html data-theme="...">; every color is a
  * variable so both themes share one layout. Contrast pairs are chosen
- * for WCAG AA (>= 4.5:1 for text) in both themes. */
+ * for WCAG AA (>= 4.5:1 for text) in both themes, and the contrast
+ * harness of item 42 MEASURES them off this file - the error red is
+ * redeclared per theme because the light red is 3.7:1 on the dark
+ * page, below the threshold the harness enforces. */
 
 :root {
   color-scheme: light;
@@ -26,6 +29,9 @@
   --accent-foreground: #052e16;
   --focus-ring: #86efac;
   --border: #475569;
+  /* The dark theme owns its error red: the inherited light red
+   * measures 3.70:1 on the dark page, below the AA the harness enforces. */
+  --error: #f87171;
 }
 
 body {
@@ -38,6 +44,25 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* The skip link (item 42): the first focusable element of every page,
+ * off-canvas until focused - the keyboard user's door past the header. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--surface-background);
+  color: var(--surface-foreground);
+  padding: 0.5rem 1rem;
+  z-index: 10;
+  border: 2px solid var(--focus-ring);
+  border-radius: 4px;
+}
+
+.skip-link:focus-visible {
+  left: 0.5rem;
+  top: 0.5rem;
 }
 
 .page-shell {
@@ -978,6 +1003,12 @@ body {
   stroke: transparent;
   stroke-width: 12;
   cursor: pointer;
+}
+
+/* The focused arc's keyboard affordance: the thick transparent hitbox
+ * becomes a visible focus ring the pointer path never draws (item 42). */
+.editor__arc-hitbox:focus-visible {
+  stroke: var(--focus-ring);
 }
 
 .editor__arrow {

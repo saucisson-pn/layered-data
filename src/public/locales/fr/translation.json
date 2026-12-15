@@ -215,8 +215,12 @@
       "label": "Le canevas du modèle"
     },
     "waypoint-added": "Point d'inflexion ajouté à l'arc sélectionné.",
+    "waypoint-mid": "Point d'inflexion ajouté au milieu de l'arc.",
     "arc-selected": "Arc {{id}} sélectionné - un clic sur le canevas ajoute un point d'inflexion.",
+    "arc-label": "Arc {{id}}",
     "arc-added": "Un arc de type {{type}} est dessiné.",
+    "moved": "{{id}} déplacé par la flèche.",
+    "keyboard-escape": "L'outil de connexion et la sélection sont annulés.",
     "saved": "Enregistré (version {{version}}).",
     "conflict": "La session a bougé sous vous - le canevas suit la version courante.",
     "verdict": {

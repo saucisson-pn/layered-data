@@ -215,8 +215,12 @@
       "label": "The model canvas"
     },
     "waypoint-added": "Inflection point added to the selected arc.",
+    "waypoint-mid": "Inflection point added at the arc's midpoint.",
     "arc-selected": "Arc {{id}} selected - a click on the canvas adds an inflection point.",
+    "arc-label": "Arc {{id}}",
     "arc-added": "A {{type}} arc is drawn.",
+    "moved": "{{id}} moved by the arrow key.",
+    "keyboard-escape": "The connector tool and the selection are cancelled.",
     "saved": "Saved (version {{version}}).",
     "conflict": "The session moved under you - the canvas follows the current version.",
     "verdict": {
