@@ -32,7 +32,8 @@
   "auth": {
     "panel": {
       "sign-in": "Se connecter",
-      "sign-out": "Se déconnecter"
+      "sign-out": "Se déconnecter",
+      "preferences": "Préférences"
     }
   },
   "review": {
@@ -51,6 +52,10 @@
   "menu": {
     "label": "Menu principal",
     "skip": "Aller au contenu",
+    "zone": {
+      "discover": "Découvrir",
+      "workshop": "Atelier"
+    },
     "hierarchy": "Hiérarchie",
     "formalisms": "Formalismes",
     "filiation": "Filiation",
