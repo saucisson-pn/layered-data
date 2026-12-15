@@ -12,7 +12,7 @@ PARENT ?= ..
 .PHONY: help install lint format typecheck imports test check check-fast gates security build \
         english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review review-commit pipeline merge-pr \
         sync-main verify-protection probe-merge loop loop-pool clean \
-        node-typecheck node-lint node-structure node-test node-coverage node-bench node-build node-bundle check-node node-mutate
+        node-typecheck node-lint node-structure node-test node-coverage node-bench node-build node-bundle node-end-to-end check-node node-mutate
 
 help: ## List available targets with their description.
 	@grep --extended-regexp '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -96,6 +96,10 @@ node-build: ## Build the frontend (issue 03).
 
 node-bundle: ## Measure the built bundle against the 400 KB budget (issue 43).
 	node harnesses/frontend/bundle-check.ts
+
+node-end-to-end: ## Run the end-to-end suite against the built app (issue 44).
+	npx playwright install --with-deps chromium
+	npm run end-to-end
 
 node-mutate: ## Real mutation run of the product (issue 03).
 	npm run mutate

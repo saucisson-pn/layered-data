@@ -21,7 +21,8 @@
     "mutate": "node harnesses/mutation/mutate.ts",
     "i18n:extract": "node harnesses/i18n/extract.ts",
     "i18n:check": "node harnesses/i18n/check.ts",
-    "bench": "node --expose-gc harnesses/bench/bench.ts formalisms"
+    "bench": "node --expose-gc harnesses/bench/bench.ts formalisms",
+    "end-to-end": "playwright test --config harnesses/end-to-end/playwright.config.ts"
   },
   "dependencies": {
     "i18next": "27.2.11",
