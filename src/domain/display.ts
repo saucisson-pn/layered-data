@@ -18,7 +18,8 @@
 //
 // Everything here is a pure observation of the space: nothing is
 // written, no verdict changes. The glyph vocabulary is the measured
-// corpus one (the five shapes the lenses pose and their fields);
+// corpus one (the five shapes the lenses pose, plus the `path` genre
+// of item 48's parametric vocabulary, and their fields);
 // display functions stay DATA - the compiled `__fn` dictionary is
 // kept as a typed value, resolved by the renderers, never here.
 
@@ -59,8 +60,11 @@ export function asDisplayFunction(value: unknown): DisplayFunction | null {
 // ---- the glyph vocabulary ----------------------------------------------
 
 /** The glyph shapes the lenses of the corpus pose - the closed set a
- * template may name. Anything else is not a glyph. */
-const GLYPH_SHAPES: readonly string[] = ["circle", "ellipse", "rectangle", "box", "line"];
+ * template may name. The `path` genre is the parametric vocabulary of
+ * item 48 (original #284): a glyph whose geometry is written as path
+ * data, the way the conventional IEEE gate shapes pose themselves.
+ * Anything else is not a glyph. */
+const GLYPH_SHAPES: readonly string[] = ["circle", "ellipse", "rectangle", "box", "line", "path"];
 
 /** The fields every glyph may carry. A field is a plain value or a
  * display function kept as data; the renderers resolve the functions
@@ -73,13 +77,18 @@ interface GlyphCommon {
 
 /** One glyph of the closed drawing vocabulary, discriminated by
  * `shape` - never `any` (original issue #68): every member states its
- * own fields, and the narrowing reads exactly them. */
+ * own fields, and the narrowing reads exactly them. The line carries
+ * its `curve` - the perpendicular bulge of the quadratic bend, zero
+ * straight, signed by side (item 48's curve rendering); the path
+ * carries its `d` - the path data, the parametric genre's own
+ * geometry. */
 export type Glyph =
   | (GlyphCommon & { readonly shape: "circle"; readonly r?: number | DisplayFunction })
   | (GlyphCommon & { readonly shape: "ellipse" })
   | (GlyphCommon & { readonly shape: "rectangle" })
   | (GlyphCommon & { readonly shape: "box" })
-  | (GlyphCommon & { readonly shape: "line"; readonly arrow?: string | DisplayFunction; readonly ports?: number | DisplayFunction });
+  | (GlyphCommon & { readonly shape: "line"; readonly arrow?: string | DisplayFunction; readonly ports?: number | DisplayFunction; readonly curve?: number | DisplayFunction })
+  | (GlyphCommon & { readonly shape: "path"; readonly d?: string | DisplayFunction });
 
 const isString = (value: unknown): value is string => typeof value === "string";
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -124,7 +133,7 @@ function commonFieldsOf(value: Record<string, RawValue>): {
 
 /** Build the glyph of one admitted shape from the raw dictionary and
  * its common fields - the circle carries its radius, the line its
- * arrow and ports. */
+ * arrow, ports and curve, the path its data. */
 function glyphOfShape({
   shape,
   value,
@@ -141,13 +150,19 @@ function glyphOfShape({
   if (shape === "ellipse") return { ...common, shape };
   if (shape === "rectangle") return { ...common, shape };
   if (shape === "box") return { ...common, shape };
+  if (shape === "path") {
+    const data = fieldOf({ value: value["d"], isPlain: isString });
+    return data === undefined ? { ...common, shape } : { ...common, shape, d: data };
+  }
   const arrow = fieldOf({ value: value["arrow"], isPlain: isString });
   const ports = fieldOf({ value: value["ports"], isPlain: isNumber });
+  const curve = fieldOf({ value: value["curve"], isPlain: isNumber });
   return {
     ...common,
     shape: "line",
     ...(arrow === undefined ? {} : { arrow }),
     ...(ports === undefined ? {} : { ports }),
+    ...(curve === undefined ? {} : { curve }),
   };
 }
 
