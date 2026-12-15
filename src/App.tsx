@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { logEvent } from "./infrastructure/logging.ts";
 import { assembleWorkshopCorpus } from "./infrastructure/corpus.ts";
 import type { WorkshopCorpus } from "./infrastructure/corpus.ts";
+import type { SharedLayersSource } from "./services/workshopLayers.ts";
 import { observeHealth } from "./services/health.ts";
 import type { HealthProbe } from "./services/health.ts";
 import { observeAuth } from "./services/auth.ts";
@@ -29,6 +30,8 @@ import { FiliationPage } from "./presentation/pages/FiliationPage.tsx";
 import { TutorialPage } from "./presentation/pages/TutorialPage.tsx";
 import { ViewsPage } from "./presentation/pages/ViewsPage.tsx";
 import { InstallPage } from "./presentation/pages/InstallPage.tsx";
+import { WorkshopPage } from "./presentation/pages/WorkshopPage.tsx";
+import { EditorPage } from "./presentation/pages/EditorPage.tsx";
 import { ToastProvider, useToastService } from "./presentation/toast.tsx";
 
 // Root component of the app shell. Its copy is localized through the
@@ -49,6 +52,7 @@ export interface AppProps {
   readonly authProbe: AuthProbe;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
+  readonly layers: SharedLayersSource;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -57,7 +61,7 @@ export interface AppProps {
 export function App(props: AppProps): ReactElement {
   return (
     <ToastProvider service={props.toasts}>
-      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} theme={props.theme} />
+      <AppShell probe={props.probe} authProbe={props.authProbe} reviewSource={props.reviewSource} reviewVerdicts={props.reviewVerdicts} layers={props.layers} theme={props.theme} />
     </ToastProvider>
   );
 }
@@ -68,6 +72,7 @@ interface AppShellProps {
   readonly authProbe: AuthProbe;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
+  readonly layers: SharedLayersSource;
   readonly theme: ThemeController;
 }
 
@@ -75,12 +80,13 @@ interface AppShellProps {
 interface RoutePageOptions {
   readonly route: Route;
   readonly auth: AuthState;
+  readonly layers: SharedLayersSource;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
 }
 
 /** The Discover kinds of the route set: the public pages without the shell's own. */
-type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found">;
+type DiscoverKind = Exclude<Route["kind"], "formalism" | "review" | "not-found" | "workshop" | "editor">;
 
 /** The Discover page of one kind: the public pages render the corpus. */
 function discoverPage(kind: DiscoverKind): ReactElement {
@@ -109,12 +115,18 @@ function discoverPage(kind: DiscoverKind): ReactElement {
 
 /** The page of one route: the closed route set renders exactly one page each. */
 function routePage(options: RoutePageOptions): ReactElement {
-  const { route, auth, reviewSource, reviewVerdicts } = options;
+  const { route, auth, layers, reviewSource, reviewVerdicts } = options;
   if (route.kind === "formalism") {
     return <FormalismsPage corpus={CORPUS} layer={route.layer} />;
   }
   if (route.kind === "review") {
     return <ReviewPage auth={auth} source={reviewSource} verdicts={reviewVerdicts} />;
+  }
+  if (route.kind === "workshop") {
+    return <WorkshopPage auth={auth} corpus={CORPUS} layers={layers} />;
+  }
+  if (route.kind === "editor") {
+    return <EditorPage />;
   }
   if (route.kind === "not-found") {
     return <NotFoundPage />;
@@ -185,7 +197,7 @@ function AppShell(props: AppShellProps): ReactElement {
         {health === undefined ? (
           <LoadingState />
         ) : (
-          routePage({ route, auth, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })
+          routePage({ route, auth, layers: props.layers, reviewSource: props.reviewSource, reviewVerdicts: props.reviewVerdicts })
         )}
       </PageShell>
     </div>
