@@ -15,6 +15,15 @@ import { fact, type MessageFact } from "../messages.ts";
 import { asLayerName, type LayerName } from "../identifiers.ts";
 import { type LanguageToken, tokenizeLanguage } from "./tokenizer.ts";
 
+/** The whole source text of one formalism: branded where an external
+ * boundary reads it, never a bare string downstream of that boundary. */
+export type SourceText = string & { readonly brand: "SourceText" };
+
+/** Brands a source text at a boundary; the caller has read the text. */
+export function asSourceText(value: string): SourceText {
+  return value as SourceText;
+}
+
 // ---- the written forms of the language --------------------------------
 
 /** A written value: a literal, a reference (`@anchor/path`, `@layer`),
