@@ -42,3 +42,14 @@ void describe("the code splitting of the route pages (item 43)", () => {
     assert.match(APP, /<Suspense fallback=\{<LoadingState \/>\}>/, "the suspense fallback must be the loading state");
   });
 });
+
+void describe("the measured bundle budget (item 43)", () => {
+  void it("pins the budget the bundle check enforces after the build", () => {
+    const check = readFileSync("harnesses/frontend/bundle-check.ts", "utf8");
+    assert.match(check, /BUNDLE_BUDGET_BYTES = 400 \* 1024/, "the budget must stay the plan's 400 KB");
+    // The check refuses both failure modes: a fat total and a
+    // single-chunk build (a split that moved nothing).
+    assert.match(check, /totalBytes > BUNDLE_BUDGET_BYTES/);
+    assert.match(check, /chunks\.length < 2/);
+  });
+});

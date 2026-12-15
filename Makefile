@@ -12,7 +12,7 @@ PARENT ?= ..
 .PHONY: help install lint format typecheck imports test check check-fast gates security build \
         english-only adr-sequence audit-cards labels day-start smoke-test mutate notify review review-commit pipeline merge-pr \
         sync-main verify-protection probe-merge loop loop-pool clean \
-        node-typecheck node-lint node-structure node-test node-coverage node-bench node-build check-node node-mutate
+        node-typecheck node-lint node-structure node-test node-coverage node-bench node-build node-bundle check-node node-mutate
 
 help: ## List available targets with their description.
 	@grep --extended-regexp '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -94,10 +94,13 @@ node-bench: ## Kernel benchmarks under an exposed collector (issue 17).
 node-build: ## Build the frontend (issue 03).
 	npm run build
 
+node-bundle: ## Measure the built bundle against the 400 KB budget (issue 43).
+	node harnesses/frontend/bundle-check.ts
+
 node-mutate: ## Real mutation run of the product (issue 03).
 	npm run mutate
 
-check-node: node-typecheck node-structure node-lint node-test node-coverage node-bench node-build ## Full Node verification chain (issues 03 and 17).
+check-node: node-typecheck node-structure node-lint node-test node-coverage node-bench node-build node-bundle ## Full Node verification chain (issues 03 and 17, budget of 43).
 
 notify: ## Notify the owner: make notify severity=... message=... [issue-identifier=...]
 	$(CONSOLE_SCRIPT) send \
