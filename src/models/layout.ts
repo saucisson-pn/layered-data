@@ -5,6 +5,9 @@
 /** The single max width of the page container, in pixels. */
 export const PAGE_CONTAINER_MAX_WIDTH_PX = 1152;
 
+/** The page container's horizontal padding, owned here with the container width. */
+export const PAGE_CONTAINER_PADDING_PX = 32;
+
 /** The stable code of the loading state. */
 export const LOADING_CODE = "app.loading";
 
