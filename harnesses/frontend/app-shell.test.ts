@@ -11,6 +11,7 @@ import type { ResourceLoader } from "../../src/infrastructure/i18n.ts";
 import type { HealthProbe } from "../../src/services/health.ts";
 import type { AuthProbe } from "../../src/services/auth.ts";
 import type { PullRequestsSource, VerdictsPort } from "../../src/services/reviewPanel.ts";
+import type { SharedLayersSource } from "../../src/services/workshopLayers.ts";
 import type { ThemeController } from "../../src/services/theme.ts";
 import type { ToastService } from "../../src/services/toast.ts";
 import type { ReactElement } from "react";
@@ -21,6 +22,7 @@ interface AppPropsShape {
   readonly authProbe: AuthProbe;
   readonly reviewSource: PullRequestsSource;
   readonly reviewVerdicts: VerdictsPort;
+  readonly layers: SharedLayersSource;
   readonly theme: ThemeController;
   readonly toasts: ToastService;
 }
@@ -57,6 +59,12 @@ const STUB_REVIEW_VERDICTS: VerdictsPort = {
   recordVerdict: () => new Promise(() => {}),
 };
 
+/** A shared layers source that never resolves: the workshop page stays on loading in a static render. */
+const STUB_LAYERS: SharedLayersSource = {
+  listVisible: () => new Promise(() => {}),
+  fetchSource: () => new Promise(() => {}),
+};
+
 /** A theme controller stub resolving to light; the static render never calls setChoice. */
 const STUB_THEME: ThemeController = {
   getChoice: () => "system",
@@ -82,6 +90,7 @@ async function renderShell(server: ViteDevServer): Promise<string> {
         authProbe: STUB_AUTH_PROBE,
         reviewSource: STUB_REVIEW_SOURCE,
         reviewVerdicts: STUB_REVIEW_VERDICTS,
+        layers: STUB_LAYERS,
         theme: STUB_THEME,
         toasts: STUB_TOASTS,
       }));

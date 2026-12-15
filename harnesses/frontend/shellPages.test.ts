@@ -1,4 +1,6 @@
 import { asLayerName } from "../../src/domain/identifiers.ts";
+import { asFormalismName } from "../../src/domain/formalismNames.ts";
+import { asSourceText } from "../../src/domain/language/parser.ts";
 import { buildWorkshopInventory } from "../../src/models/workshopInventory.ts";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -263,6 +265,142 @@ void describe("the public pages (item 38)", () => {
       assert.ok(hierarchy.includes(">Hierarchy<"));
       const none = renderToStaticMarkup(createElement(shellModule.PageShell, { ...shellProps, activeMenuEntry: null }));
       assert.equal(none.split('aria-current="page"').length - 1, 0);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+void describe("the workshop and the editor (item 39)", () => {
+  /** Loads one component through Vite SSR and renders it statically. */
+  async function renderModule(options: { readonly server: ViteDevServer; readonly path: string; readonly name: string; readonly props: Record<string, unknown> }): Promise<string> {
+    const module = (await options.server.ssrLoadModule(resolve(options.path))) as Record<string, (props: Record<string, unknown>) => ReactElement>;
+    const component = module[options.name] as (props: Record<string, unknown>) => ReactElement;
+    return renderToStaticMarkup(createElement(component, options.props));
+  }
+
+  void it("asks an anonymous visitor to sign in, and keeps an authenticated one on the bounded loading state", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      const instance = await initI18n({ loader: createDiskResourceLoader() });
+      const corpus = { trees: {}, sources: {}, inventory: buildWorkshopInventory({ trees: {} }) };
+      const neverResolving = { listVisible: () => new Promise(() => {}), fetchSource: () => new Promise(() => {}) };
+      const anonymous = await renderModule({
+        server, path: "src/presentation/pages/WorkshopPage.tsx", name: "WorkshopPage",
+        props: { auth: { kind: "anonymous" }, corpus, layers: neverResolving },
+      });
+      assert.ok(anonymous.includes('data-testid="workshop-page"'), `expected the workshop page, got: ${anonymous}`);
+      assert.ok(anonymous.includes("Sign in to work in the workshop."), `expected the sign-in prompt, got: ${anonymous}`);
+      const authenticated = await renderModule({
+        server, path: "src/presentation/pages/WorkshopPage.tsx", name: "WorkshopPage",
+        props: { auth: { kind: "authenticated", subject: "alice", name: undefined }, corpus, layers: neverResolving },
+      });
+      // The static render never runs effects: the bounded load stays on its visible loading state, never a blank.
+      assert.ok(authenticated.includes('data-testid="loading-state"'), `expected the bounded loading state, got: ${authenticated}`);
+      await instance.changeLanguage("fr");
+      const french = await renderModule({
+        server, path: "src/presentation/pages/WorkshopPage.tsx", name: "WorkshopPage",
+        props: { auth: { kind: "anonymous" }, corpus, layers: neverResolving },
+      });
+      assert.ok(french.includes("Connectez-vous pour travailler dans l&#x27;atelier."), `expected the French prompt, got: ${french}`);
+      await instance.changeLanguage("en");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the panels with their measured data: layers, formalism, flattened, mechanism, cascade", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const layers = await renderModule({
+        server, path: "src/presentation/workshop/WorkshopLayersPanel.tsx", name: "WorkshopLayersPanel",
+        props: {
+          layerNames: ["@alice/petri", "graph"],
+          currentLayer: "graph",
+          builtinCount: 1,
+          sharedLayers: [{ name: asFormalismName("@alice/petri"), status: "draft", visibility: "private", source: asSourceText("layer @alice/petri\n") }],
+          loadFailures: [{ name: "@bob/gone", reason: "timeout" }],
+          parseFailures: [],
+          onPick: () => {},
+        },
+      });
+      assert.ok(layers.includes("1 built-in layers · 1 shared formalisms"), `expected the measured counts, got: ${layers}`);
+      assert.ok(layers.includes('aria-current="true"'));
+      assert.ok(layers.includes("@bob/gone"), "expected the visible load failure");
+      const flat = await renderModule({
+        server, path: "src/presentation/workshop/FlatDataPanel.tsx", name: "FlatDataPanel",
+        props: {
+          address: { layer: "child", path: [] },
+          rows: [
+            { key: "size", kind: "scalar", label: "7", target: null, winner: { layer: "child", path: [] } },
+            { key: "color", kind: "scalar", label: '"red"', target: null, winner: { layer: "base", path: [] } },
+            { key: "nested", kind: "view", label: "@child/nested", target: { layer: "child", path: ["nested"] }, winner: { layer: "base", path: [] } },
+          ],
+          selectedKey: null,
+          historyLength: 0,
+          onBack: () => {},
+          onReset: () => {},
+          onSegment: () => {},
+          onOpen: () => {},
+          onSelectKey: () => {},
+        },
+      });
+      assert.ok(flat.includes('data-testid="workshop-address"'));
+      assert.ok(flat.includes("@child"), "expected the address strip");
+      assert.ok(flat.includes("@base"), "expected the first-wins winner");
+      assert.ok(flat.includes("@child/nested"), "expected the view target");
+      const mechanism = await renderModule({
+        server, path: "src/presentation/workshop/MechanismPanel.tsx", name: "MechanismPanel",
+        props: {
+          scan: { rows: [
+            { source: { layer: "transparentChild", path: [] }, status: "transparent", label: "∅" },
+            { source: { layer: "base", path: [] }, status: "provides", label: '"red"' },
+          ], winnerIndex: 1 },
+          selectedKey: "color",
+          closure: [{ layer: "transparentChild", path: [] }, { layer: "base", path: [] }],
+        },
+      });
+      assert.ok(mechanism.includes("transparent"), "expected the transparent status");
+      assert.ok(mechanism.includes("provides"), "expected the provides status");
+      assert.ok(mechanism.includes("workshop-scan__row--winner"), "expected the winner highlighted");
+      assert.ok(mechanism.includes("@base"), "expected the closure fold");
+      const cascade = await renderModule({
+        server, path: "src/presentation/workshop/CascadePanel.tsx", name: "CascadePanel",
+        props: {
+          history: [{ layer: "graph", path: [] }, { layer: "child", path: [] }],
+          chain: [{ layer: "base", path: [] }],
+        },
+      });
+      assert.ok(cascade.includes("workshop-cascade__card--active"), "expected exactly the last card active");
+      assert.ok(cascade.includes("@base"), "expected the refined-types chain");
+    } finally {
+      await server.close();
+    }
+  });
+
+  void it("renders the editor door and the two main tabs in the shell menu", async () => {
+    const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+    try {
+      await initI18n({ loader: createDiskResourceLoader() });
+      const editor = await renderModule({ server, path: "src/presentation/pages/EditorPage.tsx", name: "EditorPage", props: {} });
+      assert.ok(editor.includes('data-testid="editor-page"'));
+      assert.ok(editor.includes("arrives later in this milestone"), `expected the honest later note, got: ${editor}`);
+      assert.ok(editor.includes('href="/workshop"'), "expected the link to the workshop tab");
+      const shellModule = (await server.ssrLoadModule(resolve("src/presentation/PageShell.tsx"))) as unknown as {
+        PageShell: (props: Record<string, unknown>) => ReactElement;
+      };
+      const shell = renderToStaticMarkup(createElement(shellModule.PageShell, {
+        resolved: "light",
+        theme: STUB_THEME,
+        auth: { kind: "anonymous" },
+        activeMenuEntry: "workshop",
+        children: createElement("div", {}),
+      }));
+      assert.ok(shell.includes('href="/workshop"'), "expected the Workshop tab in the menu");
+      assert.ok(shell.includes('href="/editor"'), "expected the Editor tab in the menu");
+      assert.ok(shell.includes(">Workshop<"));
+      assert.ok(shell.includes(">Editor<"));
     } finally {
       await server.close();
     }
