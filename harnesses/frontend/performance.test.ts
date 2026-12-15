@@ -53,3 +53,57 @@ void describe("the measured bundle budget (item 43)", () => {
     assert.match(check, /chunks\.length < 2/);
   });
 });
+
+void describe("the bounded lists of the shipped stylesheet (item 43)", () => {
+  /** The shipped stylesheet, read as it ships. */
+  const CSS = readFileSync("src/index.css", "utf8");
+
+  /** The flat data panel source, read as it ships. */
+  const FLAT = readFileSync("src/presentation/workshop/FlatDataPanel.tsx", "utf8");
+
+  /** One CSS rule block: its selector and its declarations. */
+  interface CssRule {
+    readonly selector: string;
+    readonly declarations: string;
+  }
+
+  /** Extracts every single-selector rule block of the stylesheet. */
+  function rulesOf(css: string): CssRule[] {
+    const rules: CssRule[] = [];
+    for (const match of css.matchAll(/\.([A-Za-z_-]+)\s*\{([^}]*)\}/g)) {
+      const selector = match[1];
+      const declarations = match[2] ?? "";
+      if (selector !== undefined) {
+        rules.push({ selector, declarations });
+      }
+    }
+    return rules;
+  }
+
+  /** The list containers the UI renders: each must declare its bound and scroll inside it. */
+  const LIST_CONTAINERS = [
+    "formalisms__list",
+    "workshop-layers",
+    "workshop-panel__source",
+    "workshop-panel__scroll",
+    "source-view",
+    "editor__palette",
+  ];
+
+  void it("bounds every list container - no list grows the page", () => {
+    const rules = rulesOf(CSS);
+    for (const container of LIST_CONTAINERS) {
+      const rule = rules.find((candidate) => candidate.selector === container);
+      assert.ok(rule !== undefined, `.${container} must have a rule in the shipped stylesheet`);
+      assert.match(rule.declarations, /max-height\s*:/, `.${container} must declare a bound`);
+      assert.match(rule.declarations, /overflow-y\s*:\s*(auto|scroll)/, `.${container} must scroll inside its bound`);
+    }
+  });
+
+  void it("wraps the flat key table in the bounded scroll region", () => {
+    // The table itself carries no bound - the wrapper owns it, so the
+    // sticky header stays readable while the region scrolls.
+    assert.match(FLAT, /className="workshop-panel__scroll">[\s\S]*?<table className="workshop-keys"/, "the key table must render inside the bounded scroll region");
+    assert.match(CSS, /\.workshop-panel__scroll \.workshop-keys th\s*\{[\s\S]*?position:\s*sticky/, "the header must stay sticky inside the scroll region");
+  });
+});
