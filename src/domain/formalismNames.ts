@@ -52,6 +52,14 @@ export function isUserFormalismName(value: unknown): value is FormalismName {
 }
 
 /**
+ * Type guard narrowing a wire value to any formalism name: a bare
+ * kernel token or a user `@owner/name` - the two name spaces together.
+ */
+export function isFormalismName(value: unknown): value is FormalismName {
+  return typeof value === "string" && (isBareFormalismName(value) || isUserFormalismName(value));
+}
+
+/**
  * Splits a user formalism name into its owner and name segments.
  * Null when the name is not a user formalism name - the caller judges
  * what that refusal means at its own boundary.

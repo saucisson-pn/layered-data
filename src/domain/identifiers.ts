@@ -36,6 +36,22 @@ export function asLayerPath(segments: readonly string[]): LayerPath {
   return segments.map(asPathSegment);
 }
 
+/** The identifier of one placed canvas element (e1, e2, ...). */
+export type CanvasElementId = string & { readonly brand: "CanvasElementId" };
+
+/** The identifier of one canvas arc (a1, a2, ...). */
+export type CanvasArcId = string & { readonly brand: "CanvasArcId" };
+
+/** Brand a canvas element id at the parse boundary. */
+export function asCanvasElementId(value: string): CanvasElementId {
+  return value as CanvasElementId;
+}
+
+/** Brand a canvas arc id at the parse boundary. */
+export function asCanvasArcId(value: string): CanvasArcId {
+  return value as CanvasArcId;
+}
+
 /** Escape one identifier for use inside a joined composite key: the
  * encoding never contains the separator characters the flat keys of
  * the kernel use (| / \u0001 \u0002), so a quoted key cannot alias
