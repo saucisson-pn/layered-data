@@ -67,8 +67,13 @@ const makeValue = (value: LanguageValue): RawValue => {
   if (value.kind === "fn") {
     // A display function compiles to DATA: the __fn dictionary
     // travels like any other value; the server parses it but never
-    // executes it, only the renderers do, per drawn node.
-    return { __fn: { parameters: [...value.parameters], code: value.code } };
+    // executes it, only the renderers do, per drawn node. The key is
+    // `params` - the reader's contract (asDisplayFunction) and the
+    // evaluator's (resolveDisplayFunction) both speak `params`; the
+    // proof corpus of item 53 caught an earlier `parameters` here, a
+    // key the reader never matched: a written function was silently
+    // dropped as a mistyped field. The declaration is the contract.
+    return { __fn: { params: [...value.parameters], code: value.code } };
   }
   return value.items.map(makeValue);
 };
