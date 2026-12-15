@@ -381,7 +381,10 @@ const fullSource = [
   equal({
     name: "compiler: the display function compiles to data",
     actual: tree?.display,
-    expected: { __note: undefined, glyph: { __fn: { parameters: ["node"], code: " node.size " } } },
+    // The compiled key is `params`: the reader (asDisplayFunction) and
+    // the evaluator (resolveDisplayFunction) both speak `params` - the
+    // proof corpus of item 53 caught the earlier `parameters` here.
+    expected: { __note: undefined, glyph: { __fn: { params: ["node"], code: " node.size " } } },
   });
   equal({
     name: "compiler: the declaration table carries every member act",

@@ -104,8 +104,10 @@ test("the views page draws the corpus's own views, their verdicts stated (issue 
   // sins view - the committed witness that an invalid drawing
   // produces explicit verdicts, never a raw error in the UI.
   await expect(page.getByTestId("views-verdicts")).toHaveCount(2);
-  await expect(page.getByTestId("views-verdicts")).toContainText("binds no model");
-  await expect(page.getByTestId("views-verdicts").filter({ hasText: "blob" })).toBeVisible();
+  // Two verdict blocks, each pinned by its own text (a bare locator
+  // would trip the strict mode on the two-element resolution).
+  await expect(page.getByTestId("views-verdicts").filter({ hasText: "binds no model" })).toHaveCount(1);
+  await expect(page.getByTestId("views-verdicts").filter({ hasText: "blob" })).toHaveCount(1);
   // The drawn counts are measured, never hardcoded: the largest view
   // (the dinner, 25 nodes) is present with its svg drawing.
   await expect(page.locator('[data-testid="views-drawing"][data-view="kahn-course"]')).toBeVisible();
