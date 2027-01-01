@@ -77,7 +77,7 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0026](adr-0026-single-severity-review.md) | Single-severity review: findings are errors, the checklist is the closed rule set, the public record is the reviewer's memory, no human in the loop (draft; opened 2026-12-09) |
 | [0100](adr-0100-instance-adaptation.md) | Instance adaptation: the TypeScript product over the gabarit tooling |
 | [0101](adr-0101-named-connection-points.md) | Named connection points: study, typed end collections, view-level geometry, no kernel change |
-| [0102](adr-0102-daily-review-protocol.md) | Daily review protocol: verdict records in the state store, flag-gated HTTP contract, correction-issue feedback loop |
+| [0102](adr-0102-daily-review-protocol.md) | Daily review protocol: open-PR-body scenarios and state-store verdicts (superseded by draft 0113) |
 | [0103](adr-0103-oidc-authentication.md) | OIDC authentication: sid cookie + Bearer JWT (local JWKS validation) + Bearer PAT (introspection), AUTH_DISABLED local-only |
 | [0104](adr-0104-optional-accounts.md) | Optional user accounts: users and layer ownership as records of the one state store, keyed by OIDC subject, anonymous stays fully local |
 | [0105](adr-0105-access-code-credential.md) | Access-code credential: x-access-code as the fourth credential, hashed keyed lookup, consent accounts, minimal administration behind the effective admin role |
@@ -88,3 +88,4 @@ Each ADR is one file, `adr-NNNN-short-name.md`, containing:
 | [0110](adr-0110-site-zones.md) | Site zones - Landing, Discover, Workshop, and the shared header (draft) |
 | [0111](adr-0111-named-connection-points.md) | Named connection points - the study, re-grounded in this corpus, no implementation (draft) |
 | [0112](adr-0112-display-functions.md) | Display functions - the closed numeric grammar, never an eval (draft) |
+| [0113](adr-0113-validation-console.md) | N8 validation console: versioned scenarios, PostgreSQL verdicts, GitHub audit mirror, historical backfill (draft) |

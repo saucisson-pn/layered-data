@@ -47,8 +47,10 @@ token lands there with plan item 57 (M9), not here.
    filiation, the tutorial, the views, and the install page (a help
    page - technical by nature, its command blocks are artifacts, its
    prose stays honest about what it is). WORKSHOP is the authenticated
-   work area: the workshop, the editor, the review panel, and the
-   Preferences page of the account.
+   work area: the workshop, the editor, the validation console, and the
+   Preferences page of the account. The console is further restricted to
+   the owner under draft ADR-0113; other authenticated users receive
+   `403`.
 2. The zone of a route is derived, never stored twice: the route
    model owns `zoneOf` and the header reads it. One route, one zone.
 3. The shared header carries the zone navigation: the brand link home,

@@ -1,6 +1,6 @@
 # ADR-0102: Daily review protocol — verdict records, proposed tests, feedback loop
 
-- Status: draft (date-opened: 2026-12-05; acceptance per ADR-0011)
+- Status: superseded by draft adr-0113 (owner acceptance pending)
 - Date: 2026-12-05
 - Reversal cost: low. The mechanism is behind the `DAILY_REVIEW_ENABLED`
   flag (default off) and the PR template section is documentation;
@@ -8,6 +8,12 @@
   `review-verdicts/` store namespace and the template section. No
   schema migration is involved (the namespace is created lazily by the
   first verdict), no external contract exists yet.
+
+## Supersession note
+
+Draft ADR-0113 replaces this open-PR-body queue and its `review-verdicts`
+contract upon owner acceptance. This record remains as historical
+context; new validation work must not extend it.
 
 ## Context
 
