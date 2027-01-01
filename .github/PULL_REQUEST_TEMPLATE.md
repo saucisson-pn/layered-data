@@ -5,30 +5,35 @@ diff carries the rest.
 
 ## Issue closure
 
-If this pull request resolves an issue, write `Closes #n` in the body
-(e.g. `Closes #12`) so GitHub closes the issue automatically when the
-pull request merges.
+If this pull request resolves an issue and every acceptance criterion,
+including the required validation disposition once the ADR-0113 gate is
+active, is satisfied, write `Closes #n` in the body (e.g. `Closes #12`).
+Do not use `Closes` for an
+administrative closure: that requires an explicit owner record and must
+not claim that manual acceptance passed.
 
 ## Acceptance criteria mapping
+
+For user-visible behavior, link the versioned scenario file and its
+`scenario_sha256`; this mapping does not replace that scenario.
 
 | Criterion | Where it is satisfied | Evidence |
 | ---------- | --------------------- | -------- |
 
-## Proposed daily tests
+## Validation scenario
 
-The manual, non-automatable checks you want a human to verify on the
-deployed daily before `daily` merges into `main` (visual rendering,
-interaction feel, copy reading). One per line, each with its stable
-identifier `pr-<this pull request number>-<n>` - that identifier is
-the store key of the test's verdict record:
+Every user-visible change adds or updates
+`docs/validations/v-<PR>.yaml` and its deterministic JSON manifest as
+specified by draft ADR-0113 upon its acceptance. Link the scenario and its `scenario_sha256` in
+the acceptance-criteria mapping; free-form test identifiers in this
+body are not a validation scenario.
 
-- pr-<n>-1: <one-line description of the manual check>
-- pr-<n>-2: <one-line description of the manual check>
-
-Purely internal work (no user-visible change) writes `none` here. The
-review panel (issue 21) lists these as pending until a human accepts or
-refuses each one through the state store; a refusal opens a correction
-issue automatically before the next merge of `daily` into `main`.
+Purely internal work records a reviewed `disposition: none` with
+justification, evidence links, and reviewer identity. `draft` and
+`needs-human` scenarios are not owner-ready; `blocked` prevents
+backfill completion. Historical scenarios preserve `introduced_in` and
+are tested on the current build, whose `build_sha` is recorded in the
+verdict.
 
 ## Testing evidence
 
@@ -36,6 +41,9 @@ The commands run and their actual results. Honesty rule: evidence you
 did not run is stated as such, never implied.
 
 - `make check` - result:
+- `make check-node` - result:
+- Real Playwright suite, including validation routes when changed -
+  result:
 
 ## Judgement calls
 
@@ -48,9 +56,14 @@ What remains unhandled, and why that is acceptable.
 
 ## Checklist
 
-- [ ] No constitutional file touched (or an ADR draft is included and
-      labeled `needs-human`).
+- [ ] No constitutional file touched without an approved escalation; a
+      new draft ADR has its index entry and `needs-human` backing issue,
+      and any wider instance adaptation names its owner-approved issue.
 - [ ] No new dependency added.
-- [ ] `Closes #n` present in the body when the pull request resolves an
-      issue.
+- [ ] `Closes #n` is present only when every acceptance criterion and
+      required validation disposition is satisfied; any administrative
+      closure has an explicit owner record instead.
+- [ ] When ADR-0113 is accepted and its schema gate is active, the
+      required validation scenario and disposition are present, or an
+      explicit owner override is linked.
 - [ ] Full `make check` run on this branch.

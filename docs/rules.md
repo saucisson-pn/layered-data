@@ -264,9 +264,19 @@ pruning pass, it is never graded down (ADR-0026).
       carries it - and its title is coherent with the change; for a
       direct commit on `daily`, the entry follows
       `docs/worklog/_template.md`.
-- [ ] No constitutional file touched: `AGENTS.md`, `docs/protocol.md`,
-      `docs/rules.md`, `docs/decisions/`, lint/type/coverage
-      configuration.
+- [ ] When draft ADR-0113 is accepted and its schema gate is active,
+      every user-visible change has its versioned scenario under
+      `docs/validations/`, with matching filename, scenario ID and source
+      pull request, complete ready-state translations and expected
+      results, safe internal deep links, and verified oracles only.
+      Internal-work `none`, `superseded`, and `blocked` dispositions
+      carry justification, evidence, and reviewer identity.
+- [ ] No constitutional file touched without an approved escalation:
+      `AGENTS.md`, `docs/protocol.md`, `docs/rules.md`,
+      `docs/engineering-rules.md`, `docs/decisions/`, lint/type/coverage
+      configuration. A new draft ADR numbered from 0100 with its index
+      entry and a `needs-human` backing issue is the sanctioned ADR path;
+      any wider instance adaptation names its owner-approved issue.
 - [ ] Pull request under ~500 changed lines, or split proposed in the
       pull request body via `gh pr edit <N> --body-file ...` (the
       only body-update path).
@@ -306,10 +316,12 @@ codified criteria (`docs/protocol.md`), not to the reviewer.
 ### Context isolation
 
 The reviewer works with **only**: the pull request goal (the PR
-description, whose acceptance-criteria mapping is the spec), one
-commit at a time - that commit's own message and that commit's diff,
-one session per commit - this document, and the ADRs. It is **forbidden** from
-consuming the developer's reasoning: no session transcripts, no design
+description and its acceptance-criteria mapping), the versioned
+scenario files under `docs/validations/` for user-visible acceptance,
+one commit at a time - that commit's own message and that commit's
+diff, one session per commit - this document, and the ADRs. Scenario
+YAML, not free-form pull request prose, is the manual-validation spec.
+It is **forbidden** from consuming the developer's reasoning: no session transcripts, no design
 chat, no "what the author meant". Judging the diff against the rules -
 not the author's intent against their own hopes - is what makes the
 review independent. For consequential changes, the reviewer should be a
@@ -384,9 +396,9 @@ invalid answer is a protocol failure. Exit codes drive the merge:
 
 The walk closes with the **composition pass**: after the last
 per-commit session, the driver builds one more bundle - the same
-corpus, the pull request goal, the commit walk with every per-commit
-finding, and the whole base-to-head diff - and runs one final
-isolated session over it. That session judges what one-commit
+corpus, the pull request goal, its versioned validation scenarios, the
+commit walk with every per-commit finding, and the whole base-to-head
+diff - and runs one final isolated session over it. That session judges what one-commit
 isolation cannot: the goal at the head state, one commit undoing
 another, the pull-request-level checklist items, and which
 per-commit findings the head dissolves. The driver resolves every
