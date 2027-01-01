@@ -625,6 +625,16 @@ doctrine; each instantiated repository implements its own console
 mechanics per product surface (`docs/deployment.md` records the same
 per-repo principle for the deployment channels).
 
+> **Instance adaptation - ADR-0113 (draft, issue #238).** This
+> repository extends N8 with localized guided steps, saved progress,
+> scenario revisions, explicit historical dispositions, and build/hash
+> binding. Upon ADR acceptance, PostgreSQL through StateStore is
+> authoritative for progress and final verdicts, while GitHub JSONL is
+> an audit mirror. The N8.2 "no dedicated database" and N8.4 primary
+> JSONL clauses are explicitly superseded for this instance; this note
+> does not rewrite the template's default. Until acceptance, the work
+> remains `needs-human` and `VALIDATION_CONSOLE_ENABLED` defaults to `0`.
+
 *8.1 Scenario source (driver-enforced).* Every PR with user-visible
 impact ships a validation scenario, written by the developer agent,
 in `docs/validations/v-<PR>.yaml`:
@@ -641,15 +651,19 @@ oracles: what CI and the reviewer already attested on this PR
 ```
 
 Purely internal work (kernel, benches, docs) declares
-`observation: none` instead. The merge driver refuses a user-visible
-PR without a scenario, and the reviewer verifies `observation: none`
-claims on diffs that visibly changed behavior.
+`observation: none` instead; under the instance schema this is a
+reviewed `disposition: none` with justification, evidence, and reviewer
+identity (ADR-0113 here). The merge driver refuses a user-visible PR
+without a scenario, and the reviewer verifies internal-work claims on
+diffs that visibly changed behavior.
 
 *8.2 Served queue.* `GET /api/validations` - owner-only (OIDC),
 returns the pending scenarios for the current build together with the
 deployed commit SHA. The contract is versioned per F5
 (`schema_version`; unknown versions rejected loudly). The manifest
-ships with the artifact: no dedicated database on day one.
+ships with the artifact. Persistence mechanics are an explicit instance
+adaptation: draft ADR-0113 proposes PostgreSQL through StateStore for
+this repository, with GitHub JSONL as the audit mirror upon acceptance.
 
 *8.3 Console UI* (develop mode of each deployed site, owner account
 only): a queue ordered by age. Each card shows the summary, the
@@ -664,28 +678,37 @@ validate, or reject with a mandatory comment (optional on validation -
 it becomes the body of the follow-up issue).
 
 *8.4 Append-only ledger.* `POST /api/validations/{id}/verdicts`
-appends one record to a versioned append-only JSONL ledger (the F5
-gate pattern applied to acceptance data):
+appends one versioned acceptance record (the F5 gate pattern applied to
+acceptance data). The template default is a JSONL primary ledger; an
+explicit instance ADR may instead designate StateStore as primary and
+JSONL as the audit mirror. Draft ADR-0113 proposes that adaptation for
+this repository, extending the record with `verdict_id` and
+`scenario_sha256`:
 
 ```json
-{"schema_version": 1, "scenario": "v-418", "build_sha": "<deployed commit>",
+{"schema_version": 1, "verdict_id": "<server-generated-id>",
+ "scenario": "v-418", "scenario_sha256": "<canonical-scenario-hash>",
+ "build_sha": "<deployed commit>",
  "verdict": "validated|refused", "oidc_subject": "<owner>",
  "comment": "<text>", "timestamp": "<ISO 8601>"}
 ```
 
-The `build_sha` binding prevents stale verdicts on superseded builds.
-The loop driver commits the ledger back into the repository: human
-acceptance becomes an auditable repository artifact, not a
-server-side database to back up.
+The `build_sha` and `scenario_sha256` bindings prevent stale verdicts
+on superseded builds and scenario revisions. In the template default,
+the loop driver commits the primary ledger back into the repository.
+Under ADR-0113, PostgreSQL is primary and the driver exports the JSONL
+mirror idempotently by `verdict_id`: human acceptance remains auditable,
+and a GitHub outage cannot erase the authoritative PostgreSQL verdict.
 
 *8.5 Feedback into the flow* (the loop driver syncs verdicts): PR
 comment + `validated`/`refused` label; a rejection opens a follow-up
 issue with the owner's comment as body, placed at the front of the N7
 human queue; when the scenario was gated by a draft-ADR flag (N1), a
-validation enables the flag in production. The queue, the verdict
-history, and the merge-to-verdict latency - the loop's health
-metric - read off the record itself: GitHub labels, review comments,
-merge dates. No report driver.
+validation enables the flag in production. The queue, verdict history,
+and merge-to-verdict latency read from the authoritative PostgreSQL
+records and their JSONL audit mirror under draft ADR-0113; GitHub labels
+and comments belong to the correction workflow, not the scenario queue.
+No report driver.
 
 *8.6 Stated limits.* Finite scope in v1: queue, drive-to, verdict,
 sync - no boards, no metrics dashboards. The console never re-tests
