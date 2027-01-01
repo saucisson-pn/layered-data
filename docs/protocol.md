@@ -338,6 +338,12 @@ diverge:
   a merged pull request's review walk, or carrying its worklog card
   (issue #22) - and posts the coverage record on the daily-to-main
   pull request (ADR-0016).
+- Proposed by draft ADR-0113 (issue #238): pending or blocked required
+  validation scenarios also refuse the sync unless the owner records an
+  explicit, exported override. Administrative issue closure is not an
+  override. This validation gate is not active until its driver
+  integration and ADR acceptance land; coverage and validation remain
+  separate checks.
 - The human merges that pull request - by the GitHub merge button,
   or by an explicit order (`make sync-main PR=N MERGE=1`), which
   makes the driver push `daily` onto `main` as a fast-forward: same

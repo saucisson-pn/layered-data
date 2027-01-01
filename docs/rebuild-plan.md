@@ -156,26 +156,37 @@ dependency map (template ADR-0017): the triage gate and the night
 worklist read them, and a blocked dependency is `blocked`, never
 `needs-human`.
 
-Daily review protocol (the mechanism is described by gabarit; the
-instance implements it as described). Every merged pull request carries
-proposed daily tests: the manual, non-automatable checks the developer
-agent wants a human to verify (visual rendering, interaction feel, copy
-reading). The deployed daily at `layered-data.linard.fr` exposes an
-authenticated review panel listing the pending proposed tests with
-accept and refuse buttons; a refusal asks for a reason. Verdicts are
-recorded through the server-side store and readable by the developer
-agent: a refused test opens a correction issue before the next merge of
-`daily` into `main`; accepted tests are the human's measured green
-light for that merge. If gabarit's description and this section ever
-diverge, gabarit wins and the divergence is escalated, not patched
-locally.
+Validation console protocol (ADR-0113, draft; issue #238). Every
+user-visible pull request adds or updates a versioned scenario in
+`docs/validations/v-<PR>.yaml` and its deterministic JSON manifest.
+The owner uses the guided `/review` queue and scenario pages on the
+deployed daily, including after the source pull request has merged.
+PostgreSQL through StateStore is authoritative for progress and final
+verdicts; the GitHub JSONL ledger is an audit mirror. A refusal opens a
+correction issue through an idempotent synchronization.
+
+Historical scenarios preserve the original merge commit in
+`introduced_in` and record the current build actually tested in the
+verdict's `build_sha`. Only `ready` scenarios enter the owner queue;
+`none` and `superseded` stay out, while `blocked` prevents backfill
+completion. Pending or blocked required scenarios propose a
+`daily`-to-`main` refusal unless the owner records an explicit override.
+Administrative issue closure is not an override.
+
+This ADR is the explicit instance adaptation to N8.4 and supersedes
+ADR-0102 upon acceptance. A new divergence is escalated rather than
+resolved by silently preferring one prose document. Until ADR acceptance
+and driver integration, the proposed gate is not claimed active and
+`VALIDATION_CONSOLE_ENABLED` remains default off.
 
 Standing acceptance criteria for every issue (do not restate them each
 time): the verification chain is green on the PR head; all new strings
 land in both locales through the i18n gate; every displayed quantity is
 measured, never hardcoded; docs touched by the change stay truthful;
-the pull request carries its proposed daily tests; the issue closes
-only when its own acceptance criteria pass.
+every user-visible change has a reviewed validation scenario or an
+explicit owner override; the issue closes only when its own acceptance
+criteria pass or the owner records an explicit administrative closure
+that does not claim manual acceptance.
 
 Labels: `area/kernel`, `area/workshop`, `area/server`, `area/editor`,
 `area/views`, `area/versioning`, `area/users`, `area/auth`, `area/web`,
@@ -190,12 +201,12 @@ measured this method; section 8.3 records the rules it identified.
 ### M1 · Platform and tooling (issues 01 to 09)
 
 The repo, the skeleton, the checks, i18n, both store implementations,
-the daily deployment and the daily review method, all first. Exit
+the daily deployment and the validation console method, all first. Exit
 criteria: a deployable skeleton (frontend + backend + database) with
 the verification chain green in CI, durable state from the first
 deployment, every green `daily` build deployed to
-`layered-data.linard.fr`, and the daily review method recording
-verdicts.
+`layered-data.linard.fr`, and the validation console recording durable
+progress and verdicts.
 
 - 01 · Repository from gabarit (area:devops). Create
   `saucisson-pn/layered-data` from the gabarit template at its current
@@ -260,9 +271,10 @@ verdicts.
   both implementations: the PostgreSQL variant with the database, the
   in-memory variant without, with an explicit documented skip when the
   database is absent (never a complacent green). The schema starts
-  minimal (the review-verdicts table) and grows by migration in later
-  milestones; `DATABASE_URL` required in the deployed daily, optional
-  locally. From here, no server-side state is ever non-durable. Ref:
+  minimal (validation progress and verdict records) and grows by
+  migration in later milestones; `DATABASE_URL` is required in the
+  deployed daily and optional locally. From here, no server-side state
+  is ever non-durable. Ref:
   #109, #110; original ADR-0111.
 - 07 · Daily deployment (area:devops, needs-human). The deploy pipeline
   publishes every green `daily` build to `layered-data.linard.fr` (VPS,
@@ -273,15 +285,15 @@ verdicts.
   when writing the workflow. VPS-side setup stays with Alban. Only
   `daily` is deployed; deploying `main` is out of scope. Ref: #242,
   #275.
-- 08 · Daily review protocol: method and records (area:devops,
-  type:adr). Instantiate the mechanism described by gabarit: the
-  pull-request template gains a proposed-daily-tests section; the
-  verdict record contract is defined; verdicts are written and read
-  through the state store (durable since issue 06); the agent-side
-  feedback loop is wired (a refused test opens a correction issue
-  automatically). No panel UI in this issue (it lands behind
-  authentication in M3). Acceptance: a test proposed by a toy PR is
-  recorded and readable by the agent, and survives a server restart.
+- 08 · Validation console protocol: method and records (area:devops,
+  type:adr). Instantiate ADR-0113: the pull-request template requires a
+  versioned scenario; the deterministic manifest and verdict contracts
+  are defined; progress and final verdicts are written through the
+  PostgreSQL StateStore (durable since issue 06); the agent-side audit
+  export and correction loop are idempotent. No panel UI in this issue
+  (it lands behind owner authorization in M3). Acceptance: a versioned
+  toy scenario is recorded and readable by the agent, and its verdict
+  survives a real PostgreSQL restart.
 - 09 · Theme, brand and app shell (area:workshop). Theme picker with
   persisted preference, dark mode with system detection, family logo
   (light, dark, favicon variants from the saucisson visual identity
@@ -356,7 +368,7 @@ ever born unprotected. The Zitadel clients (Web + API) are created by
 Alban with `zitadel_populate.py`; the agent codes against the test IdP
 and `AUTH_DISABLED=1`. Exit criteria: three accepted credentials, the
 middleware in place on `/api/*`, no static access ever introduced, the
-review panel live.
+owner-only validation console live.
 
 - 18 · OIDC server (area:auth). Local RS256 JWT validation via JWKS
   with `node:crypto` (discovery from
@@ -381,13 +393,15 @@ review panel live.
   login panel in the header (sign in with the IdP, connected user, sign
   out), wired into the app shell of issue 09; the auth harnesses (JWT,
   flow, UI). Ref: LD-4 (#369).
-- 21 · Review panel (area:web, area:auth). The daily review panel of
-  issue 08, now visible: an authenticated page on the deployed daily
-  listing the pending proposed tests with accept and refuse buttons, a
-  reason prompt on refusal, verdicts written through the state store
-  and readable by the developer agent. Hidden from visitors.
-  Acceptance: a test proposed by a toy PR can be accepted and refused on
-  the deployed daily, and both verdicts are visible to the agent.
+- 21 · Validation console (area:web, area:auth). The guided console of
+  issue 08, now visible only to the owner: `/review` lists applicable
+  pending scenarios from versioned YAML and `/review/v-<PR>` presents
+  objectives, prerequisites, ordered actions, expected results, verified
+  oracles, safe deep links, saved progress, resume, and final verdicts.
+  Authentication alone is insufficient; non-owners receive `403`.
+  Acceptance: the owner can execute a toy scenario on the deployed
+  daily, save and resume progress, validate or refuse it with the
+  required comment, and read the durable verdict and audit export.
 - 22 · Authentication ADR (area:auth, type:adr). The ADR covering the
   OIDC integration and the credential model, drafted at the start of
   this milestone and closed with it. Ref: original ADR-0120.
@@ -632,24 +646,26 @@ findings fixed, the doctrine clean.
 - 59 · Closeout (area:content). Every displayed quantity is measured;
   the glossary covers every marked notion; README and deployment docs
   describe the verified reality; the CHANGELOG is clean; `daily` merged
-  into `main` by Alban, with all daily review verdicts accepted.
+  into `main` by Alban, with every required validation scenario resolved
+  or covered by an explicit, exported owner override.
 
 ## 6. Recommended order
 
 The main line is strictly ordered and infrastructure first: M1
-(platform, stores, daily deployment, review method), M2 (kernel), M3
-(authentication), M4 (layer server), M5 (users and the write path), M6
-(versioning), then the feature line: M7 (web application), M8 (views),
-M9 (AI generation), M10 (closeout). M2 and M3 are independent and can
-proceed in parallel; M7 can start once M5 lands; M8 needs M7's
-rendering; M9 needs M4.
+(platform, stores, daily deployment, validation console method), M2
+(kernel), M3 (authentication), M4 (layer server), M5 (users and the
+write path), M6 (versioning), then the feature line: M7 (web
+application), M8 (views), M9 (AI generation), M10 (closeout). M2 and M3
+are independent and can proceed in parallel; M7 can start once M5 lands;
+M8 needs M7's rendering; M9 needs M4.
 
 Two dependencies to watch inside milestones: the ADRs of issues 22
 and 46 are drafted at the start of their milestones, not after; the
 corpus of issue 10 must be in place before issue 12 closes (the
 executable specification measures over the real corpus, not only over
-dedicated test spaces). The daily review protocol (issues 08 and 21)
-is the standing gate for every merge of `daily` into `main`.
+dedicated test spaces). The validation console protocol (issues 08 and
+21, ADR-0113) is the proposed standing gate for every merge of `daily`
+into `main`, once its driver integration and ADR acceptance land.
 
 ## 7. Definition of done
 
@@ -658,9 +674,10 @@ typecheck, structure, lint, harnesses, 85% coverage, build); the e2e
 suite is green; every green `daily` build has been deployed continuously
 to `layered-data.linard.fr` since M1, durable from the first build,
 with real Zitadel authentication since M3; every merge of `daily` into
-`main` has its proposed daily tests accepted on the review panel; no
-static access and no stubbed route ever existed; the generation
-pipeline proposes and staging judges, in two streamed passes; a draft
+`main` has every required validation scenario resolved or covered by an
+explicit, exported owner override; no static access and no stubbed route
+ever existed; the generation pipeline proposes and staging judges, in
+two streamed passes; a draft
 formalism can be published as a frozen 1.0.0 and refined under version
 constraints; the cross review has been run and its findings fixed; and
 the doctrine (worklog, ADRs up to date, truthful docs) is clean.
@@ -815,9 +832,12 @@ does not reinterpret.
   mechanically (posted review walks or worklog cards, fail closed) and
   posts the coverage record on the daily-to-main pull request; the
   human merges - button or `MERGE=1` on an explicit order; `make
-  verify-protection` checks the settings fail closed. Protections are
-  option A: merge commits the only method on both branches, rebase and
-  squash disabled repository-wide, force pushes forbidden, no
+  verify-protection` checks the settings fail closed. Validation
+  dispositions are a separate proposed gate under draft ADR-0113; the
+  driver must consume them before that gate is claimed active.
+  Protections are option A: merge commits the only method on both
+  branches, rebase and squash disabled repository-wide, force pushes
+  forbidden, no
   linear-history requirement (item 01 carries the consequences).
 - ADR-0015, the attended day loop: `make day` polls a permanent
   `day-control` issue; authorized authors reference items with `#N`,
